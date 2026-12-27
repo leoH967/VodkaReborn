@@ -384,7 +384,7 @@ The script builds `vodka-reborn.exe` with `-C target-cpu=x86-64-v3` and bundles 
 
 ## License and credits
 
-- **[VIPT](https://github.com/noasden/VIPT)** by noasden (GPL-3.0), version 0.3.4: the optional full path-tracing implementation, shaders and original path-tracing controls. See [upstream documentation](docs/VIPT-upstream.md), [rebuild script](scripts/vipt-shaders.ps1) and [Reborn release notes](docs/REBORN-RELEASE-0.9.2.md).
+- **[VIPT](https://github.com/noasden/VIPT)** by noasden (GPL-3.0), version 0.3.4: the optional full path-tracing implementation, shaders and original path-tracing controls. See [upstream documentation](docs/VIPT-upstream.md), [rebuild script](scripts/vipt-shaders.ps1) and [Reborn release notes](docs/REBORN-RELEASE-1.0.0.md).
 
 Vodka Reborn is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6).
 

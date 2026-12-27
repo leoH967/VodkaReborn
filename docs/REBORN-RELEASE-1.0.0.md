@@ -1,4 +1,4 @@
-## Vodka Reborn 0.9.2 — first release
+## Vodka Reborn 1.0.0 — first release
 
 Built on original Vodka 0.9.2. This is an independent community fork, not an official Rockstar or Vodka release. Game files, saves, caches and proprietary runtime libraries are not part of the package.
 
