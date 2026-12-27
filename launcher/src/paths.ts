@@ -8,7 +8,10 @@ import { refreshSaveSources, rememberFolder } from './pages/saves'
 import { drawSettingsTabContent, flushPendingWrites } from './pages/settings'
 import { refreshPcChecks, refreshRuntimes } from './pages/system'
 import { refreshSettings, saveConfig } from './persistence'
-import { el, pathIndicator } from './render'
+import { el, pathIndicator, isBusyProcess, tx } from './render'
+import { confirmAction } from './confirm'
+import { sameFolder } from './sharing'
+import { esc } from './ui'
 import { state, type CacheEdit } from './state'
 import { type Paths, type RuntimeStatus } from './types'
 import { drawCoreMismatch, keepSelectedCore, sameCoreMismatch, updateCoreMismatch } from './core-pairing'
@@ -231,6 +234,43 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
     else if (!edit && (key === 'mfgUnlocker' ? state.config.launch.mfgUnlocker : state.config.paths[key]) === previous) syncInput(previous)
     setNotice(error, true)
     return false
+  }
+}
+
+export async function useVodkaFolder(key: 'dataDir' | 'cacheDir'): Promise<void> {
+  if (state.pendingPaths?.size) await Promise.allSettled([...state.pendingPaths])
+  const paths = state.config.paths
+  const previous = paths[key]
+  const revision = state.updateRevision
+  const active = () => !state.updateInstalling && !state.editingProfile && !state.runtimeBusy &&
+    !state.setupBusy && !isBusyProcess() && revision === state.updateRevision &&
+    paths === state.config.paths && previous === paths[key]
+  if (!active()) return
+  const folder = await invoke<string | null>('find_vodka_folder', { key })
+  if (!active()) return
+  if (!folder) return setNotice(t('No Vodka folder found. Use Browse to select it manually.'))
+  const storageKey = 'reborn.previous.' + key
+  if (sameFolder(folder, previous)) {
+    const saved = localStorage.getItem(storageKey)
+    const target = saved && !sameFolder(saved, folder) ? saved : await invoke<string>('reborn_folder', { key })
+    if (!active() || !target) return
+    const ok = await confirmAction('Use Reborn folder?',
+      `<p>Reborn will use this folder for ${key === 'dataDir' ? 'saves and settings' : 'shader cache'}.</p>
+       <p class="save-path" dir="ltr">${esc(target)}</p><p>Files stay in both locations. Changes made while sharing stay in Vodka’s folder.</p>`, 'Use Reborn folder')
+    if (ok && active()) await changePath(key, target, active)
+    return
+  }
+  const warning = key === 'dataDir'
+    ? tx('Both launchers will use the same saves and game settings. Back up your saves before switching.')
+    : tx('Both launchers will use the same shader cache. Clearing it affects both, and different builds may need to rebuild it.')
+  const accepted = await confirmAction(
+    key === 'dataDir' ? t('Share Vodka saves and settings?') : t('Share the Vodka shader cache?'),
+    `<p>${tx('In use now')}<br><bdi class="save-path" dir="ltr">${esc(previous)}</bdi></p>
+     <p>${tx('After switching')}<br><bdi class="save-path" dir="ltr">${esc(folder)}</bdi></p>
+     <p>${warning}</p><p>${tx('Nothing is copied or moved. Close Vodka before switching. Use Browse to switch back.')}</p>`,
+    t('Use this folder'))
+  if (accepted && active() && await changePath(key, folder, active)) {
+    localStorage.setItem(storageKey, previous)
   }
 }
 

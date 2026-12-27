@@ -593,6 +593,9 @@ fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {
                     .split_whitespace()
                     .map(|key| (format!("LARP_{key}"), None))
                     .collect();
+                if kind != Kind::Profile {
+                    expected.extend(super::environment::PT_ENV.map(|key| (key.to_owned(), None)));
+                }
                 expected.extend(
                     set.into_iter()
                         .map(|(key, value)| (key.to_owned(), Some(expand(root, value)))),
@@ -683,4 +686,36 @@ fn process_status_and_batched_log_payloads() {
             {"source": "stderr", "text": "warning"}
         ])
     );
+}
+
+#[test]
+fn path_tracing_preserves_int8_and_uses_one_frame_provider() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut config = fixture(root);
+    let dlss = config.paths.game_dir.join("bin/dlss");
+    fs::create_dir_all(&dlss).unwrap();
+    fs::write(dlss.join("nvngx_dlssd.dll"), []).unwrap();
+    fs::write(dlss.join("nvngx_dlss.dll"), []).unwrap();
+    fs::create_dir_all(root.join("streamline")).unwrap();
+    fs::write(root.join("streamline/sl.interposer.dll"), []).unwrap();
+    settings::save(
+        &config.paths.data_dir,
+        &Values::from([
+            ("frame_generator".into(), "dlss".into()),
+            ("frame_generation".into(), "4x".into()),
+        ]),
+    ).unwrap();
+    config.launch.path_tracing = "normal".into();
+    config.launch.dlss_int8 = "m-int8".into();
+    config.launch.use_mfg_unlocker = true;
+    let child = prepare_command_for_adapter(&config, root, Kind::Play, None).unwrap();
+    let vars: BTreeMap<_,_> = child.get_envs().filter_map(|(k,v)| Some((k.to_str()?,v?.to_str()?))).collect();
+    assert_eq!(settings::load(&config.paths.data_dir).unwrap()["frame_generation"], "4x");
+    assert_eq!(vars["VODKA_PT_FULL"], "1");
+    assert_eq!(vars["VODKA_PT_RR"], "1");
+    assert_eq!(vars["LARP_DLSS_INT8"], "m-int8");
+    assert_eq!(vars["LARP_DLSS_INT8_FG"], "1");
+    assert!(!vars.contains_key("LARP_MFG_UNLOCKER"));
+    assert!(config.launch.use_mfg_unlocker);
 }

@@ -1,3 +1,4 @@
+import { scanVodka } from './sharing'
 import { editRunner, resolvePendingImport, runRunnerAction } from './runner-actions'
 import type { DiagnosticLogLine, DiagnosticStatus } from './api/diagnostics'
 import { listenForProcessStatus } from './api/launcherShell'
@@ -56,7 +57,7 @@ import {
   isValidHex,
   resolveEffectiveTokens,
 } from './palette'
-import { changePath, pickPath, refreshReady, resolveCoreMismatch } from './paths'
+import { changePath, pickPath, refreshReady, resolveCoreMismatch, useVodkaFolder } from './paths'
 import { applyConsoleProfile, applyPreset, smartFrameGeneration } from './graphics-presets'
 import { clearTrimUndo } from './vram-fit'
 import { refreshSettings, saveConfig, saveTitleSetting } from './persistence'
@@ -184,6 +185,10 @@ function wireEvents(): void {
         if (button.dataset.action.startsWith('setup-') && state.firstRunPending && state.tab === 'Play') renderPane()
       } else if (button.dataset.core) {
         await resolveCoreMismatch(button.dataset.core)
+      } else if (button.hasAttribute("data-rescan-vodka")) {
+        await scanVodka()
+      } else if (button.dataset.vodkaFolder === 'dataDir' || button.dataset.vodkaFolder === 'cacheDir') {
+        await useVodkaFolder(button.dataset.vodkaFolder)
       } else if (button.dataset.pick) {
         await pickPath(button.dataset.pick as keyof Paths | 'mfgUnlocker')
       } else if (button.dataset.clearPath) {

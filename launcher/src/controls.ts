@@ -155,6 +155,13 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'pathTracing',
+    label: 'Path tracing',
+    description: 'VIPT 0.3.4 · NVIDIA RTX, 8 GB or more. Uses DLSS Ray Reconstruction. F10 settings, F2 split view, F3 toggle. Restart to change launch preset.',
+    control: 'select',
+    choices: [['off', 'Off'], ['light', 'Light · 3 bounces'], ['normal', 'Normal · 6 bounces'], ['high', 'High · 2 samples'], ['max', 'Max · 8 bounces']],
+  },
+  {
     key: 'ultrawide',
     label: 'Ultrawide options (uw-options.ini)',
     description: 'Native display size with FOV/HUD options from uw-options.ini. Applies with Resolution set to Auto.',
@@ -552,6 +559,7 @@ export const graphicsTabFields: string[] = [
   'hdr_paper_white',
   'aspectRatio',
   'resolution',
+  'pathTracing',
   'ultrawide',
   'noLetterbox',
   'allowTearing',

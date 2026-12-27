@@ -1,3 +1,4 @@
+import { sharingPanel } from '../../sharing'
 import { experimentalOverrides } from '../../graphics-presets'
 import { renderPins } from '../../runner-settings'
 import { advancedGroup, advancedGroups, controllerGroups, gameTabPathKeys, hdrSliderFields, icons, padActionOf, remapFieldsOf } from '../../controls'
@@ -146,7 +147,7 @@ export function renderSection(section: Section, filtering: boolean): string {
           (note && !filtering ? `<div class="remap-note"><p class="setting-desc">${tx(note)}</p></div>` : '') +
           fields(keys, filtering))).join('')
     case 'launcher':
-      return renderAppearanceSection() +
+      return sharingPanel() + renderAppearanceSection() +
         group('Behavior', fields(['autoMinimize', 'autoRuntimes']) + renderLauncherRows() + renderSubviewLink('version')) +
         group('Folders', gameTabPathKeys.map(renderPathSettingRow).join('')) +
         (state.boot?.platform?.runnerChoices.length ? renderPins() : '')

@@ -71,8 +71,11 @@ pub struct ViseItem {
     pub enabled: bool,
     pub size: u64,
     pub conflict: bool,
-    path: PathBuf,
+    pub path: PathBuf,
 }
+
+pub(crate) mod catalog;
+pub(crate) mod package;
 
 fn safe_name(name: &str) -> bool {
     let stem = name
@@ -1350,4 +1353,11 @@ mod tests {
         assert_eq!(fs::read(&file)?, b"keep");
         Ok(())
     }
+}
+
+pub(super) fn remove_listed_file(path: &Path) -> Result<()> {
+    let parent = path.parent().context("Missing mod folder")?;
+    ensure!(check_dir(parent)?, "Mod folder disappeared");
+    ensure!(metadata(path)?.is_some_and(|m| m.is_file()), "Mod file changed. Refresh and try again.");
+    fs::remove_file(path).with_context(|| format!("Removing {}", path.display()))
 }

@@ -58,6 +58,7 @@ export interface LaunchOptions {
   autoRuntimes: boolean
   gameLanguage: string
   ultrawide: boolean
+  pathTracing: string
   disableNativeMods: boolean
   noLetterbox: boolean
   allowTearing: boolean

@@ -178,7 +178,7 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8], 
     true
 }
 
-fn repeat(menu: &mut Menu, held: u32, pressed: u32, now: Instant) -> u32 {
+pub(super) fn repeat(menu: &mut Menu, held: u32, pressed: u32, now: Instant) -> u32 {
     let mut act = pressed;
     match menu.repeat {
         _ if pressed & DIRECTIONS != 0 => {
@@ -200,7 +200,7 @@ fn navigation(menu: &Menu, keys: u32) -> Option<Action> {
         return Some(Action::Close(BACK_SOURCES));
     }
     if keys & (NEXT_PAGE | PREV_PAGE) != 0 {
-        let count = Tab::ALL.len();
+        let count = Tab::shown().len();
         let step = if keys & PREV_PAGE != 0 { count - 1 } else { 1 };
         return Some(Action::Tab((menu.page + step) % count));
     }

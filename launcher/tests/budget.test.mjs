@@ -666,3 +666,14 @@ test('Trim simulates whole profile and tier steps and restores both with one Und
     assert.equal(app.values.tree_tessellation_enabled, 'off')
   }
 })
+
+test('path tracing reserves the shared GPU buffer and counts forced RR only once', () => {
+  const fit = (preset, rr) => evaluateConfigFit(ampere, config({pathTracing:preset}), {upscaler:'dlss',ray_reconstruction:rr})
+  const base = fit('off','on')
+  for (const preset of ['light','normal','high','max']) {
+    const result = fit(preset,'off')
+    assert.equal(result.estimated_gb, base.estimated_gb + 435 / 1024)
+    assert.equal(result.estimated_gb, fit(preset,'on').estimated_gb)
+    assert.ok(!result.trim_actions.some(action => action.key === 'ray_reconstruction'))
+  }
+})

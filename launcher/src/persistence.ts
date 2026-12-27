@@ -41,6 +41,7 @@ function saveConfig(flashLabel?: string, edit?: ConfigEdit, retryEdit?: () => Pr
     'ultimateEdition',
     'viceCityPack',
     'gameLanguage',
+    'pathTracing',
     'disableNativeMods',
     'autoMinimize',
     'steadierSound',

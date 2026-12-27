@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) const PT_ENV: [&str; 7] = ["VODKA_PT_FULL","VODKA_PT_OUT","VODKA_PT_RR","VODKA_PT_LAUNCHER","VODKA_PT_SETTINGS","VODKA_PT_DEV","VODKA_PT_ORDER"];
+
 pub(super) const RAW_MOUSE_THREAD: &str = "LARP_MOUSE_RAW_THREAD";
 
 /// The ray tracing mode every launch passes as `LARP_RT`, whatever the stored
@@ -297,6 +299,9 @@ fn build_for_adapter(
     };
     child.env("LARP_SHADER_REPLACE", dir);
     let launch = &config.launch;
+    for name in PT_ENV {
+        child.env_remove(name);
+    }
     if kind == Kind::Shaders {
         // Match the screen effects selected during play without requiring a writable profile.
         if paths.data_dir.is_absolute() {
@@ -520,6 +525,26 @@ fn build_for_adapter(
         child.env("LARP_SUBRENDER_WORKERS", launch.subrender_workers.to_string());
     }
     child.env("LARP_LAZY_PIPELINES", if launch.lazy_pipelines { "1" } else { "0" });
+    if kind == Kind::Play && !matches!(launch.path_tracing.as_str(), "" | "off") {
+        let control = match launch.path_tracing.as_str() {
+            "light" => "samples=1 bounces=3 picks=1 half=1 cells=32 reach=1200 sunreach=1200 restir=1 share=2",
+            "normal" => "samples=1 bounces=6 picks=1 half=0 cells=48 reach=2000 sunreach=2000 restir=1 share=2",
+            "high" => "samples=2 bounces=6 picks=2 half=0 cells=96 reach=2500 sunreach=2500 restir=1 share=2",
+            "max" => "samples=4 bounces=8 picks=4 half=0 cells=128 reach=3500 sunreach=3500 restir=1 share=2",
+            _ => anyhow::bail!("Unknown path tracing preset"),
+        };
+        anyhow::ensure!(!crate::platform::WRAPPED, "VIPT requires Windows and NVIDIA RTX.");
+        for name in ["nvngx_dlss.dll","nvngx_dlssd.dll"] {
+            anyhow::ensure!(dlss_dir.join(name).is_file(),"Install the NVIDIA DLSS and Ray Reconstruction runtimes in System first. Missing {name}");
+        }
+        let output = config::writable_dir(&root.join("reborn-pt"))?;
+        std::fs::create_dir_all(&output)?;
+        std::fs::write(output.join("control.txt"), control)?;
+        child.env("VODKA_PT_FULL","1").env("VODKA_PT_RR","1")
+            .env("VODKA_PT_OUT", output).env("LARP_DLSS_PATH", &dlss_dir)
+            .env("LARP_LAZY_PIPELINES","1").env("LARP_ONE_QUEUE","1")
+            .env("LARP_HEAP_DIRECT","1").env("LARP_OBJECT_DIRECT","1");
+    }
     if launch.hide_pipeline_banner {
         child.env("LARP_HIDE_PIPELINE_BANNER", "1");
     }

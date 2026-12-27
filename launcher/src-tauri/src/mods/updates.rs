@@ -158,3 +158,23 @@ pub async fn check_mod_update(
 
 #[cfg(test)]
 mod tests;
+pub(super) fn remember_install(
+    base: &Path,
+    config: &Config,
+    written: &[&PathBuf],
+    repo: &str,
+    tag: &str,
+) -> Result<()> {
+    let source = Source {
+        repo: releases::normalize_repo(repo)?,
+        version: tag.to_owned(),
+    };
+    let mut records = load(base)?;
+    let paths = managed(&list(config));
+    for path in written {
+        if let Some(key) = paths.get(*path) {
+            records.insert(key.clone(), source.clone());
+        }
+    }
+    save(base, &records)
+}

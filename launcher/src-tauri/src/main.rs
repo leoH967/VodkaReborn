@@ -187,6 +187,17 @@ async fn hardware_info() -> Reply<hardware::Hardware> {
     async_runtime::spawn_blocking(hardware::detect).await.map_err(|e|e.to_string())
 }
 
+mod vodka_folders;
+
+#[tauri::command]
+fn reborn_folder(state: State<'_, Launcher>, key: String) -> Option<PathBuf> {
+    match key.as_str() {
+        "dataDir" => Some(state.base.join("data")),
+        "cacheDir" => Some(state.base.join("cache")),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 fn check_path(key: String, path: PathBuf) -> Reply<()> {
     reply(platform::check_path(&key, &path))
@@ -1075,6 +1086,8 @@ fn main() {
             hardware_info,
             displays::game_displays,
             check_path,
+            vodka_folders::find_vodka_folder,
+            reborn_folder,
             is_bundled_shader_dir,
             check_bundled_shaders,
             first_run::inspect_game_dir,
@@ -1113,6 +1126,14 @@ fn main() {
             open_logs,
             open_cache,
             list_mods,
+            mods::package::removal::review_uninstall,
+            mods::package::removal::uninstall_mod,
+            mods::catalog::mod_catalog,
+            mods::catalog::mod_files,
+            mods::catalog::download_mod,
+            mods::package::install_mod,
+            mods::package::discard_mod,
+            mods::catalog::show_mod_downloads,
             list_mod_profiles,
             edit_mod_profile,
             check_mods_dir,

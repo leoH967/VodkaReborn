@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { catalogPage, mountCatalog } from './catalog'
 import { esc } from '../ui'
 import type { ModChecks, ModSource, ModUpdate } from '../mods'
 import { setNotice } from '../feedback'
@@ -159,7 +160,7 @@ const checks: ModChecks = new Map()
 let progress = ''
 
 function renderModsPage(): string {
-  return renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked(), { checks, progress })
+  return catalogPage(() => renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked(), { checks, progress }))
 }
 
 function repositoryDialog(path: string, source?: ModSource | null): Promise<{ repo: string | null; version: string } | undefined> {
@@ -221,6 +222,7 @@ async function checkUpdates(): Promise<void> {
 }
 
 function wireModKeys(): void {
+  mountCatalog(refreshMods)
   for (const row of document.querySelectorAll<HTMLElement>('.mods-page .mod-row')) {
     row.onkeydown = event => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Enter') {
@@ -243,6 +245,34 @@ const modsPage: Page = {
 async function runModAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
   const path = triggerBtn?.dataset.path
   switch (name) {
+    case 'mods-uninstall': {
+      if (!path || modsLocked()) return
+      const config = state.config
+      const core = config.paths.larpExe
+      let archive: string | null = null
+      const review = () => invoke<{ paths: string[]; kept: string[]; tracked: boolean }>('review_uninstall', {config, path, archive})
+      let plan = await review()
+      if (!plan.tracked && await confirmAction('Find companion files?',
+        '<p>This mod has no matching installation record. Choose the original ZIP to match files by location and SHA-256, or review just the selected plugin.</p>',
+        'Choose original ZIP', 'Review plugin only')) {
+        const zip = await open({ multiple: false, filters: [{name:'Mod ZIP',extensions:['zip']}] })
+        if (typeof zip !== 'string') return
+        archive = zip
+        plan = await review()
+      }
+      const files = (paths: string[]) => paths.map(file => `<div dir="ltr">${esc(file)}</div>`).join('')
+      const accepted = await confirmAction('Uninstall ' + triggerBtn?.dataset.name + '?',
+        `<p>Permanently delete ${plan.paths.length} file(s) for all profiles using this folder? This includes any bundled plugins listed below.</p>
+         <div class="rb-paths">${files(plan.paths)}</div>
+         ${plan.kept.length ? `<details><summary>Skipped · ${plan.kept.length} changed, missing or ambiguous files</summary><div class="rb-paths">${files(plan.kept)}</div></details>` : ''}
+         <p>Files created after installation stay in place.</p>`, 'Uninstall')
+      if (!accepted || modsLocked() || core !== state.config.paths.larpExe) return
+      await changeMods(async () => {
+        const count = await invoke<number>('uninstall_mod', {config, path, archive, review:plan})
+        setNotice('Uninstalled · ' + count + ' file(s) removed')
+      })
+      break
+    }
     case 'mods-link': {
       if (!path || modsLocked()) return
       const input = await repositoryDialog(path, state.mods?.updates[path])

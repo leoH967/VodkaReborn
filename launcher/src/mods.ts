@@ -51,7 +51,9 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
   const linked = Object.values(sources).some(Boolean)
   function entry(file: ModFile, toggle: string) {
     const path = file.path
-    if (!Object.hasOwn(sources, path)) return toggle
+    const remove = `<button type="button" class="btn sm ghost rb-uninstall" data-action="mods-uninstall" data-path="${esc(path)}" data-name="${esc(file.name)}" ${busy || file.conflict ? 'disabled' : ''}>Uninstall</button>`
+    if (!path) return toggle
+    if (!Object.hasOwn(sources, path)) return `<div class="mod-entry">${toggle}${remove}</div>`
     const source = sources[path]
     const check = checks?.get(path)
     const result = source && check && check.source.repo === source.repo && check.source.version === source.version
@@ -67,7 +69,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
         : result.available === null
           ? `<small>${esc(t('Latest release: {0}', result.tag))}</small>`
           : `<small class="mod-current">${esc(t('Up to date'))}</small>`
-    return `<div class="mod-entry">${toggle}<div class="mod-source">${action('link', label, 'ghost')}${status}</div></div>`
+    return `<div class="mod-entry">${toggle}<div class="mod-source">${action('link', label, 'ghost')}${status}</div>${remove}</div>`
   }
   const paused = t('Inactive')
   const conflict = t('File conflict')
@@ -99,19 +101,26 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
     </section>` : ''
   const on = list.mods.filter(file => file.enabled && !file.conflict && !file.shadowed).length
   return `<div class="mods-page">
-    ${profileBar(list.profiles, busy)}
+
     <div class="page-head">
-      <p>${esc(!list.mods.length ? t('No native mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length))}</p>
+      <div><h2>Installed mods</h2><p>${esc(!list.mods.length ? t('No native mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length))}</p></div>
       ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? 'LARP_NO_MODS=1' : '', list.noMods)}
     </div>
-    <div class="page-cols"><div class="page-main mod-list">
+    <div class="mod-list">
     ${busy ? `<p class="callout" role="status">${esc(progress || t('Stop the current operation before changing mods.'))}</p>` : ''}
     ${list.warnings.length ? `<details class="mod-warning"><summary>${esc(t('Check your mod folders.'))}</summary>
       ${list.warnings.map(warning => `<bdi class="mod-path">${esc(t(warning))}</bdi>`).join('')}</details>` : ''}
     <section class="mod-group${disabled ? ' is-off' : ''}">
+      ${!list.mods.length && list.folders.length ? '<p class="mod-note">Browse mods to install your first mod. Use the switches here to choose what loads next time you play.</p>' : ''}
       ${list.folders.length ? native : `<p class="mod-note">${esc(t('Check the game folder and Vodka Reborn core in Settings → Launcher → Folders.'))}</p>`}
     </section>
     ${visePanel}
+    <div class="mod-buttons rb-actions">
+      ${list.folders.some(dir => dir.default) ? openButton('default', t('Open mods folder')) : ''}
+      ${refresh}
+    </div>
+    ${profileBar(list.profiles, busy)}
+    <details class="rb-advanced" ${extra ? 'open' : ''}><summary>${esc(t('Extra mods folder'))}</summary>
     <div class="mod-folder extra-folder">
       <div><strong>${esc(t('Extra mods folder'))}</strong>
         <p>${esc(t('Optional. Mods here load first.'))}</p>
@@ -122,21 +131,18 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
         <button type="button" id="mods-browse" class="btn" data-action="mods-browse" ${busy ? 'disabled' : ''}>${esc(t('Browse'))}</button>
       </div>
     </div>
-    <div class="mod-folder"><p>${esc(t('Check Logs for mods that failed to load.'))}</p>
+    </details><div class="mod-folder"><p>${esc(t('Check Logs for mods that failed to load.'))}</p>
       <button type="button" class="btn" data-tab="Logs">${esc(t('Logs'))}</button></div>
-    </div>
+    <details class="rb-advanced" ${linked ? 'open' : ''}><summary>${esc(t('Mod updates'))}</summary>
     <aside class="side-card">
-      <h2>${esc(t('Mod updates'))}</h2>
+
       <button type="button" class="btn" data-action="mods-check" id="mods-check" ${busy || !linked ? 'disabled' : ''}>${icons.refresh}${esc(t('Check for updates'))}</button>
       ${linked ? '' : `<p>${esc(t('Link a public repository to check for stable releases.'))}</p>`}
-      <div class="mod-buttons">
-        ${list.folders.some(dir => dir.default) ? openButton('default', t('Open mods folder')) : ''}
-        ${refresh}
-      </div>
+
       <details class="mod-manual"><summary>${esc(t('Add a mod'))}</summary>
         <p>${esc(t('Only add mods you trust. Copy .dll or .asi files directly into the mods folder.'))}</p>
       </details>
-    </aside></div>
+    </aside></details></div>
   </div>`
 }
 

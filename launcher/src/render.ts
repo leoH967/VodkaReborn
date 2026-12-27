@@ -185,6 +185,7 @@ function profileEditBlocked(): boolean {
 }
 
 function settingValue(key: string, source: 'effective' | 'saved' = 'effective'): string {
+  if (source === 'effective' && ['light', 'normal', 'high', 'max'].includes(state.config?.launch?.pathTracing) && key === 'ray_reconstruction') return 'on'
   const pins = state.config?.linux?.pins
   const value = pins?.[key as keyof typeof pins] ?? state.pendingSettingWrites[key] ?? state.values[key] ?? 'default'
   // Imported NVIDIA profiles use Auto (FSR) on known non-NVIDIA GPUs. Keep the INI intact for Undo and reset.
@@ -296,6 +297,9 @@ function runtimeNote(id: 'dlss' | 'xess'): string {
 
 /** Contextual dimming rules inspired by Downhill Revived (`when` + `offHint`). */
 function getFieldDimState(key: string): { disabled: boolean; offHint?: string } {
+  if (key === 'ray_reconstruction' && ['light', 'normal', 'high', 'max'].includes(state.config?.launch?.pathTracing)) {
+    return { disabled: true, offHint: 'Managed by path tracing' }
+  }
   if (state.config?.linux?.pins && Object.hasOwn(state.config.linux.pins, key)) {
     return { disabled: true, offHint: t('Pinned in Settings → Launcher') }
   }

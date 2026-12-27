@@ -67,7 +67,7 @@ export function fitHardware(hw: Hardware | undefined) {
 
 export function fitSignature(hw: Hardware | undefined, config: Config, values: Values): string {
   return JSON.stringify([...fitHardware(hw),
-    signatureFields(hw, config.launch, { ...values, ...config.linux?.pins })])
+    signatureFields(hw, config.launch, { ...values, ...config.linux?.pins }), ...(config.launch.pathTracing && config.launch.pathTracing !== 'off' ? [config.launch.pathTracing] : [])])
 }
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high))
@@ -98,7 +98,8 @@ function measure(hw: Hardware | undefined, launch: LaunchOptions, values: Values
   const amd = hw?.vendorId === 0x1002 || arch.startsWith('rdna')
   const enabled = s.upscaler !== 'off'
   const dlss = nvidia && ['dlss', 'default'].includes(s.upscaler)
-  const rr = dlss && s.rayReconstruction === 'on'
+  const tracing = ['light', 'normal', 'high', 'max'].includes(launch.pathTracing)
+  const rr = (dlss && s.rayReconstruction === 'on') || (tracing && nvidia)
   const scales: Record<string, number[]> = m.scales
   // Match the mode selector without changing the saved preference or observation signature.
   const mode = s.upscalerMode === 'native' && !allowsNative(s.console, s.resolution, s.upscaler, nvidia, hw)
@@ -138,6 +139,9 @@ function measure(hw: Hardware | undefined, launch: LaunchOptions, values: Values
   add('resolution', 'Resolution', output, 'base')
   add('upscaler_mode', 'Upscaler mode', internal, 'feature')
   const extra = Math.max(0, round(delta * m.feature_rate))
+  // full_pt.rs WORLD allocates 434.91 MiB at the standard 2^21 pixel capacity.
+  // Presets change work per frame, while the GPU buffer stays the same size.
+  if (tracing) add('pathTracing', 'Path tracing', 435, 'experimental')
   if (rr) add('ray_reconstruction', 'Ray Reconstruction',
     m.rr[tier] - (s.dlssInt8 !== 'off' ? m.int8_discount : 0) + extra, 'experimental')
   if (nvidia && enabled && s.neuralRendering === 'on' && !linux) {
@@ -192,7 +196,8 @@ export function evaluateConfigFit(hw: Hardware | undefined, config: Config, sett
     && last.driverVersion && last.driverVersion === hw.driverVersion ? last : undefined
   const measureCurrent = () => measure(hw, launch, values, !!config.linux, observed?.medianBudgetMb ?? 0)
   const fit = measureCurrent()
-  if (observed && Object.entries(signatureFields(hw, launch, values)).every(([key, value]) => {
+  // Existing telemetry has no tracing flag. Only compare it to standard runs.
+  if ((!launch.pathTracing || launch.pathTracing === 'off') && observed && Object.entries(signatureFields(hw, launch, values)).every(([key, value]) => {
     if (key === 'neuralRenderingPasses') return (observed.neuralRenderingPasses ?? '1x') === value
     if (key === 'rrPreset') return (observed.rrPreset ?? 'auto') === value
     return observed[key as keyof VramObserved] === value
@@ -200,6 +205,7 @@ export function evaluateConfigFit(hw: Hardware | undefined, config: Config, sett
   let current = fit
   for (const [key, value] of trims) {
     if (current.verdict === 'fits') break
+    if (key === 'ray_reconstruction' && launch.pathTracing && launch.pathTracing !== 'off') continue
     if (current.verdict !== 'over' && key !== 'dlssInt8' && key !== 'dlssPreset') continue
     if (!current.flagged_controls.includes(key) || Object.hasOwn(config.linux?.pins ?? {}, key)) continue
     if (key === 'texture_detail' && values[key] === value) continue

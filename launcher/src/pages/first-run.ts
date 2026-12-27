@@ -1,3 +1,4 @@
+import { sharingPanel, usingVodkaData } from '../sharing'
 import { renderRunnerSetup, requiredSetupFailure, runnerBlocked } from '../runner-settings'
 import type { ImportResult } from '../api/saves'
 import { backendText } from '../backend-text'
@@ -134,6 +135,9 @@ function pathIssue(key: 'dataDir' | 'cacheDir'): string {
 
 function savesStep(): string {
   const dataDir = state.config.paths.dataDir
+  if (state.ready && usingVodkaData() && saves?.destination !== dataDir) {
+    saves = { destination: dataDir, result: null, used: true }
+  }
   const title = t('Bring your saves')
   if (!state.ready) {
     const issue = pathIssue('dataDir')
@@ -222,6 +226,7 @@ function pcNote(): string {
 export function renderFirstRunSetup(): string {
   return `<section class="onboarding-card guided-setup" aria-labelledby="setup-title">
     <div class="page-head"><div><h1 id="setup-title">${tx('Set up Vodka Reborn')}</h1><p>${esc(firstRunSubtitle())}</p></div></div>
+    ${sharingPanel()}
     <ol class="setup-steps">
       ${pathStep('gameDir', true)}
       ${pathStep('larpExe', state.pathStates.gameDir.state === 'ok')}
