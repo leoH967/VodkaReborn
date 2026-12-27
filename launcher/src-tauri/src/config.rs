@@ -36,7 +36,7 @@ pub struct Paths {
     pub cache_dir: PathBuf,
     pub bindings: PathBuf,
     pub shader_replace: PathBuf,
-    /// Extra mods folder (`LARP_MODS_DIR`), searched before `mods` beside vodka.exe.
+    /// Extra mods folder (`LARP_MODS_DIR`), searched before `mods` beside vodka-reborn.exe.
     pub mods_dir: PathBuf,
 }
 
@@ -869,7 +869,7 @@ pub fn writable_dir(path: &Path) -> Result<PathBuf> {
     ensure!(resolved.is_dir(), "{} is a file", parent.display());
     ensure!(
         !is_in_source_tree(&resolved),
-        "Choose a folder outside the VODKA source tree"
+        "Choose a folder outside the Vodka Reborn source tree"
     );
     Ok(path)
 }
@@ -893,15 +893,15 @@ pub fn validate_runner_target(path: &Path) -> Result<()> {
 
 fn check_runner_names(path: &Path, resolved: Option<&Path>) -> Result<()> {
     const LAUNCHER: &str =
-        "That is the launcher itself. Check the VODKA core in Settings → Launcher → Folders.";
+        "That is the launcher itself. Check the Vodka Reborn core in Settings → Launcher → Folders.";
     for candidate in std::iter::once(path).chain(resolved) {
         if let Some(name) = candidate.file_name() {
             ensure!(
                 !name.eq_ignore_ascii_case(GAME_EXE),
-                "Check the VODKA core in Settings → Launcher → Folders."
+                "Check the Vodka Reborn core in Settings → Launcher → Folders."
             );
             ensure!(
-                !name.eq_ignore_ascii_case("vodka-launcher.exe")
+                !name.eq_ignore_ascii_case("vodka-reborn-launcher.exe")
                     && !name.eq_ignore_ascii_case("larp-launcher.exe"),
                 LAUNCHER
             );
@@ -929,7 +929,7 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-                "Check the VODKA core in Settings → Launcher → Folders."
+                "Check the Vodka Reborn core in Settings → Launcher → Folders."
             );
             validate_runner_target(path)?;
         }
@@ -988,7 +988,7 @@ fn migrate_core_for_build(paths: &mut Paths, beside: Option<&Path>, build: &str)
     if is_legacy_name
         && let Some(parent) = paths.larp_exe.parent()
     {
-        let sibling = parent.join("vodka.exe");
+        let sibling = parent.join("vodka-reborn.exe");
         if replacement(&sibling) {
             paths.larp_exe = sibling;
             return true;
@@ -997,7 +997,7 @@ fn migrate_core_for_build(paths: &mut Paths, beside: Option<&Path>, build: &str)
     if (paths.larp_exe.as_os_str().is_empty() || !paths.larp_exe.is_file())
         && let Some(dir) = beside
     {
-        let beside_vodka = dir.join("vodka.exe");
+        let beside_vodka = dir.join("vodka-reborn.exe");
         if replacement(&beside_vodka) {
             paths.larp_exe = beside_vodka;
             return true;
@@ -1092,12 +1092,12 @@ mod tests {
     fn runner_check_uses_both_selected_and_resolved_names() {
         let alias = Path::new("custom-runner.exe");
         let game = Path::new(GAME_EXE);
-        let launcher = Path::new("VODKA-Launcher.exe");
+        let launcher = Path::new("VodkaReborn-Launcher.exe");
         assert!(check_runner_names(alias, Some(game)).is_err());
         assert!(check_runner_names(game, Some(alias)).is_err());
         assert!(check_runner_names(alias, Some(launcher)).is_err());
         assert!(check_runner_names(launcher, None).is_err());
-        assert!(check_runner_names(alias, Some(Path::new("vodka.exe"))).is_ok());
+        assert!(check_runner_names(alias, Some(Path::new("vodka-reborn.exe"))).is_ok());
     }
 
     #[test]
@@ -1287,7 +1287,7 @@ mod tests {
     #[test]
     fn release_migration_never_persists_an_unverified_replacement() {
         let dir = tempfile::tempdir().unwrap();
-        let bundled = dir.path().join("vodka.exe");
+        let bundled = dir.path().join("vodka-reborn.exe");
         let current = "926b76cb0a93-20261215054955";
         for name in ["missing.exe", "larp.exe"] {
             let original = dir.path().join(name);
@@ -1384,7 +1384,7 @@ mod tests {
     fn migrates_legacy_larp_exe_to_vodka_exe() {
         let dir = tempfile::tempdir().unwrap();
         let legacy = dir.path().join("larp.exe");
-        let vodka = dir.path().join("vodka.exe");
+        let vodka = dir.path().join("vodka-reborn.exe");
         fs::write(&legacy, b"old").unwrap();
         fs::write(&vodka, format!("MZ\0VODKA-BUILD-ID:{};", env!("VODKA_BUILD_ID"))).unwrap();
         let mut paths = Paths {

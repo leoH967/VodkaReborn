@@ -15,7 +15,7 @@ fn rollback_version(tag: &str) -> Result<SemVer> {
     ensure!(
         version >= parse_semver(FIRST_PAIRED_BUILD).unwrap()
             && version < parse_semver(CURRENT_VERSION).context("Invalid launcher version")?,
-        "Choose an older VODKA release from v{FIRST_PAIRED_BUILD} onward"
+        "Choose an older Vodka Reborn release from v{FIRST_PAIRED_BUILD} onward"
     );
     Ok(version)
 }
@@ -134,13 +134,13 @@ fn eligible(releases: Vec<ReleaseMetadata>) -> Vec<UpdateInfo> {
 }
 
 pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
-    Ok(eligible(fetch("?limit=100")?))
+    Ok(eligible(fetch("?per_page=100")?))
 }
 
 // The checksum authenticates the ZIP against the release metadata. Check the
 // actual payload as well to catch mislabelled or mixed release artifacts.
 pub(super) fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
-    ensure!(exe.starts_with(b"MZ"), "Not a VODKA executable");
+    ensure!(exe.starts_with(b"MZ"), "Not a Vodka Reborn executable");
     let mut stamp = None;
     for (offset, _) in exe.iter().enumerate().filter(|(_, b)| **b == b'V') {
         let Some(id) = exe[offset..]
@@ -156,12 +156,12 @@ pub(super) fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
         {
             ensure!(
                 stamp.is_none_or(|prev| prev == id),
-                "Conflicting VODKA build IDs"
+                "Conflicting Vodka Reborn build IDs"
             );
             stamp = Some(id);
         }
     }
-    stamp.context("Missing VODKA build ID")
+    stamp.context("Missing Vodka Reborn build ID")
 }
 
 // A suffix alone does not prove this is a self-update artifact. The runner
@@ -293,7 +293,7 @@ mod tests {
         for nullable in [false, true] {
             let mut json = serde_json::json!({
                 "tag_name":"v0.5.0", "draft":false, "prerelease":false,
-                "html_url":"https://git.gtahub.st/skuza/vodka/releases/tag/v0.5.0"
+                "html_url":"https://github.com/leoH967/VodkaReborn/releases/tag/v0.5.0"
             });
             if nullable {
                 json["name"] = serde_json::Value::Null;
@@ -308,8 +308,8 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Live read-only request to GTA Hub"]
-    fn gtahub_history_and_exact_tags_are_usable() {
+    #[ignore = "Live read-only request to GitHub"]
+    fn github_history_and_exact_tags_are_usable() {
         let history = previous_releases().unwrap();
         let first = history.first().expect("no eligible versions");
         let tag = format!("v{}", first.latest_version);

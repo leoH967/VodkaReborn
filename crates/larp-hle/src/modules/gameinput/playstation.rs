@@ -404,7 +404,7 @@ pub(super) fn default_trigger_intensity() -> super::ps5_trigger::Intensity {
 }
 
 /// Updates the DualSense trigger effect intensity live from the F10 menu.
-#[allow(dead_code)] // live F10 setting in LarpCity; VODKA sets it at start
+#[allow(dead_code)] // live F10 setting in LarpCity; Vodka Reborn sets it at start
 pub(super) fn set_live_trigger_intensity(spec: &str) {
     let intensity = super::ps5_trigger::Intensity::parse(Some(spec));
     LIVE_TRIGGER_INTENSITY.store(intensity.level(), std::sync::atomic::Ordering::Release);
@@ -733,7 +733,7 @@ static LIVE_LIGHTBAR: std::sync::Mutex<Option<Option<[u8; 3]>>> = std::sync::Mut
 
 /// Updates the DualSense light bar live from the F10 settings menu (`None` or
 /// `"dynamic"` returns control to the title's live PS5 light bar effects).
-#[allow(dead_code)] // live F10 setting in LarpCity; VODKA sets it at start
+#[allow(dead_code)] // live F10 setting in LarpCity; Vodka Reborn sets it at start
 pub(super) fn set_live_lightbar(spec: Option<&str>) {
     let parsed = spec.and_then(|s| {
         let s = s.trim();
@@ -1656,7 +1656,7 @@ pub(super) fn mode() -> Mode {
 
 /// Whether PlayStation capacitive touchpad world-map navigation should keep
 /// the `mapmouse` map camera hooks installed even under `LARP_CONTROLS=pad`.
-#[allow(dead_code)] // live F10 setting in LarpCity; VODKA sets it at start
+#[allow(dead_code)] // live F10 setting in LarpCity; Vodka Reborn sets it at start
 pub(crate) fn touchpad_map_enabled() -> bool {
     #[cfg(windows)]
     {
@@ -1673,7 +1673,7 @@ pub(crate) fn touchpad_map_enabled() -> bool {
 /// the runner draws PlayStation prompts at the start when it is (unless
 /// `LARP_PROMPTS=xbox`).
 /// None with `LARP_DUALSENSE=0`, which reads no PlayStation pad.
-/// [`present`] for the runner (VODKA's name for it).
+/// [`present`] for the runner (Vodka Reborn's name for it).
 #[cfg(windows)]
 pub fn connected() -> bool {
     present()
@@ -2816,7 +2816,7 @@ mod host {
                             &packets,
                             click_held,
                             crate::mouselook::map_active(),
-                            false, // VODKA: no F10 settings overlay
+                            false, // Vodka Reborn: no F10 settings overlay
                             now,
                             || !crate::modules::gameinput::f10_open() && super::super::seat::now().gameplay,
                         );

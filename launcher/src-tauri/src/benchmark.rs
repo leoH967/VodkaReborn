@@ -365,7 +365,7 @@ fn install(base: &Path, cancel: &CancellationToken) -> Result<Option<PathBuf>> {
         .read_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(900))
         .user_agent(format!(
-            "VODKA-Launcher/{}",
+            "VodkaReborn-Launcher/{}",
             crate::updater::CURRENT_VERSION
         ))
         .build()?;
@@ -1138,7 +1138,7 @@ mod tests {
         let mut runner = Command::new("virage.exe");
         let snapshot = settings_for_run(
             &mut runner,
-            Command::new("vodka.exe").env("LARP_XESS_FG", "3"),
+            Command::new("vodka-reborn.exe").env("LARP_XESS_FG", "3"),
             &config,
             &values,
             &overrides,
@@ -1157,7 +1157,7 @@ mod tests {
         let mut runner = Command::new("virage.exe");
         let snapshot = settings_for_run(
             &mut runner,
-            &Command::new("vodka.exe"),
+            &Command::new("vodka-reborn.exe"),
             &config,
             &values,
             &overrides,
@@ -1170,7 +1170,7 @@ mod tests {
 
     #[test]
     fn the_core_arguments_reach_virage_without_the_title_arguments() {
-        let mut play = Command::new("vodka.exe");
+        let mut play = Command::new("vodka-reborn.exe");
         play.args([
             "run",
             "game.exe",

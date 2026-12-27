@@ -1,6 +1,6 @@
 //! The DualSense's speaker, played as the console version plays it. Ported
 //! from Chris346logo/dualsense-ps5-parity 1.3 (`dualsense/speaker.rs`,
-//! GPL-3.0-or-later) onto VODKA's PadHaptics player (`haptics`) and HID
+//! GPL-3.0-or-later) onto Vodka Reborn's PadHaptics player (`haptics`) and HID
 //! reports (`playstation`).
 //!
 //! The title's output selector 6 is for sounds on the controller: a mix group

@@ -1079,7 +1079,7 @@ mod tests {
             let edited = "MoveUp = S\nvehicle_auto_center = off\n";
             fs::write(&ini, edited).unwrap();
             assert_auto_center(AutoCenterMode::Auto);
-            // Without the camera hook, F8 is not VODKA's key.
+            // Without the camera hook, F8 is not Vodka Reborn's key.
             press_f8(false);
             assert_auto_center(AutoCenterMode::Auto);
             assert_eq!(fs::read_to_string(&ini).unwrap(), edited);

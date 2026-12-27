@@ -427,7 +427,7 @@ fn submit_now(this: This, host: &crate::host::Host, lists: &[This], sent: usize)
 /// the lists read stays as it is until the title sees its fence, and a queue's
 /// `Signal` goes behind this in the same line ([`signal`]), so the fence moves
 /// only after the lists were translated, sent and run.
-/// Ported from LarpCity PR #5706 (GPL-3.0-or-later), adapted to VODKA's
+/// Ported from LarpCity PR #5706 (GPL-3.0-or-later), adapted to Vodka Reborn's
 /// queue (`VecDeque<Held>` with the `WAITING_LEN` mirror).
 pub(crate) struct Ahead {
     queue: usize,
