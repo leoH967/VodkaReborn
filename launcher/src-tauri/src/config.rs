@@ -906,6 +906,7 @@ fn check_runner_names(path: &Path, resolved: Option<&Path>) -> Result<()> {
             );
             ensure!(
                 !name.eq_ignore_ascii_case("vodka-reborn-launcher.exe")
+                    && !name.eq_ignore_ascii_case("VodkaReborn-Launcher.exe")
                     && !name.eq_ignore_ascii_case("larp-launcher.exe"),
                 LAUNCHER
             );

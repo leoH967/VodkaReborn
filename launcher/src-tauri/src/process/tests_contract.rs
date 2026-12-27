@@ -714,6 +714,9 @@ fn path_tracing_preserves_int8_and_uses_one_frame_provider() {
     assert_eq!(settings::load(&config.paths.data_dir).unwrap()["frame_generation"], "4x");
     assert_eq!(vars["VODKA_PT_FULL"], "1");
     assert_eq!(vars["VODKA_PT_RR"], "1");
+    for key in ["LARP_ONE_QUEUE", "LARP_HEAP_DIRECT", "LARP_OBJECT_DIRECT"] {
+        assert_eq!(vars[key], "1");
+    }
     assert_eq!(vars["LARP_DLSS_INT8"], "m-int8");
     assert_eq!(vars["LARP_DLSS_INT8_FG"], "1");
     assert!(!vars.contains_key("LARP_MFG_UNLOCKER"));
