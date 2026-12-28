@@ -76,6 +76,7 @@ async function choose(project: Project, refresh: () => Promise<void>) {
   dialog.className = 'save-confirm rb-dialog'
   dialog.setAttribute('aria-labelledby','rb-title')
   dialog.innerHTML = `<small>${esc(project.repo)}</small><h2 id="rb-title">${esc(project.title)}</h2>
+    ${state.mods?.vise && project.repo.toLowerCase().endsWith('/vise') ? '<p class="mod-warning"><strong>VISE is already installed.</strong> Replacing it can break Reborn’s pause menu. Install individual plugins instead.</p>' : ''}
     <p>${esc(project.desc)}</p><p class="mod-warning">Community files can run code. Check the author and requirements before enabling. Vodka reports do not guarantee Reborn compatibility.</p>
     <div class="rb-files" role="status">Checking the latest GitHub release…</div>
     <form method="dialog" class="version-actions"><button class="btn sm" autofocus>Close</button></form>`

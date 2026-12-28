@@ -200,7 +200,7 @@ test('footer shows the current setup, can cancel with missing data, and estimate
   assert.equal(s.elements['shader-eta'].textContent, 'About 15000 left')
   s.ready = true
   s.process = { kind: 'play', active: true }
-  assert.equal(s.playHeading()[1], 'Changes here apply the next time you start the game. Press F10 in game to change settings now.')
+  assert.equal(s.playHeading()[1], 'Changes here apply next launch. Open Pause → Vodka Reborn to change settings in game.')
   assert.deepEqual([...s.statusText()], ['Running · 10000', ''])
   s.process = { kind: 'play', active: false, failed: true, crash: {} }
   assert.deepEqual([...s.playHeading()], ['The game closed unexpectedly', ''])

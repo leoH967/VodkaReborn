@@ -265,3 +265,6 @@ pub(crate) fn first_binding_row() -> usize {
     catalog::groups(Tab::KeyBindings).iter().flat_map(|g| g.items)
         .position(|&item| item == Item::Control(Id::Bind(0))).unwrap()
 }
+
+#[cfg(windows)]
+mod native;

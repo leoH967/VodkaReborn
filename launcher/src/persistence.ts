@@ -44,6 +44,7 @@ function saveConfig(flashLabel?: string, edit?: ConfigEdit, retryEdit?: () => Pr
     'pathTracing',
     'disableNativeMods',
     'autoMinimize',
+    'settingsOverlay',
     'steadierSound',
     'autoRuntimes',
     'gpuCrashDiagnostics',

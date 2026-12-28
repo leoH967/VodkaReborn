@@ -2,7 +2,7 @@ import { scanVodka } from './sharing'
 import { editRunner, resolvePendingImport, runRunnerAction } from './runner-actions'
 import type { DiagnosticLogLine, DiagnosticStatus } from './api/diagnostics'
 import { listenForProcessStatus } from './api/launcherShell'
-import { fovSetting, hdrSliderFields, percentageKeys, titleSwitchOff } from './controls'
+import { fovSetting, hdrSliderFields, percentageChoices, percentageKeys, titleSwitchOff } from './controls'
 import { refreshDisplays } from './displays'
 import { dropdownTarget, installDropdowns } from './dropdown'
 import { setNotice } from './feedback'
@@ -354,7 +354,7 @@ function wireEvents(): void {
         saveTitleSetting(key, fovSetting(state.definitions.get(key)?.choices ?? [], idx), undefined, 180)
         syncSliderInPlace(key)
       } else if (percentageKeys.has(key)) {
-        const choice = state.definitions.get(key)?.choices[idx]
+        const choice = percentageChoices(state.definitions.get(key)?.choices ?? [])[idx]
         if (choice) saveTitleSetting(key, choice, undefined, 180)
         syncSliderInPlace(key)
       } else if (key === 'gamma') {

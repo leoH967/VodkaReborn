@@ -214,6 +214,12 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'settingsOverlay',
+    label: 'F10 settings overlay',
+    description: 'Enable the optional settings overlay alongside Pause → Vodka Reborn. Applies next launch.',
+    control: 'toggle',
+  },
+  {
     key: 'autoMinimize',
     label: 'Minimize Launcher While Playing',
     description: 'Restores the launcher when you quit the game.',
@@ -716,6 +722,10 @@ export const worldFields: string[] = ['texture_detail', 'texture_sharpness', 'an
 export const neuralRenderingFields = [
   'neural_rendering',
   'neural_rendering_scale',
+  'neural_rendering_adaptive',
+  'neural_rendering_min',
+  'neural_rendering_max',
+  'neural_rendering_fps',
   'neural_rendering_passes',
   'neural_rendering_style',
   'neural_rendering_strength',
@@ -793,6 +803,10 @@ export const friendlyDescriptions: Record<string, string> = {
   ray_reconstruction: 'Uses AI to make ray-traced reflections and shadows cleaner.',
   raw_reflections: 'Sharper, fuller reflections, especially on water. Costs some FPS. Needs DLSS with Ray Reconstruction, and both stay on while raw reflections run. If a fault ends them early, most of the FPS cost stays until you restart the game. Restart required.',
   neural_rendering: 'Experimental AI lighting boost for RTX GPUs. Heavy on FPS and VRAM.',
+  neural_rendering_adaptive: 'Adjusts only the model resolution to maintain the target FPS. Passes and intensity stay as selected.',
+  neural_rendering_min: 'Lowest model resolution allowed during heavy scenes. This takes precedence if set above the maximum.',
+  neural_rendering_max: 'Highest model resolution allowed when there is GPU time available. Higher values require more VRAM.',
+  neural_rendering_fps: 'Target displayed FPS including frame generation. Without generation this is the real FPS. The frame cap still applies.',
   neural_rendering_scale: 'Lower values boost FPS with softer AI lighting.',
   neural_rendering_passes: 'Stacks multiple DLSS 5 passes per frame. 2× and 3× deepen the look but cost more GPU time and VRAM (capped at 1× on 8 GB GPUs).',
   neural_rendering_style: 'Natural preserves original exposure and colours. Standard and Cinematic add stronger contrast.',
@@ -913,11 +927,40 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: 'fsr', label: 'FSR' },
     { value: 'xess', label: 'XeSS' },
   ],
-  neural_rendering_scale: [
-    { value: 'default', label: '100%', matches: ['default', '100%'] },
-    { value: '75%', label: '75%' },
-    { value: '50%', label: '50%' },
-    { value: '25%', label: '25%' },
+  neural_rendering_fps: [
+    { value: '15', label: '15' },
+    { value: '20', label: '20' },
+    { value: '24', label: '24' },
+    { value: '25', label: '25' },
+    { value: '30', label: '30' },
+    { value: '35', label: '35' },
+    { value: 'default', label: '40', matches: ['default', '40'] },
+    { value: '45', label: '45' },
+    { value: '48', label: '48' },
+    { value: '50', label: '50' },
+    { value: '55', label: '55' },
+    { value: '60', label: '60' },
+    { value: '65', label: '65' },
+    { value: '70', label: '70' },
+    { value: '72', label: '72' },
+    { value: '75', label: '75' },
+    { value: '80', label: '80' },
+    { value: '85', label: '85' },
+    { value: '90', label: '90' },
+    { value: '95', label: '95' },
+    { value: '100', label: '100' },
+    { value: '110', label: '110' },
+    { value: '120', label: '120' },
+    { value: '130', label: '130' },
+    { value: '140', label: '140' },
+    { value: '144', label: '144' },
+    { value: '150', label: '150' },
+    { value: '160', label: '160' },
+    { value: '165', label: '165' },
+    { value: '180', label: '180' },
+    { value: '200', label: '200' },
+    { value: '220', label: '220' },
+    { value: '240', label: '240' },
   ],
   neural_rendering_passes: [
     { value: 'default', label: '1×', matches: ['default', '1x'] },
@@ -1225,7 +1268,15 @@ export function renderDimensions(profile: string, resolution: string, mode: stri
 // Use the backend's discrete choices. Population steps are intentionally uneven.
 export const percentageKeys = new Set([
   'draw_scale', 'crowd_density', 'traffic_density', 'panel_scale', 'left_stick_sensitivity', 'right_stick_sensitivity', 'color_filter',
+  'neural_rendering_scale', 'neural_rendering_min', 'neural_rendering_max',
 ])
+
+// F10 sorts these steps by value. Keep the launcher slider on the same low-to-high order.
+export function percentageChoices(choices: string[]): string[] {
+  return choices.length && choices.every(choice => /^\d+%$/.test(choice))
+    ? [...choices].sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
+    : choices
+}
 
 export function percentageSlider(choices: string[], value: string, fallback = '100%') {
   const isDefault = value === 'default'

@@ -245,7 +245,7 @@ fn edit_pad(s: &mut State, at: u8, action: Action, now: Instant) -> bool {
     }
 }
 
-const REMAPPED: usize = remap::OPTIONS.len();
+pub(super) const REMAPPED: usize = remap::OPTIONS.len();
 
 /// Row `at` of the Controller tab, if it is an action's.
 ///
@@ -448,7 +448,7 @@ pub(super) fn flush(s: &mut State) -> bool {
     s.menu.status.as_ref().is_none_or(|s| !s.problem)
 }
 
-fn commit(s: &mut State, item: Item, index: Pick) {
+pub(super) fn commit(s: &mut State, item: Item, index: Pick) {
     let index = index.filter(|&i| i != DEFAULT);
     match item {
         Item::Control(id) => {

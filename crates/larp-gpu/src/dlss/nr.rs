@@ -31,7 +31,7 @@
 //!
 //! - a pass of ours makes the "proxy" the model is shown: the picture as
 //!   8-bit, display-encoded colour at the model's working size ([`scale`]:
-//!   100%, 75%, 50% or 25% of each side). An HDR10 picture is
+//!   25% to 100% of each side, in 1% steps). An HDR10 picture is
 //!   brought to linear light relative to the paper white and pressed into
 //!   the proxy's range by one hue-keeping scalar;
 //! - the model is evaluated on the proxy;
@@ -290,6 +290,20 @@ pub fn asked() -> bool {
     EPOCH.load(Relaxed) != 0
 }
 
+/// The live model resolution for the performance overlay, when Neural
+/// Rendering is on. `Waiting` means it has not evaluated a frame yet.
+pub(crate) fn overlay_resolution() -> Option<String> {
+    if !asked() {
+        return None;
+    }
+    let applied = f32::from_bits(ACTIVE_SCALE.load(Acquire));
+    Some(if applied == 0.0 {
+        "Waiting".into()
+    } else {
+        format!("{:.0}%", applied.min(1.0) * 100.0)
+    })
+}
+
 /// The applied scale is published after evaluation and cleared on
 /// suspension, failure and disable. A pending request has no feature.
 pub(crate) fn reserve_active() -> bool {
@@ -305,26 +319,28 @@ pub(crate) fn epoch() -> u64 {
     }
 }
 
-/// The model's working scale, each side as a part of the picture's: one
-/// of the scales it is offered ([`SCALES`]), the nearest to what is asked.
+/// The model's working scale, each side as a part of the picture's.
+/// Values stay between 25% and 100%.
 pub fn ask_scale(scale: Option<f64>) {
     let bits = scale
         .filter(|v| v.is_finite())
-        .map_or(1.0, |v| nearest_scale(v as f32))
+        .map_or(1.0, |v| (v as f32).clamp(0.25, 1.0))
         .to_bits();
     ASKED_SCALE.store(bits, Relaxed);
 }
 
-/// Fractions of each output dimension, largest first to break ties.
-pub const SCALES: [f32; 4] = [1.0, 0.75, 0.5, 0.25];
-
-fn nearest_scale(v: f32) -> f32 {
-    nearest_from(&SCALES, v)
-}
+/// Lowest and highest fractions of each output dimension.
+pub const SCALE_MIN: f32 = 0.25;
+pub const SCALE_MAX: f32 = 1.0;
 
 pub fn scale() -> f32 {
     f32::from_bits(ASKED_SCALE.load(Relaxed))
 }
+
+mod adaptive;
+pub use adaptive::{ask_adaptive, ask_max_scale, ask_min_scale, ask_target_fps};
+pub(crate) use adaptive::{needs_card_clock, observe_performance};
+use adaptive::working_scale;
 
 /// Number of chained DLSS 5 passes per frame (`1x` to `3x`).
 pub const PASSES_MIN: u32 = 1;
@@ -601,7 +617,7 @@ pub fn status() -> String {
     }
     let active_passes = ACTIVE_PASSES.load(Relaxed);
     let requested = ACTIVE_REQUESTED_PASSES.load(Relaxed);
-    let pending_rebuild = scale() != applied
+    let pending_rebuild = working_scale() != applied
         || passes() != requested
         || preset() != ACTIVE_PRESET.load(Relaxed)
         || detail().to_bits() != ACTIVE_DETAIL.load(Relaxed);
@@ -1506,7 +1522,7 @@ impl State {
             retiring: Vec::new(),
             last_serial: 0,
             epoch: epoch(),
-            resolution: Resolution::new(scale()),
+            resolution: Resolution::new(working_scale()),
             pass_count: Debounced::new(passes()),
             feature_cfg: Debounced::new((preset(), detail().to_bits())),
             timer: timing::Timer::new(host),
@@ -1904,7 +1920,7 @@ pub(crate) fn present(
         level,
         memory,
         size,
-        work_size(size, scale()),
+        work_size(size, working_scale()),
     ) {
         pause(MEMORY);
         presenter.stop();
@@ -2021,7 +2037,7 @@ fn evaluate(
         s.gap = true;
     }
     let now = Instant::now();
-    let applied = s.resolution.update(scale(), now);
+    let applied = s.resolution.update(working_scale(), now);
     let previous_passes = s.pass_count.applied;
     let applied_passes = s.pass_count.update(passes(), now);
     let allowed_passes = pass_budget.allowed(applied_passes);
@@ -2899,8 +2915,7 @@ mod tests {
 
     #[test]
     fn quarter_scale_keeps_even_dimensions_and_the_model_minimum() {
-        assert_eq!(nearest_scale(0.25), 0.25);
-        assert_eq!(nearest_scale(0.375), 0.5);
+        assert_eq!(work_size([1920, 1080], 0.37), [710, 400]);
         assert_eq!(work_size([1920, 1080], 0.25), [480, 270]);
         assert_eq!(work_size([1366, 768], 0.25), [342, 192]);
         assert_eq!(work_size([320, 180], 0.25), [80, 64]);

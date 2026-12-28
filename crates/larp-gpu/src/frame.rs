@@ -218,7 +218,7 @@ struct Timer {
     generation: u64,
     interval: Duration,
     clocks: [Clock; EVENT_KINDS],
-    flip_interval: Duration,
+    periods: [Duration; EVENT_KINDS],
     cadence: cadence::Cadence,
     // A restart drops the old history. A flip still waiting on that cap
     // can finish without publishing its release into the new controller.
@@ -229,27 +229,30 @@ impl Timer {
     fn new(start: Instant, interval: Duration, first: u64) -> Self {
         Self {
             generation: 0, interval, clocks: [Clock { start, first }; EVENT_KINDS],
-            flip_interval: interval, cadence: Default::default(), pacer: None,
+            periods: [interval; EVENT_KINDS], cadence: Default::default(), pacer: None,
         }
     }
 
+    #[cfg(test)]
     fn event_interval(&mut self, kind: u32, last: u64, hold_ns: u64) -> Duration {
-        if kind != FLIP {
-            return self.interval;
-        }
-        let period = if hold_ns == 0 { self.interval } else { self.interval.min(Duration::from_nanos(hold_ns)) };
-        if period != self.flip_interval {
+        self.event_period(kind, last, hold_ns, self.interval)
+    }
+
+    fn event_period(&mut self, kind: u32, last: u64, hold_ns: u64, base: Duration) -> Duration {
+        let index = (kind as usize).min(EVENT_KINDS - 1);
+        let period = if kind != FLIP || hold_ns == 0 { base } else { base.min(Duration::from_nanos(hold_ns)) };
+        if period != self.periods[index] {
             // Keep the last tick's time fixed. Repricing an entire session at the
             // new period could otherwise add seconds to the next wait on release.
-            let c = &mut self.clocks[FLIP as usize];
+            let c = &mut self.clocks[index];
             if let Ok(ticks) = u32::try_from(last.saturating_sub(c.first))
-                && let Some(span) = self.flip_interval.checked_mul(ticks)
+                && let Some(span) = self.periods[index].checked_mul(ticks)
                 && let Some(at) = c.start.checked_add(span)
             {
                 c.start = at;
                 c.first = c.first.max(last);
             }
-            self.flip_interval = period;
+            self.periods[index] = period;
         }
         period
     }
@@ -293,6 +296,8 @@ struct FrameClock {
     /// The last completed tick per event, serialized with cap changes by CLOCK.
     last: [u64; EVENT_KINDS],
     configured_fps: Option<u32>,
+    /// The title's own frame cap when the player has not chosen one. Zero is none.
+    title_fps: Option<u32>,
     live: Option<Live>,
     mip_sample: Option<mip_limits::Sample>,
 }
@@ -301,6 +306,7 @@ static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
     timer: None,
     last: [0; EVENT_KINDS],
     configured_fps: None,
+    title_fps: None,
     live: None,
     mip_sample: None,
 });
@@ -334,6 +340,11 @@ pub fn configure_fps(fps: Option<u32>) {
     clock().configured_fps = fps;
 }
 
+/// Remember the title's own cap. Menus use it when the player has not set one.
+pub fn note_title_fps(fps: Option<u32>) {
+    clock().title_fps = fps.filter(|&value| value > 0);
+}
+
 /// Apply a live F10 cap immediately, including the title's commit window.
 pub fn apply_live_fps(fps: Option<u32>) {
     change_cap(|clock| clock.apply(fps, None, current()));
@@ -363,6 +374,9 @@ impl FrameClock {
 
     fn apply(&mut self, configured: Option<u32>, title: Option<u32>, frame: u64) {
         self.configured_fps = configured;
+        if let Some(fps) = title {
+            self.title_fps = (fps > 0).then_some(fps);
+        }
         let Some(fps) = configured.or(title).filter(|&f| f > 0) else {
             self.live = None;
             // Retire an outstanding gate even before the next title commit.
@@ -447,6 +461,27 @@ impl FrameClock {
 /// nearest microsecond: 8_333 at 120.
 fn interval_of(fps: u32) -> Duration {
     Duration::from_micros((1_000_000u64 + u64::from(fps) / 2) / u64::from(fps))
+}
+
+// Use the supported multiplier even when generation pauses for the UI.
+pub(crate) fn extra_frames() -> u32 {
+    crate::dlssfg::reserved_generated_each().max(crate::xefg::reserved_generated_each())
+}
+
+fn menu_cap(configured: Option<u32>, title: Option<u32>) -> Option<u32> {
+    configured.filter(|&fps| fps > 0).or(title.filter(|&fps| fps > 0))
+}
+
+/// The title's 60 Hz commit is 16_666 µs or 16_667 µs. Either one is that cap.
+fn matches_cap(base: Duration, fps: u32) -> bool {
+    base.abs_diff(interval_of(fps)) <= Duration::from_micros(1)
+}
+
+fn menu_interval(base: Duration, cap: Option<u32>, paused: bool, extra: u32) -> Duration {
+    if paused && extra > 0 && let Some(fps) = cap.filter(|&fps| fps > 0 && matches_cap(base, fps)) {
+        return interval_of(fps.saturating_mul(1 + extra));
+    }
+    base
 }
 
 fn clock() -> std::sync::MutexGuard<'static, FrameClock> {
@@ -778,8 +813,9 @@ pub(crate) extern "system" fn wait(
         let mut clock = clock();
         let now = Instant::now();
         let previous = clock.last[index];
+        let cap = menu_cap(clock.configured_fps, clock.title_fps);
         let timer = clock.timer_at(now);
-        let interval = timer.interval;
+        let interval = menu_interval(timer.interval, cap, crate::overlay::paused(), extra_frames());
         let generating = kind == FLIP && generation_owns_flip(
             crate::dlssfg::generator_effective(),
             crate::xefg::presents(),
@@ -792,7 +828,7 @@ pub(crate) extern "system" fn wait(
         };
         let interval_us = interval.as_micros() as u32;
         INTERVAL_US.store(interval_us, Ordering::Relaxed);
-        let period = timer.event_interval(kind, previous, hold_ns);
+        let period = timer.event_period(kind, previous, hold_ns, interval);
         // Only direct base presents come back through Host::present. FSR
         // owns both picture deadlines on its own path.
         // A poll belongs to neither stage. Leave the preceding blocking
@@ -928,6 +964,33 @@ mod tests {
 
     const PACED: Pacing = Pacing { replay: false, rebase: true, catch_up: false, adaptive: false };
     const ADAPTIVE: Pacing = Pacing { adaptive: true, ..PACED };
+
+    #[test]
+    fn pause_tracks_generated_output_and_returns_to_base() {
+        let base = interval_of(20);
+        assert_eq!(menu_interval(base, Some(20), true, 1), interval_of(40));
+        assert_eq!(menu_interval(base, Some(20), true, 2), interval_of(60));
+        assert_eq!(menu_interval(base, Some(20), true, 3), interval_of(80));
+        assert_eq!(menu_interval(base, Some(20), false, 1), base);
+        assert_eq!(menu_interval(base, Some(20), true, 0), base);
+        assert_eq!(menu_interval(base, None, true, 1), base);
+        assert_eq!(menu_interval(base, Some(0), true, 1), base);
+        let title_60 = Duration::from_micros(16_666);
+        assert_eq!(menu_interval(title_60, Some(60), true, 1), interval_of(120));
+        assert_eq!(menu_interval(interval_of(60), Some(60), true, 2), interval_of(180));
+        assert_eq!(menu_interval(Duration::from_micros(33_333), Some(60), true, 1), Duration::from_micros(33_333));
+        assert_eq!(menu_cap(Some(20), Some(60)), Some(20));
+        assert_eq!(menu_cap(None, Some(60)), Some(60));
+        assert_eq!(menu_cap(Some(0), Some(30)), Some(30));
+        assert_eq!(menu_cap(None, Some(0)), None);
+        let mut timer = Timer::new(Instant::now(), base, 0);
+        for event in [ORIGIN, FLIP] {
+            let start = timer.clocks[event as usize].start;
+            timer.event_period(event, 200, 0, interval_of(40));
+            timer.event_period(event, 240, 0, base);
+            assert_eq!(timer.clocks[event as usize].start, start + Duration::from_secs(11));
+        }
+    }
 
     #[test]
     fn vblanks_yield_to_the_live_adaptive_controller_until_it_stops() {

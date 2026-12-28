@@ -24,6 +24,8 @@ pub struct PerfView {
     pub frame_generation: Option<FrameGeneration>,
     /// The size rendered at and the size put out.
     pub render: Option<([u32; 2], [u32; 2])>,
+    /// The live Neural Rendering model resolution, when it is on.
+    pub neural_resolution: Option<String>,
     pub lows: Option<Lows>,
     /// In the compact panel only memory problems are handed over.
     pub limiter: Option<Limiter>,
@@ -149,6 +151,13 @@ mod tests {
         });
         assert!(v.size().height > 119.0);
         check_size(&v, 0.82);
+        v.neural_resolution = Some("37%".into());
+        let with_nr = Layout::new(&v);
+        assert!(with_nr.blocks.iter().any(|(_, b)| matches!(
+            b, Block::Line { label: "NR resolution", value, .. } if value == "37%"
+        )));
+        assert!(v.size().height > 119.0);
+        v.neural_resolution = None;
         v.full = Some(Box::default());
         let sparse = Layout::new(&v);
         assert_eq!(sparse.size.width, 316.0);
@@ -231,6 +240,7 @@ mod tests {
             frame_ms: Some(f32::INFINITY),
             frame_generation: Some(FrameGeneration { backend: long.clone(), ratio: 4.0, fps: 9999.0 }),
             render: Some(([u32::MAX; 2], [u32::MAX; 2])),
+            neural_resolution: Some(long.clone()),
             lows: Some(Lows { one_percent_ms: 0.0, tenth_percent_ms: f32::NAN, longest_ms: f32::MAX }),
             limiter: Some(Limiter { headline: long.clone(), figure: None, tip: Some(long.clone()), urgent: true }),
             frames_ms: vec![5.0, 5.0, f32::MAX, 500.0, f32::NAN, -1.0, f32::INFINITY],

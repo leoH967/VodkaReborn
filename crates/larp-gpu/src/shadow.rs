@@ -2944,6 +2944,7 @@ impl Shadow {
             Some((buffer, heap, data)) => (buffer, heap, data as usize),
             None => {
                 let (buffer, heap) = host.uav_buffer_in_heap(crate::hostmem::Pool::FedHeap, size)?;
+                crate::residency::fed_heap_priority(&host.device, &heap);
                 (buffer, heap, 0)
             }
         };

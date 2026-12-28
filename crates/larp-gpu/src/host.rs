@@ -3256,6 +3256,7 @@ fn card_clock_enabled() -> bool {
         })
         || crate::overlay::advisor::mode() != crate::overlay::advisor::Mode::Off
         || crate::overlay::shown()
+        || crate::dlss::nr::needs_card_clock()
 }
 
 /// For the frame-rate line: [`CARD_CLOCK_US`] per frame, `ms` being the
@@ -22724,6 +22725,7 @@ impl Meter {
         crate::nullviews::line(frames);
         let gpu_percent = card_clock_line(frames, ms);
         evidence_sample(interval_frames, interval_draws, dropped_count, indirect_count, gpu_percent);
+        crate::dlss::nr::observe_performance(fps, gpu_percent, elapsed);
         crate::overlay::perf::second(gpu_percent, copy_mb);
         crate::hostmem::second();
         crate::heaps::second();

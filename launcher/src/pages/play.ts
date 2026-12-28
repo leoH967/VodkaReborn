@@ -129,7 +129,7 @@ export function gameFileWarning(): string {
 }
 
 function playHeading(): [string, string] {
-  if (isPlaying()) return [t('Playing'), t('Changes here apply the next time you start the game. Press F10 in game to change settings now.').replace('F10', (state.values?.menu_key ?? 'f10').toUpperCase())]
+  if (isPlaying()) return [t('Playing'), t('Changes here apply next launch. Open Pause → Vodka Reborn to change settings in game.')]
   if (showFirstRun()) return [t('Set up Vodka Reborn'), firstRunSubtitle()]
   if (state.process?.active && state.process.kind === 'shaders') {
     return [t('Preparing shaders'), playWhenDone()

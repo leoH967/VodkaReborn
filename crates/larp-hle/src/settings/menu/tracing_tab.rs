@@ -64,7 +64,7 @@ fn wanted(s: &State, status: &tracing_::Status) -> usize {
         .or_else(|| picture(status.sizes)).unwrap_or(GOOD)
 }
 
-fn steps(s: &State, line: Line, status: &tracing_::Status) -> Option<(Steps, bool)> {
+pub(super) fn steps(s: &State, line: Line, status: &tracing_::Status) -> Option<(Steps, bool)> {
     let shown = s.menu.shown_index(Item::Tracing(line));
     let all = |count: usize, at: Option<usize>| Steps { order: (0..count).collect(), at: shown.or(at) };
     Some(match line {

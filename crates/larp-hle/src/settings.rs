@@ -433,6 +433,10 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::FirstPersonFov
         | Target::NeuralRendering
         | Target::NeuralRenderingScale
+        | Target::NeuralRenderingAdaptive
+        | Target::NeuralRenderingMin
+        | Target::NeuralRenderingMax
+        | Target::NeuralRenderingFps
         | Target::NeuralRenderingPasses
         | Target::NeuralRenderingStyle
         | Target::NeuralRenderingStrength
@@ -522,6 +526,10 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::RayReconstruction => larp_gpu::rr::ask(value.map(|v| v != 0.0)),
         Target::NeuralRendering => larp_gpu::dlss::nr::ask(value.map(|v| v != 0.0)),
         Target::NeuralRenderingScale => larp_gpu::dlss::nr::ask_scale(value),
+        Target::NeuralRenderingAdaptive => larp_gpu::dlss::nr::ask_adaptive(value.map(|v| v != 0.0)),
+        Target::NeuralRenderingMin => larp_gpu::dlss::nr::ask_min_scale(value.map(|v| v as f32)),
+        Target::NeuralRenderingMax => larp_gpu::dlss::nr::ask_max_scale(value.map(|v| v as f32)),
+        Target::NeuralRenderingFps => larp_gpu::dlss::nr::ask_target_fps(value.map(|v| v as u32)),
         Target::NeuralRenderingPasses => larp_gpu::dlss::nr::ask_passes(value.map(|v| v as u32)),
         Target::NeuralRenderingStyle => larp_gpu::dlss::nr::ask_style(value.map(|v| v as u32)),
         Target::NeuralRenderingStrength => larp_gpu::dlss::nr::ask_strength(value),
@@ -604,6 +612,10 @@ fn ours_status(def: &Setting) -> String {
         Target::RawReflections => larp_gpu::rrraw::status(),
         Target::NeuralRendering
         | Target::NeuralRenderingScale
+        | Target::NeuralRenderingAdaptive
+        | Target::NeuralRenderingMin
+        | Target::NeuralRenderingMax
+        | Target::NeuralRenderingFps
         | Target::NeuralRenderingPasses
         | Target::NeuralRenderingStyle
         | Target::NeuralRenderingStrength
@@ -1121,6 +1133,10 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::RayReconstruction
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
+            | Target::NeuralRenderingAdaptive
+            | Target::NeuralRenderingMin
+            | Target::NeuralRenderingMax
+            | Target::NeuralRenderingFps
             | Target::NeuralRenderingPasses
             | Target::NeuralRenderingStyle
             | Target::NeuralRenderingStrength
@@ -1184,6 +1200,10 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::RayReconstruction
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
+            | Target::NeuralRenderingAdaptive
+            | Target::NeuralRenderingMin
+            | Target::NeuralRenderingMax
+            | Target::NeuralRenderingFps
             | Target::NeuralRenderingPasses
             | Target::NeuralRenderingStyle
             | Target::NeuralRenderingStrength
@@ -1391,6 +1411,7 @@ pub unsafe fn applying(block: *mut u8) {
     }
     if let Some(o) = s.opts.iter().find(|o| o.def.key == "frame_rate") {
         note_frame_cap(o.written().or(o.title));
+        larp_gpu::frame::note_title_fps(o.title.map(|v| v.round() as u32));
     }
     if let Some(scale) = draw_scale {
         // SAFETY: `block` is writable (`BLOCK_SIZE` bytes) per caller contract.
@@ -2988,12 +3009,14 @@ mod tests {
         let def = SETTINGS.iter().find(|setting| setting.target == Target::NeuralRenderingScale).unwrap();
         assert_eq!(def.key, "neural_rendering_scale");
         assert_eq!(def.target.layer_default(), Some("100%"));
-        assert_eq!(def.choices[0].text, "100%", "left at default, the model works at full size");
-        for (text, scale) in [("100%", 1.0), ("75%", 0.75), ("50%", 0.5), ("25%", 0.25)] {
+        assert_eq!(def.choices[0].text, "25%");
+        assert_eq!(def.choices.last().map(|c| c.text), Some("100%"));
+        for (text, scale) in [("100%", 1.0), ("75%", 0.75), ("50%", 0.5), ("37%", 0.37), ("25%", 0.25)] {
             let pick = parse(def, text).unwrap().expect("one of the choices");
             assert_eq!(def.choices[pick].value, scale);
         }
-        assert_eq!(parse(def, "0.75").unwrap(), Some(1), "a number names its choice too");
-        assert_eq!(parse(def, "0.25"), Some(Some(3)));
+        assert_eq!(parse(def, "0.75").unwrap(), Some(50), "a number names its choice too");
+        assert_eq!(parse(def, "0.25"), Some(Some(0)));
+        assert_eq!(parse(def, "20%"), None);
     }
 }

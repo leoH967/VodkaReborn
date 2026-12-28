@@ -133,6 +133,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     impact: { GPU: 3, VRAM: 3 },
     tag: 'DLSS 5',
   },
+  neural_rendering_adaptive: { label: 'Adaptive Neural Rendering', description: 'Adjusts only the model resolution to maintain the target FPS. Passes and intensity stay as selected.' },
+  neural_rendering_min: { label: 'Minimum NR resolution', description: 'Lowest model resolution allowed during heavy scenes. This takes precedence if set above the maximum.' },
+  neural_rendering_max: { label: 'Maximum NR resolution', description: 'Highest model resolution allowed when there is GPU time available. Higher values require more VRAM.' },
+  neural_rendering_fps: { label: 'NR target FPS', description: 'Target displayed FPS including frame generation. Without generation this is the real FPS. The frame cap still applies.' },
   neural_rendering_scale: {
     label: 'Neural Rendering resolution',
     description: 'Lower values raise the frame rate, with softer lighting detail.',

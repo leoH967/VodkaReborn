@@ -199,3 +199,6 @@ dialog.rb-dialog { width:min(580px,90vw); overflow:auto; max-height:85vh; overfl
 .rb-browser .rb-tools select#rb-order { color-scheme:dark; }
 .mods-page .mod-source .rb-uninstall { margin-inline-start:auto; color:var(--fg-muted); padding:4px 10px; }
 .mods-page .mod-source .rb-uninstall:hover { color:var(--danger,#ff796c); }
+.rb-vise-notice { border-inline-start:3px solid var(--accent); padding:10px 15px; background:var(--surface); border-radius:var(--r); }
+.rb-vise-notice strong { font-size:14px; color:var(--accent); }
+.rb-vise-notice p { margin:4px 0 0; color:var(--fg-muted); font-size:13px; line-height:1.5; }

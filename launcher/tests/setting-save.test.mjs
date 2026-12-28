@@ -460,11 +460,27 @@ test('Neural Rendering is opt-in on eligible native RTX GPUs with an upscaler an
     assert.equal(dim(rtx, { upscaler, neural_rendering: 'on' })('neural_rendering_scale'), true)
   }
   assert.equal(titleSwitchOff.neural_rendering, 'off')
-  assert.deepEqual(segmentedTitleControls.neural_rendering_scale.map(o => o.value), ['default', '75%', '50%', '25%'])
+  assert.equal(segmentedTitleControls.neural_rendering_scale, undefined)
+  assert.equal(percentageKeys.has('neural_rendering_scale'), true)
   const app = launcher(rtx, { neural_rendering: 'on' })
+  app.config = { launch: {} }
+  app.boot = { platform: { runnerChoices: [] } }
+  app.friendlyDescriptions = { neural_rendering: 'Experimental DLSS 5' }
   app.saveTitleSetting('neural_rendering_scale', '25%')
   assert.deepEqual(app.batch, { neural_rendering_scale: '25%' })
   assert.equal(app.settingValue('neural_rendering'), 'on')
+  assert.equal(app.getFieldDimState('neural_rendering_scale').disabled, false)
+  assert.equal(app.getFieldDimState('neural_rendering_min').disabled, true)
+  assert.equal(app.getFieldDimState('neural_rendering_min').offHint, 'Turn on {0} first.')
+  const adaptive = launcher(rtx, { neural_rendering: 'on', neural_rendering_adaptive: 'on' })
+  adaptive.config = { launch: {} }
+  adaptive.boot = { platform: { runnerChoices: [] } }
+  adaptive.friendlyDescriptions = { neural_rendering: 'Experimental DLSS 5' }
+  assert.equal(adaptive.getFieldDimState('neural_rendering').disabled, false)
+  assert.equal(adaptive.getFieldDimState('neural_rendering_scale').disabled, true)
+  assert.equal(adaptive.getFieldDimState('neural_rendering_scale').offHint, 'Only when Adaptive Neural Rendering is off.')
+  assert.equal(adaptive.getFieldDimState('neural_rendering_adaptive').disabled, false)
+  assert.equal(adaptive.getFieldDimState('neural_rendering_min').disabled, false)
 })
 
 test('Frame Warp works with DLSS or Auto Frame Generation on NVIDIA regardless of upscaler brand', () => {
@@ -687,6 +703,10 @@ test('Neural Rendering live tuning controls expose passes, style, strength, deta
     app.friendlyDescriptions = { neural_rendering: 'Experimental DLSS 5' }
     return key => app.getFieldDimState(key).disabled
   }
+  assert.deepEqual(segmentedTitleControls.neural_rendering_fps.map(o => o.label), [
+    '15', '20', '24', '25', '30', '35', '40', '45', '48', '50', '55', '60', '65', '70', '72', '75',
+    '80', '85', '90', '95', '100', '110', '120', '130', '140', '144', '150', '160', '165', '180', '200', '220', '240',
+  ])
   assert.deepEqual(segmentedTitleControls.neural_rendering_passes.map(o => o.value), ['default', '2x', '3x'])
   assert.deepEqual(segmentedTitleControls.neural_rendering_style.map(o => o.value), ['default', 'standard', 'cinematic'])
   assert.deepEqual(segmentedTitleControls.neural_rendering_strength.map(o => o.value), ['default', '80%', '60%', '40%', '20%'])

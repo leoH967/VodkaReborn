@@ -430,6 +430,14 @@ pub fn generated_each() -> u32 {
     GENERATED_EACH.load(Relaxed)
 }
 
+/// Pictures actually shown per title frame, including the original.
+pub(crate) fn observed_multiplier() -> u32 {
+    OBSERVED.get().map_or_else(
+        || 1 + crate::xefg::reserved_generated_each(),
+        |(_, rate)| rate,
+    )
+}
+
 // GENERATED_EACH is the configured count, published before creation can
 // fail. Publish headroom only after FSR generation or a healthy DLSS-G status.
 static RESERVED_EACH: AtomicU32 = AtomicU32::new(0);

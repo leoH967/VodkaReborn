@@ -145,7 +145,8 @@ function measure(hw: Hardware | undefined, launch: LaunchOptions, values: Values
   if (rr) add('ray_reconstruction', 'Ray Reconstruction',
     m.rr[tier] - (s.dlssInt8 !== 'off' ? m.int8_discount : 0) + extra, 'experimental')
   if (nvidia && enabled && s.neuralRendering === 'on' && !linux) {
-    const nr = ['25%', '50%', '75%'].includes(s.neuralRenderingScale) ? parseInt(s.neuralRenderingScale) / 100 : 1
+    const parsed = Number.parseInt(s.neuralRenderingScale, 10)
+    const nr = Number.isFinite(parsed) ? Math.min(1, Math.max(0.25, parsed / 100)) : 1
     const work = pixels * nr * nr
     const passes = (hw?.vramBytes ?? 0) > 8 * 2 ** 30 ? parseInt(s.neuralRenderingPasses) : 1
     const ping = passes > 1 ? Math.ceil(work * 4 / 2 ** 20) : 0

@@ -56,8 +56,12 @@ pub enum Target {
     /// (`larp_gpu::dlss::nr`, experimental): 0 off, 1 on.
     NeuralRendering,
     /// The size its model works at, each side as a part of the picture's
-    /// (`larp_gpu::dlss::nr::ask_scale`): 1, 0.75, 0.5 or 0.25.
+    /// (`larp_gpu::dlss::nr::ask_scale`): 25% to 100% in 1% steps.
     NeuralRenderingScale,
+    NeuralRenderingAdaptive,
+    NeuralRenderingMin,
+    NeuralRenderingMax,
+    NeuralRenderingFps,
     /// Number of stacked DLSS 5 passes per frame (`larp_gpu::dlss::nr::ask_passes`):
     /// 1 (default), 2 or 3.
     NeuralRenderingPasses,
@@ -171,6 +175,10 @@ impl Target {
             Target::RayReconstruction => Some("off"),
             Target::NeuralRendering => Some("off"),
             Target::NeuralRenderingScale => Some("100%"),
+            Target::NeuralRenderingAdaptive => Some("off"),
+            Target::NeuralRenderingMin => Some("25%"),
+            Target::NeuralRenderingMax => Some("100%"),
+            Target::NeuralRenderingFps => Some("40"),
             Target::NeuralRenderingPasses => Some("1x"),
             Target::NeuralRenderingStyle => Some("natural"),
             Target::NeuralRenderingStrength => Some("100%"),
@@ -258,6 +266,10 @@ impl Target {
             | Target::RayReconstruction
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
+            | Target::NeuralRenderingAdaptive
+            | Target::NeuralRenderingMin
+            | Target::NeuralRenderingMax
+            | Target::NeuralRenderingFps
             | Target::NeuralRenderingPasses
             | Target::NeuralRenderingStyle
             | Target::NeuralRenderingStrength
@@ -889,6 +901,86 @@ const COLOR_FILTER_REDUCTION: &[Choice] = &[
     c("100%", 100.0),
 ];
 
+const NR_RESOLUTIONS: &[Choice] = &[
+    c("25%", 0.25),
+    c("26%", 0.26),
+    c("27%", 0.27),
+    c("28%", 0.28),
+    c("29%", 0.29),
+    c("30%", 0.30),
+    c("31%", 0.31),
+    c("32%", 0.32),
+    c("33%", 0.33),
+    c("34%", 0.34),
+    c("35%", 0.35),
+    c("36%", 0.36),
+    c("37%", 0.37),
+    c("38%", 0.38),
+    c("39%", 0.39),
+    c("40%", 0.40),
+    c("41%", 0.41),
+    c("42%", 0.42),
+    c("43%", 0.43),
+    c("44%", 0.44),
+    c("45%", 0.45),
+    c("46%", 0.46),
+    c("47%", 0.47),
+    c("48%", 0.48),
+    c("49%", 0.49),
+    c("50%", 0.50),
+    c("51%", 0.51),
+    c("52%", 0.52),
+    c("53%", 0.53),
+    c("54%", 0.54),
+    c("55%", 0.55),
+    c("56%", 0.56),
+    c("57%", 0.57),
+    c("58%", 0.58),
+    c("59%", 0.59),
+    c("60%", 0.60),
+    c("61%", 0.61),
+    c("62%", 0.62),
+    c("63%", 0.63),
+    c("64%", 0.64),
+    c("65%", 0.65),
+    c("66%", 0.66),
+    c("67%", 0.67),
+    c("68%", 0.68),
+    c("69%", 0.69),
+    c("70%", 0.70),
+    c("71%", 0.71),
+    c("72%", 0.72),
+    c("73%", 0.73),
+    c("74%", 0.74),
+    c("75%", 0.75),
+    c("76%", 0.76),
+    c("77%", 0.77),
+    c("78%", 0.78),
+    c("79%", 0.79),
+    c("80%", 0.80),
+    c("81%", 0.81),
+    c("82%", 0.82),
+    c("83%", 0.83),
+    c("84%", 0.84),
+    c("85%", 0.85),
+    c("86%", 0.86),
+    c("87%", 0.87),
+    c("88%", 0.88),
+    c("89%", 0.89),
+    c("90%", 0.90),
+    c("91%", 0.91),
+    c("92%", 0.92),
+    c("93%", 0.93),
+    c("94%", 0.94),
+    c("95%", 0.95),
+    c("96%", 0.96),
+    c("97%", 0.97),
+    c("98%", 0.98),
+    c("99%", 0.99),
+    c("100%", 1.00),
+];
+
+
 const fn field(at: usize, kind: Kind) -> Target {
     Target::Field { at, kind }
 }
@@ -1154,7 +1246,47 @@ pub const SETTINGS: &[Setting] = &[
         label: "Neural Rendering resolution",
         about: "Sets the model resolution. Lower settings reduce GPU work and fine detail. The display resolution stays the same.",
         target: Target::NeuralRenderingScale,
-        choices: &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5), c("25%", 0.25)],
+        choices: NR_RESOLUTIONS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "neural_rendering_adaptive",
+        page: Page::Picture,
+        label: "Adaptive Neural Rendering",
+        about: "Adjusts only the model resolution to maintain the target FPS. Passes and intensity stay as selected.",
+        target: Target::NeuralRenderingAdaptive,
+        choices: SWITCH,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "neural_rendering_min",
+        page: Page::Picture,
+        label: "Minimum NR resolution",
+        about: "Lowest model resolution allowed during heavy scenes. This takes precedence if set above the maximum.",
+        target: Target::NeuralRenderingMin,
+        choices: NR_RESOLUTIONS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "neural_rendering_max",
+        page: Page::Picture,
+        label: "Maximum NR resolution",
+        about: "Highest model resolution allowed when there is GPU time available. Higher values require more VRAM.",
+        target: Target::NeuralRenderingMax,
+        choices: NR_RESOLUTIONS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "neural_rendering_fps",
+        page: Page::Picture,
+        label: "NR target FPS",
+        about: "Target displayed FPS including frame generation. Without generation this is the real FPS. The frame cap still applies.",
+        target: Target::NeuralRenderingFps,
+        choices: &[c("15", 15.0), c("20", 20.0), c("24", 24.0), c("25", 25.0), c("30", 30.0), c("35", 35.0), c("40", 40.0), c("45", 45.0), c("48", 48.0), c("50", 50.0), c("55", 55.0), c("60", 60.0), c("65", 65.0), c("70", 70.0), c("72", 72.0), c("75", 75.0), c("80", 80.0), c("85", 85.0), c("90", 90.0), c("95", 95.0), c("100", 100.0), c("110", 110.0), c("120", 120.0), c("130", 130.0), c("140", 140.0), c("144", 144.0), c("150", 150.0), c("160", 160.0), c("165", 165.0), c("180", 180.0), c("200", 200.0), c("220", 220.0), c("240", 240.0)],
         when: When::Now,
         env: None,
     },
@@ -3010,7 +3142,10 @@ mod tests {
         let def = SETTINGS.iter().find(|s| s.key == "neural_rendering_scale").unwrap();
         assert_eq!(def.target, Target::NeuralRenderingScale);
         assert_eq!(def.target.layer_default(), Some("100%"));
-        assert_eq!(def.choices, &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5), c("25%", 0.25)]);
+        assert_eq!(def.choices, NR_RESOLUTIONS);
+        assert_eq!(def.choices.first().map(|c| c.text), Some("25%"));
+        assert_eq!(def.choices.last().map(|c| c.text), Some("100%"));
+        assert_eq!(def.choices.len(), 76);
     }
 
     #[test]

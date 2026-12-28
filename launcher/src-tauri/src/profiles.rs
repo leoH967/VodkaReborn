@@ -149,6 +149,7 @@ fn portable_launch(json: &str) -> Result<LaunchOptions> {
         "gameLanguage",
         "disableNativeMods",
         "autoMinimize",
+        "settingsOverlay",
         "steadierSound",
         "autoRuntimes",
         "gpuCrashDiagnostics",

@@ -56,6 +56,11 @@ pub const DISMISS_KEY: &str = "F11";
 
 static MENU_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0x79);
 
+pub fn settings_overlay_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("REBORN_SETTINGS_OVERLAY").as_deref() == Ok("1"))
+}
+
 pub fn menu_key() -> u8 {
     MENU_KEY.load(Ordering::Relaxed)
 }
@@ -605,7 +610,13 @@ impl Diagnosis {
     pub fn limiter(&self) -> Option<Limiter> {
         let (headline, figure, tip) = match *self {
             Self::Measuring => return None,
-            Self::VramFull { usage, fix } => ("VRAM is full".into(), usage.map(Usage::figure), fix.advice()),
+            Self::VramFull { usage, fix } => {
+                let title = match usage {
+                    Some(v) if v.budget > 0 && v.used >= v.budget => "VRAM is full",
+                    _ => "VRAM pressure",
+                };
+                (title.into(), usage.map(Usage::figure), fix.advice())
+            }
             Self::LowMemory { left, shared } => {
                 let what = if shared { "Shared GPU memory is low" } else { "System memory is low" };
                 (what.into(), Some(format!("{:.1} GB left", gb(left))), "Close background apps")
@@ -856,8 +867,9 @@ impl Cause {
         let (headline, detail) = match self {
             Self::Vram { usage, fix } => {
                 let headline = match usage {
-                    Some(u) => format!("VRAM nearly full, {}", u.figure()),
-                    None => "VRAM nearly full".into(),
+                    Some(u) if u.used >= u.budget => format!("VRAM is full, {}", u.figure()),
+                    Some(u) => format!("VRAM pressure, {}", u.figure()),
+                    None => "VRAM pressure".into(),
                 };
                 let detail = format!("FPS drops, stutters and blurry textures are likely. {}.", fix.advice());
                 (headline, detail)
@@ -875,7 +887,10 @@ impl Cause {
                 "The game may stutter or show objects late until the shaders are ready.".into(),
             ),
         };
-        let mut keys = vec![KeyHint { keys: vec![format!("F{}", menu_key() - 0x6f)], action: "Settings".into() }];
+        let mut keys = Vec::new();
+        if settings_overlay_enabled() {
+            keys.push(KeyHint { keys: vec![format!("F{}", menu_key() - 0x6f)], action: "Settings".into() });
+        }
         if !dismiss_overridden {
             keys.push(KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() });
         }
@@ -1688,7 +1703,7 @@ mod tests {
         assert_eq!(limiter.figure, None);
         assert!(limiter.urgent);
         let Notice::Warning { headline, .. } = vram.unwrap().warning() else { panic!("missing VRAM warning") };
-        assert_eq!(headline, "VRAM nearly full");
+        assert_eq!(headline, "VRAM pressure");
         // Without figures and without pressure nothing is full.
         let quiet = AdvisorSample { vram: None, shared: None, fps: Some(10.0), ..healthy() };
         assert_eq!(on(&quiet), [false; KINDS.len()]);
@@ -1789,26 +1804,29 @@ mod tests {
         assert_eq!(alerts.step(t0 + TICK * 20, conditions(&full), Mode::Always), Some(AlertKind::Vram));
         let banner = alerts.banner(Mode::Always, &diagnose(&full)).unwrap();
         let Notice::Warning { headline, detail, keys } = banner else { panic!("expected a warning") };
-        assert_eq!(headline, "VRAM nearly full, 9.0 of 15.0 GB");
+        assert_eq!(headline, "VRAM pressure, 9.0 of 15.0 GB");
         assert_eq!(
             detail,
             "FPS drops, stutters and blurry textures are likely. Lower the texture quality or upscaling mode."
         );
-        assert_eq!(keys, [
-            KeyHint { keys: vec!["F10".into()], action: "Settings".into() },
-            KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() },
-        ]);
+        let mut expected = Vec::new();
+        if settings_overlay_enabled() {
+            expected.push(KeyHint { keys: vec![format!("F{}", menu_key() - 0x6f)], action: "Settings".into() });
+        }
+        let mut with_dismiss = expected.clone();
+        with_dismiss.push(KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() });
+        assert_eq!(keys, with_dismiss);
         // When the performance overlay claims F11, omit the shadowed Dismiss hint.
         let cause = alerts.tracks[AlertKind::Vram as usize].cause.expect("vram cause");
         let Notice::Warning { keys: shadowed_keys, .. } = cause.warning_with_dismiss(true) else {
             panic!("expected a warning");
         };
-        assert_eq!(shadowed_keys, [KeyHint { keys: vec!["F10".into()], action: "Settings".into() }]);
+        assert_eq!(shadowed_keys, expected);
         set_dismiss_overridden(true);
         let shadowed = alerts.banner(Mode::Always, &diagnose(&full)).unwrap();
         let Notice::Warning { keys: live_shadowed_keys, .. } = shadowed else { panic!("expected a warning") };
         set_dismiss_overridden(false);
-        assert_eq!(live_shadowed_keys, [KeyHint { keys: vec!["F10".into()], action: "Settings".into() }]);
+        assert_eq!(live_shadowed_keys, expected);
     }
 
     #[test]

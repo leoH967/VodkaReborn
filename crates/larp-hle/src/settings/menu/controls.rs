@@ -46,7 +46,7 @@ fn gas_ramp_index() -> usize {
 
 type Save = Result<PathBuf, String>;
 
-enum Field {
+pub(super) enum Field {
     Slider {
         steps: &'static [f32],
         decimals: usize,
@@ -69,7 +69,7 @@ enum Field {
     Reset,
 }
 
-fn entry(id: Id) -> (&'static str, &'static str, Field) {
+pub(super) fn entry(id: Id) -> (&'static str, &'static str, Field) {
     use Field::*;
     match id {
         Id::AimSensitivity => (

@@ -1274,7 +1274,10 @@ fn menu_input(
     back: crate::settings::BackPads,
     chord: bool,
 ) -> (Option<PadState>, Vec<KeyState>, u32) {
-    let held = menu_held(&pad, &keys, back.held, chord);
+    let mut held = menu_held(&pad, &keys, back.held, chord);
+    if !larp_gpu::overlay::advisor::settings_overlay_enabled() {
+        held &= !crate::settings::TOGGLE;
+    }
     let anything = !keys.is_empty() || pad.pressed();
     let raw_vks: Vec<u8> = keys.iter().map(|k| k.virtual_key).collect();
     // The buttons themselves, before any remap: what a remap row binds.

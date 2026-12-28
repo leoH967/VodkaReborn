@@ -496,7 +496,19 @@ options! {
              Download the runtimes on the launcher's System page first."),
         "neural_rendering_scale" => row("Neural Rendering resolution",
             "Lower values reduce GPU work and soften fine detail. Your display resolution stays the same.")
-            .slider().when(|v| v("neural_rendering") > 0.0),
+            .slider().when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") <= 0.0),
+        "neural_rendering_adaptive" => row("Adaptive Neural Rendering",
+            "Adjusts only the model resolution to maintain the target FPS. Passes and intensity stay as selected.")
+            .when(|v| v("neural_rendering") > 0.0),
+        "neural_rendering_min" => row("Minimum NR resolution",
+            "Lowest model resolution allowed during heavy scenes. This takes precedence if set above the maximum.")
+            .slider().when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") > 0.0),
+        "neural_rendering_max" => row("Maximum NR resolution",
+            "Highest model resolution allowed when there is GPU time available. Higher values require more VRAM.")
+            .slider().when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") > 0.0),
+        "neural_rendering_fps" => row("NR target FPS",
+            "Target displayed FPS including frame generation. Without generation this is the real FPS. The frame cap still applies.")
+            .when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") > 0.0),
         "neural_rendering_passes" => row("Neural Rendering passes",
             "Extra passes cost GPU time and VRAM. Cards with 8 GB or low available memory run at 1x even when you choose 2x or 3x.")
             .when(|v| v("neural_rendering") > 0.0),
@@ -991,6 +1003,9 @@ mod tests {
         assert_eq!(control("resolution"), Kind::Fixed);
         assert_eq!(control("rt_directional_shadows"), Kind::Stepper);
         assert_eq!(control("first_person_fov"), Kind::Slider);
+        assert_eq!(control("neural_rendering_scale"), Kind::Slider);
+        assert_eq!(control("neural_rendering_min"), Kind::Slider);
+        assert_eq!(control("neural_rendering_max"), Kind::Slider);
         assert_eq!(choice("upscaler", "off"), "TAAU");
         assert_eq!(choice("hdr_paper_white", "150"), "150 nits");
         assert_eq!(choice("first_person_fov", "90"), "90°");
@@ -1012,7 +1027,11 @@ mod tests {
         assert_eq!(steps("upscaler_mode"), [
             "Ultra performance", "Performance", "Balanced", "Quality", "Ultra quality", "Native",
         ]);
-        assert_eq!(steps("neural_rendering_scale"), ["25%", "50%", "75%", "100%"]);
+        let scale = steps("neural_rendering_scale");
+        assert_eq!(scale.len(), 76);
+        assert_eq!(scale.first().map(|s| s.as_ref()), Some("25%"));
+        assert_eq!(scale.get(12).map(|s| s.as_ref()), Some("37%"));
+        assert_eq!(scale.last().map(|s| s.as_ref()), Some("100%"));
         assert_eq!(steps("neural_rendering_passes"), ["1x", "2x", "3x"]);
         assert_eq!(steps("neural_rendering_style"), ["Natural", "Standard", "Cinematic"]);
         assert_eq!(steps("neural_rendering_strength"), ["20%", "40%", "60%", "80%", "100%"]);
@@ -1033,7 +1052,25 @@ mod tests {
     fn visibility_follows_effective_values() {
         for def in definitions().filter(|d| d.key.starts_with("neural_rendering_")) {
             assert!(!relevant(def.key, &|_| 0.0), "{}", def.key);
-            assert!(relevant(def.key, &|key| if key == "neural_rendering" { 1.0 } else { 0.0 }), "{}", def.key);
+        }
+        for key in [
+            "neural_rendering_scale", "neural_rendering_adaptive", "neural_rendering_passes",
+            "neural_rendering_style", "neural_rendering_strength", "neural_rendering_detail",
+            "neural_rendering_local_tone", "neural_rendering_skin_detail", "neural_rendering_auto_mask",
+            "neural_rendering_preset",
+        ] {
+            assert!(relevant(key, &|read| if read == "neural_rendering" { 1.0 } else { 0.0 }), "{key}");
+        }
+        assert!(!relevant("neural_rendering_scale", &|key| match key {
+            "neural_rendering" | "neural_rendering_adaptive" => 1.0,
+            _ => 0.0,
+        }));
+        for key in ["neural_rendering_min", "neural_rendering_max", "neural_rendering_fps"] {
+            assert!(!relevant(key, &|read| if read == "neural_rendering" { 1.0 } else { 0.0 }), "{key}");
+            assert!(relevant(key, &|read| match read {
+                "neural_rendering" | "neural_rendering_adaptive" => 1.0,
+                _ => 0.0,
+            }), "{key}");
         }
         for (key, parent, shown_when_on) in [
             ("upscaler_mode", "upscaler", true),

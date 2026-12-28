@@ -97,6 +97,17 @@ fn heap_class(active: bool) -> Option<D3D12_RESIDENCY_PRIORITY> {
     })
 }
 
+// Adapted from VGLALALA/vodka-rdna 5564fcdb, residency_priority.rs.
+// Keep the per-frame shader buffer above ordinary streaming allocations.
+// Windows can still page it out. Prioritize the owning heap once, since
+// the placed views share its backing memory.
+pub(crate) fn fed_heap_priority(device: &ID3D12Device, heap: &ID3D12Heap) {
+    static FIRST: std::sync::Once = std::sync::Once::new();
+    if crate::enabled_by_default("LARP_RESIDENCY_FED_HEAP") {
+        priority(device, heap, "FedHeap", Some(D3D12_RESIDENCY_PRIORITY_HIGH), &FIRST);
+    }
+}
+
 fn committed_class() -> Option<D3D12_RESIDENCY_PRIORITY> {
     (priority_enabled() && crate::vendor::policy().committed_target_priority)
         .then_some(D3D12_RESIDENCY_PRIORITY_HIGH)

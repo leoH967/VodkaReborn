@@ -255,17 +255,24 @@ test('both curve controls select Linear for missing and explicit linear values',
 
 test('percentage sliders round-trip runtime choices and respect custom defaults', () => {
   assert.deepEqual([...percentageKeys].sort(), [
-    'color_filter', 'crowd_density', 'draw_scale', 'left_stick_sensitivity', 'panel_scale', 'right_stick_sensitivity', 'traffic_density',
+    'color_filter', 'crowd_density', 'draw_scale', 'left_stick_sensitivity', 'neural_rendering_max', 'neural_rendering_min',
+    'neural_rendering_scale', 'panel_scale', 'right_stick_sensitivity', 'traffic_density',
   ])
   for (const key of percentageKeys) {
-    const name = title.split('key: "' + key + '"')[1].match(/choices: (\w+)/)[1]
-    const choices = [...title.split('const ' + name + ':')[1].split('];')[0].matchAll(/c\("(\d+%)"/g)].map(m => m[1])
+    const block = title.split('key: "' + key + '"')[1].split('when:')[0]
+    const named = block.match(/choices: (\w+)/)
+    const source = named ? title.split('const ' + named[1] + ':')[1].split('];')[0] : block
+    const choices = controls.percentageChoices([...source.matchAll(/c\("(\d+%)"/g)].map(m => m[1]))
     if (key.endsWith('_stick_sensitivity')) {
       assert.deepEqual(choices, [
         '25%', '50%', '60%', '70%', '80%', '90%', '100%', '110%', '120%', '130%', '140%', '150%', '175%', '200%',
       ], key)
     }
-    assert.ok(choices.length >= 5)
+    if (key.startsWith('neural_rendering_')) {
+      assert.deepEqual(choices, Array.from({ length: 76 }, (_, i) => (i + 25) + '%'), key)
+    } else {
+      assert.ok(choices.length >= 5)
+    }
     for (const [index, value] of choices.entries()) {
       const slider = percentageSlider(choices, value)
       assert.equal(slider.index, index)
@@ -273,7 +280,7 @@ test('percentage sliders round-trip runtime choices and respect custom defaults'
       assert.equal(slider.isDefault, false)
       assert.equal(slider.max, choices.length - 1)
     }
-    const fallback = key === 'color_filter' ? '0%' : undefined
+    const fallback = key === 'color_filter' ? '0%' : key === 'neural_rendering_min' ? '25%' : undefined
     const auto = percentageSlider(choices, 'default', fallback)
     const defaultValue = fallback ?? '100%'
     assert.equal(auto.text, defaultValue)
@@ -300,8 +307,8 @@ test('both DLSS 5 spellings find every neural rendering control in every languag
   globalThis.document = { documentElement: {} }
   const scale = { label: 'Neural Rendering resolution' }
   const keys = regular.map(m => m[1]).filter(key => key.startsWith('neural_rendering'))
-  assert.equal(keys.length, 10)
-  assert.deepEqual(settingsSections(definitions).find(s => s.id === 'graphics').keys.slice(-10), keys)
+  assert.equal(keys.length, 14)
+  assert.deepEqual(settingsSections(definitions).find(s => s.id === 'graphics').keys.slice(-14), keys)
   try {
     for (const [language] of LAUNCHER_LANGUAGES) {
       if (language === 'auto') continue

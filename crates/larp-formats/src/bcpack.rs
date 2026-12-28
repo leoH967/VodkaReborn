@@ -16,12 +16,16 @@ pub const IDENTITY: [&[u8]; 2] = [include_bytes!("bcpack/bcpack.rs"), BUILTIN];
 #[path = "bcpack/bcpack.rs"]
 mod reference;
 
+#[rustfmt::skip]
+#[path = "bcpack/strips.rs"]
+mod strips;
+
 /// Retain the dictionary A/B switch and its separate storage identity.
 pub fn old_bc7_reading() -> bool {
     std::env::var_os("LARP_BCPACK_OLD_BC7").is_some_and(|v| v == "1")
 }
 
-pub struct Tables(fast_bcpack::Tables);
+pub struct Tables(fast_bcpack::Tables, Option<strips::Tables>);
 
 impl Tables {
     pub fn builtin() -> Result<Self, Error> {
@@ -33,8 +37,9 @@ impl Tables {
     }
 
     pub fn parse_with(bytes: &[u8], old_bc7: bool) -> Result<Self, Error> {
+        let make = |fast| Self(fast, strips::Tables::parse_with(bytes, old_bc7).ok());
         if !old_bc7 || bytes.len() != TABLES_SIZE {
-            return fast_bcpack::Tables::parse(bytes).map(Self);
+            return fast_bcpack::Tables::parse(bytes).map(make);
         }
         // The legacy reader skipped the first i16 after the two widths and
         // zero-filled the last index. Apply this before width normalization.
@@ -45,12 +50,20 @@ impl Tables {
             entry.copy_within(INDICES + 2.., INDICES);
             entry[ENTRY - 2..].fill(0);
         }
-        fast_bcpack::Tables::parse(&bytes).map(Self)
+        fast_bcpack::Tables::parse(&bytes).map(make)
     }
 }
 
 /// Decode as many blocks as fit in `dst`, ignoring trailing source bytes.
 pub fn decode(bc: u8, src: &[u8], dst: &mut [u8], tables: &Tables) -> Result<(), Error> {
+    // Keep the fast path for small requests and the original error reporting
+    // for failed requests. A strip can write a prefix before detecting bad input.
+    if dst.len() >= 4 << 20 && matches!(bc, 1 | 3..=7)
+        && let Some(bounded) = &tables.1
+        && strips::decode(bc, src, dst, bounded).is_ok()
+    {
+        return Ok(());
+    }
     match fast_bcpack::decode(bc, src, dst, &tables.0) {
         Err(error) if matches!(bc, 6 | 7) && !dst.is_empty() && dst.len().is_multiple_of(16) => {
             decode_controls(bc, src, dst, &tables.0, error)

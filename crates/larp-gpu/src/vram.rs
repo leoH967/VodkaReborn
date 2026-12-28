@@ -330,12 +330,9 @@ impl Model {
                 };
         }
         if nvidia && enabled && s.neural_rendering == "on" && !cfg!(target_os = "linux") {
-            let nr = match s.neural_rendering_scale.as_str() {
-                "25%" => 0.25,
-                "50%" => 0.5,
-                "75%" => 0.75,
-                _ => 1.0,
-            };
+            let nr = s.neural_rendering_scale.trim_end_matches('%').parse::<f64>().ok()
+                .map(|percent| (percent / 100.0).clamp(0.25, 1.0))
+                .unwrap_or(1.0);
             let work = pixels * nr * nr;
             let passes = match s.neural_rendering_passes.as_str() {
                 "2x" | "3x" if !allows_neural_stacking(adapter.dedicated_bytes) => 1,

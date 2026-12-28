@@ -7,6 +7,7 @@ import {
   defaultUpscalerMode,
   fovSlider,
   hdrSliderFields,
+  percentageChoices,
   percentageKeys,
   percentageSlider,
   friendlyDescriptions,
@@ -361,6 +362,13 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
       return { disabled: true, offHint: t('Choose DLSS, FSR or XeSS to adjust this.') }
     }
     if (isNrChild && !enabled) return { disabled: true, offHint: t('Turn on {0} first.', t('Neural Rendering')) }
+    if (['neural_rendering_min', 'neural_rendering_max', 'neural_rendering_fps'].includes(key)
+      && settingValue('neural_rendering_adaptive') !== 'on') {
+      return { disabled: true, offHint: t('Turn on {0} first.', t('Adaptive Neural Rendering')) }
+    }
+    if (key === 'neural_rendering_scale' && settingValue('neural_rendering_adaptive') === 'on') {
+      return { disabled: true, offHint: t('Only when Adaptive Neural Rendering is off.') }
+    }
   }
   if (!isNvidiaGpu() && ['dlssPreset', 'rrPreset', 'dlssInt8', 'ray_reconstruction', 'raw_reflections', 'reflex', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
     return { disabled: true, offHint: t('DLSS needs an RTX card. FSR works on most GPUs.') }
@@ -458,7 +466,7 @@ function formatSliderReadout(
 ): { text: string; isDefault: boolean; index: number; min: number; max: number; pct: number } {
   if (percentageKeys.has(key)) {
     const def = state.definitions.get(key)
-    return percentageSlider(def?.choices ?? [], val, def?.defaultDetail ?? '100%')
+    return percentageSlider(percentageChoices(def?.choices ?? []), val, def?.defaultDetail ?? '100%')
   }
   if (key === 'first_person_fov') {
     return fovSlider(state.definitions.get(key)?.choices ?? [], val, t('Default'))

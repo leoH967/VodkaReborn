@@ -37,7 +37,7 @@ pub(super) fn refresh(s: &mut State, now: Instant, mut dirty: bool) {
     }
 }
 
-fn visible(s: &State, item: Item) -> bool {
+pub(super) fn visible(s: &State, item: Item) -> bool {
     if let Item::Tracing(line) = item {
         return tracing_tab::visible(s, line);
     }
@@ -121,7 +121,7 @@ fn hints(listening: bool, pad: bool) -> Vec<KeyHint> {
     ]
 }
 
-fn value(opt: &Opt, number: Option<f64>) -> String {
+pub(super) fn value(opt: &Opt, number: Option<f64>) -> String {
     let Some(v) = number else {
         return if opt.def.page == larp_game::settings::Page::Controller { change::default_text(opt) } else { "Game".into() };
     };
@@ -155,7 +155,7 @@ fn shown_value(s: &State, opt: &Opt, number: Option<f64>) -> String {
     if framegen::is_auto(s, opt) { framegen::auto_label(&s.menu.frame_gen) } else { value(opt, number) }
 }
 
-fn setting(s: &State, item: Item) -> Setting {
+pub(super) fn setting(s: &State, item: Item) -> Setting {
     let pending = s.menu.shown_index(item);
     match item {
         Item::Tracing(line) => tracing_tab::setting(s, line),

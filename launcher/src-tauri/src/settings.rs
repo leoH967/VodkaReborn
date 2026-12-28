@@ -624,6 +624,8 @@ mod tests {
         let saved = rewrite(&text, &reset).unwrap();
         assert!(saved.contains("frame_warp = off ; local experiment"));
         assert_eq!(parse(&saved), Values::from([(warp.into(), "off".into())]));
+        let fine = Values::from([(scale.into(), "37%".into())]);
+        assert_eq!(parse(&rewrite("", &fine).unwrap()), fine);
         for (key, invalid) in [(warp, "boost"), (scale, "20%")] {
             assert!(rewrite("", &Values::from([(key.into(), invalid.into())])).is_err());
         }

@@ -147,7 +147,14 @@ fn configured_fg_headroom() -> u64 {
     if let Some(generated) = TEST_GENERATED_EACH.get() {
         return fg_headroom(generated);
     }
-    fg_headroom(crate::dlssfg::generated_each().max(crate::xefg::reserved_generated_each()))
+    burst_reserve(crate::dlssfg::generated_each(), crate::dlssfg::running().is_some())
+        .max(fg_headroom(crate::xefg::reserved_generated_each()))
+}
+
+// Active generation already charges its surfaces to DXGI usage. Restore
+// the startup allowance when generation stops for a map or mode change.
+fn burst_reserve(generated: u32, running: bool) -> u64 {
+    if running { 0 } else { fg_headroom(generated) }
 }
 
 impl Figures {
@@ -156,8 +163,7 @@ impl Figures {
         target_for(self.budget, 0)
     }
 
-    /// The usual margin plus burst room at the configured rate, even when
-    /// a menu temporarily stops generation. XeSS reports its SDK-clamped count.
+    /// Include startup room while generation is paused and for the XeSS swap chain.
     pub(crate) fn target(&self) -> u64 {
         target_for(self.budget, configured_fg_headroom())
     }
@@ -1529,6 +1535,16 @@ mod tests {
                 assert_eq!(adaptive_drop(p.level, 3), near_drop);
             }
         }
+    }
+
+    #[test]
+    fn active_generation_releases_startup_reserve_until_pause() {
+        let budget = 9039 << 20;
+        let target = |running| target_for(budget, burst_reserve(1, running));
+        assert_eq!(target(false) >> 20, 8372);
+        assert_eq!(target(true), budget - budget / 32);
+        assert_eq!(target(true) - target(false), 384 << 20);
+        assert_eq!(burst_reserve(0, false), 0);
     }
 
     #[test]

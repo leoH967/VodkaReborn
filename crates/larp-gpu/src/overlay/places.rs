@@ -298,8 +298,20 @@ pub fn hide() {
     Place::Middle.hide();
 }
 
+static NATIVE_SETTINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn reborn_pause_visible(visible: i32) {
+    NATIVE_SETTINGS.store(visible != 0, std::sync::atomic::Ordering::Release);
+    if visible != 0 {
+        hide_corner();
+    }
+}
+
 pub(crate) fn show_perf(view: PerfView) {
-    Place::Corner.show(Scene::Perf(view));
+    if !NATIVE_SETTINGS.load(std::sync::atomic::Ordering::Acquire) {
+        Place::Corner.show(Scene::Perf(view));
+    }
 }
 
 pub(crate) fn hide_corner() {
@@ -325,6 +337,10 @@ pub(crate) fn hide_alert() {
 /// The progress card is at the top of the picture.
 pub(crate) fn top_shown() -> bool {
     SHOWN.load(Ordering::Acquire) & (1 << Place::Top as u32) != 0
+}
+
+pub(crate) fn paused() -> bool {
+    NATIVE_SETTINGS.load(std::sync::atomic::Ordering::Acquire) || menu_shown()
 }
 
 pub(crate) fn menu_shown() -> bool {

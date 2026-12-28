@@ -89,7 +89,9 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
     const inactive = !vise?.enabled || (kind === 'script' &&
       !vise.plugins.some(file => file.enabled && file.name.toLowerCase() === 'vise-luau.asi'))
     return folder(kind + 's', path, title) + files.map(file =>
-      entry(file, row(file.name, { kind, name: file.name }, file.enabled, file.conflict ? conflict : inactive ? paused : '', file.conflict)),
+      kind === 'plugin' && file.name.toLowerCase() === 'reborn-settings.asi'
+        ? row('Vodka Reborn settings', { kind, name: file.name }, file.enabled, 'Pause menu · reborn-settings.asi', file.conflict)
+        : entry(file, row(file.name, { kind, name: file.name }, file.enabled, file.conflict ? conflict : inactive ? paused : '', file.conflict)),
     ).join('')
   }
   const visePanel = vise ? `
@@ -101,6 +103,10 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
     </section>` : ''
   const on = list.mods.filter(file => file.enabled && !file.conflict && !file.shadowed).length
   return `<div class="mods-page">
+    ${vise ? `<div class="rb-vise-notice" role="note"><strong>${vise.plugins.some(f => f.name.toLowerCase() === 'reborn-settings.asi') ? 'VISE included with Vodka Reborn' : 'VISE already installed'}</strong>
+      <p>Skip the VISE installer. Replacing the loader can break the pause menu. Add .asi mods to the Plugins folder below.</p>
+      ${!vise.enabled ? '<p>Enable VISE below to load plugins.</p>' : ''}
+    </div>` : ''}
 
     <div class="page-head">
       <div><h2>Installed mods</h2><p>${esc(!list.mods.length ? t('No native mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length))}</p></div>
