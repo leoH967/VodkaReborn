@@ -494,12 +494,12 @@ options! {
         "neural_rendering" => row("Neural Rendering",
             "DLSS 5 lighting for RTX GPUs. Needs Windows and an upscaler. Uses a lot of GPU power and VRAM. \
              Download the runtimes on the launcher's System page first."),
-        "neural_rendering_scale" => row("Neural Rendering resolution",
-            "Lower values reduce GPU work and soften fine detail. Your display resolution stays the same.")
-            .slider().when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") <= 0.0),
         "neural_rendering_adaptive" => row("Adaptive Neural Rendering",
             "Adjusts only the model resolution to maintain the target FPS. Passes and intensity stay as selected.")
             .when(|v| v("neural_rendering") > 0.0),
+        "neural_rendering_scale" => row("Neural Rendering resolution",
+            "Lower values reduce GPU work and soften fine detail. Your display resolution stays the same.")
+            .slider().when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") <= 0.0),
         "neural_rendering_min" => row("Minimum NR resolution",
             "Lowest model resolution allowed during heavy scenes. This takes precedence if set above the maximum.")
             .slider().when(|v| v("neural_rendering") > 0.0 && v("neural_rendering_adaptive") > 0.0),
@@ -804,7 +804,8 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         (_, "windowed") => "Windowed",
         ("neural_rendering_style", "natural") => "Natural",
         ("neural_rendering_style", "standard") => "Standard",
-        ("neural_rendering_style", "cinematic") => "Cinematic",
+        ("neural_rendering_style", "cinematic") => "Cinematic (Recommended)",
+        ("neural_rendering_preset", "B") => "B (Recommended)",
         (_, "linear") => "Linear",
         (_, "quadratic") => "Quadratic",
         (_, "auto") => "Auto",
@@ -1033,7 +1034,7 @@ mod tests {
         assert_eq!(scale.get(12).map(|s| s.as_ref()), Some("37%"));
         assert_eq!(scale.last().map(|s| s.as_ref()), Some("100%"));
         assert_eq!(steps("neural_rendering_passes"), ["1x", "2x", "3x"]);
-        assert_eq!(steps("neural_rendering_style"), ["Natural", "Standard", "Cinematic"]);
+        assert_eq!(steps("neural_rendering_style"), ["Natural", "Standard", "Cinematic (Recommended)"]);
         assert_eq!(steps("neural_rendering_strength"), ["20%", "40%", "60%", "80%", "100%"]);
         assert_eq!(steps("neural_rendering_skin_detail"), ["Auto", "0%", "25%", "50%", "75%", "100%"]);
         assert_eq!(steps("neural_rendering_auto_mask"), ["Off", "On"]);

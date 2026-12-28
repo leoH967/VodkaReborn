@@ -1405,6 +1405,8 @@ export default {
   "Natural": "내추럴",
   "Standard": "스탠다드",
   "Cinematic": "시네마틱",
+  "Cinematic (Recommended)": "시네마틱 (권장)",
+  "B (Recommended)": "B (권장)",
   "Newly translated": "새로 변환됨",
   "No": "아니요",
   "No GPU reported": "GPU 감지 안 됨",

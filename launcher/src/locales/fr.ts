@@ -1436,6 +1436,8 @@ export default {
   "Natural": "Naturel",
   "Standard": "Standard",
   "Cinematic": "Cinématique",
+  "Cinematic (Recommended)": "Cinématique (Recommandé)",
+  "B (Recommended)": "B (Recommandé)",
   "No": "Non",
   "No GPU reported": "Aucun GPU détecté",
   "No LarpCity saves found automatically. Pick the LarpCity folder (the one with larp.exe or its data folder).": "Aucune sauvegarde LarpCity trouvée automatiquement. Choisissez le dossier LarpCity (celui qui contient larp.exe ou son dossier de données).",

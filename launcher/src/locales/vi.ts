@@ -1309,6 +1309,8 @@ export default {
   "Natural": "Tự nhiên",
   "Standard": "Tiêu chuẩn",
   "Cinematic": "Điện ảnh",
+  "Cinematic (Recommended)": "Điện ảnh (Khuyến nghị)",
+  "B (Recommended)": "B (Khuyến nghị)",
   "No": "Không",
   "No GPU reported": "Không có GPU nào được báo cáo",
   "No LarpCity saves found automatically. Pick the LarpCity folder (the one with larp.exe or its data folder).": "Không tự động tìm thấy tệp lưu LarpCity. Hãy chọn thư mục LarpCity (thư mục chứa larp.exe hoặc thư mục data của nó).",

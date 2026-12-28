@@ -104,13 +104,13 @@ const GIVE_UP_AFTER: u32 = 8;
 const PENDING: u64 = 1;
 static ASKED_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static ASKED_PASSES: AtomicU32 = AtomicU32::new(PASSES_MIN);
-static ASKED_STYLE: AtomicU32 = AtomicU32::new(STYLE_NATURAL);
+static ASKED_STYLE: AtomicU32 = AtomicU32::new(STYLE_CINEMATIC);
 static ASKED_STRENGTH: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static ASKED_DETAIL: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static ASKED_LOCAL_TONE: AtomicU32 = AtomicU32::new(0.0_f32.to_bits());
 static ASKED_SKIN_DETAIL: AtomicU32 = AtomicU32::new((-1.0_f32).to_bits());
 static ASKED_AUTO_MASK: AtomicBool = AtomicBool::new(true);
-static ASKED_PRESET: AtomicU32 = AtomicU32::new(PRESET_AUTO);
+static ASKED_PRESET: AtomicU32 = AtomicU32::new(PRESET_B);
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static NEEDS_CLEANUP: AtomicBool = AtomicBool::new(false);
 static GIVEN_UP: OnceLock<String> = OnceLock::new();
@@ -338,6 +338,7 @@ pub fn scale() -> f32 {
 }
 
 mod adaptive;
+mod resize;
 pub use adaptive::{ask_adaptive, ask_max_scale, ask_min_scale, ask_target_fps};
 pub(crate) use adaptive::{needs_card_clock, observe_performance};
 use adaptive::working_scale;
@@ -364,7 +365,7 @@ pub const STYLE_CINEMATIC: u32 = 2;
 pub fn ask_style(style: Option<u32>) {
     let v = match style {
         Some(STYLE_STANDARD) => STYLE_STANDARD,
-        Some(STYLE_CINEMATIC) => STYLE_CINEMATIC,
+        Some(STYLE_CINEMATIC) | None => STYLE_CINEMATIC,
         _ => STYLE_NATURAL,
     };
     ASKED_STYLE.store(v, Relaxed);
@@ -474,7 +475,7 @@ pub const PRESET_B: u32 = 2;
 pub fn ask_preset(preset: Option<u32>) {
     let v = match preset {
         Some(PRESET_A) => PRESET_A,
-        Some(PRESET_B) => PRESET_B,
+        Some(PRESET_B) | None => PRESET_B,
         _ => PRESET_AUTO,
     };
     ASKED_PRESET.store(v, Relaxed);
@@ -1294,6 +1295,10 @@ struct State {
     last_serial: u64,
     epoch: u64,
     resolution: Resolution,
+    // While the next working size is being prepared, continue reporting and
+    // evaluating the current size. The requested scale is debounced separately.
+    rendered_scale: f32,
+    resize: Option<resize::Pending>,
     pass_count: Debounced<u32>,
     feature_cfg: Debounced<(u32, u32)>,
     timer: Option<timing::Timer>,
@@ -1523,6 +1528,8 @@ impl State {
             last_serial: 0,
             epoch: epoch(),
             resolution: Resolution::new(working_scale()),
+            rendered_scale: 0.0,
+            resize: None,
             pass_count: Debounced::new(passes()),
             feature_cfg: Debounced::new((preset(), detail().to_bits())),
             timer: timing::Timer::new(host),
@@ -1563,6 +1570,7 @@ impl State {
     /// A smaller chain can keep its working prefix. Every old handle and
     /// ping surface stays alive behind the last list that could name it.
     fn set_target(&mut self, target: u32) {
+        self.cancel_resize();
         if self.features.len() > target as usize {
             let suffix = self.features.split_off(target as usize);
             self.retire(Box::new(suffix));
@@ -1605,6 +1613,7 @@ impl State {
 
     /// Only the NGX feature(s), kept until no list names them (textures stay reusable).
     fn retire_features(&mut self) {
+        self.cancel_resize();
         if !self.features.is_empty() {
             let old = std::mem::take(&mut self.features);
             self.retire(Box::new(old));
@@ -1974,7 +1983,7 @@ pub(crate) fn present(
             ACTIVE_REQUESTED_PASSES.store(s.pass_count.applied, Relaxed);
             ACTIVE_PRESET.store(s.feature_cfg.applied.0, Relaxed);
             ACTIVE_DETAIL.store(s.feature_cfg.applied.1, Relaxed);
-            s.resolution.applied.to_bits()
+            s.rendered_scale.to_bits()
         })
     } else {
         0
@@ -2083,12 +2092,13 @@ fn evaluate(
         }
     }
     let tuning = Tuning::current(applied_cfg.0, f32::from_bits(applied_cfg.1));
-    let work = work_size(size, applied);
-    let made = Made {
+    let requested = Made {
         size,
-        work,
+        work: work_size(size, applied),
         picture: kind,
     };
+    let made = s.resize_for_frame(host, requested, applied_cfg, &tuning);
+    let work = made.work;
     if s.made_for != Some(made) {
         // Wait for retirement before replacing the base surfaces. Changes
         // in pass count alone never discard a working first pass.
@@ -2201,7 +2211,7 @@ fn evaluate(
                 }
             }
         }
-        let mut inner = match runtime::Feature::prepare(s.session.as_ref().unwrap(), |map| {
+        let inner = match runtime::Feature::prepare(s.session.as_ref().unwrap(), |map| {
             configure_creation(map, work, &tuning)
         }) {
             Ok(feature) => feature,
@@ -2220,15 +2230,7 @@ fn evaluate(
                 return;
             }
         };
-        let mut result = 0;
-        let ran = s.run(host, |list| result = inner.create(list));
-        // (Dropped behind the list that may name it: the map and, if one
-        // was made, the feature.)
-        let feature = Feature {
-            inner: Arc::new(inner),
-            made_at: s.sent,
-            fresh: true,
-        };
+        let (feature, ran, result) = s.submit_feature(host, inner);
         if !ran || !succeeded(result) || !feature.inner.created() {
             s.retire(Box::new(feature));
             if s.features.is_empty() || result == runtime::OUT_OF_DATE {
@@ -2471,6 +2473,9 @@ fn evaluate(
     match result {
         Some(code) if ran && succeeded(code) => {
             *enhanced = Some(textures.resolved.clone());
+            if made == requested {
+                s.rendered_scale = applied;
+            }
             EVALUATED.fetch_add(1, Relaxed);
             s.failures = 0;
             s.gap = false;
@@ -2990,8 +2995,8 @@ mod tests {
 
     #[test]
     fn tuning_defaults_and_snapping_behave_predictably() {
-        assert_eq!(style(), STYLE_NATURAL);
-        assert_eq!(preset(), PRESET_AUTO);
+        assert_eq!(style(), STYLE_CINEMATIC);
+        assert_eq!(preset(), PRESET_B);
         assert_eq!(strength(), 1.0);
         assert_eq!(detail(), 1.0);
         ask_style(Some(STYLE_STANDARD));
@@ -3000,12 +3005,14 @@ mod tests {
         assert_eq!(style(), STYLE_CINEMATIC);
         ask_style(Some(99));
         assert_eq!(style(), STYLE_NATURAL);
+        ask_style(None);
+        assert_eq!(style(), STYLE_CINEMATIC);
         ask_preset(Some(PRESET_B));
         assert_eq!(preset(), PRESET_B);
         ask_preset(Some(PRESET_A));
         assert_eq!(preset(), PRESET_A);
         ask_preset(None);
-        assert_eq!(preset(), PRESET_AUTO);
+        assert_eq!(preset(), PRESET_B);
         ask_strength(Some(0.62));
         assert_eq!(strength(), 0.6);
         ask_strength(Some(f64::NAN));

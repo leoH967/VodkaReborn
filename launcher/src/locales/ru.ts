@@ -1422,6 +1422,8 @@ export default {
   "Natural": "Естественный",
   "Standard": "Стандартный",
   "Cinematic": "Кинематографичный",
+  "Cinematic (Recommended)": "Кинематографичный (Рекомендуется)",
+  "B (Recommended)": "B (Рекомендуется)",
   "Newly translated": "Новых преобразований",
   "No": "Нет",
   "No GPU reported": "Видеокарта не определена",

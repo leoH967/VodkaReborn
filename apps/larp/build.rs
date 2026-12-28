@@ -37,6 +37,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/EXPORT:reborn_pause_build");
         println!("cargo:rustc-link-arg-bins=/EXPORT:reborn_pause_edit");
         println!("cargo:rustc-link-arg-bins=/EXPORT:reborn_pause_stamp");
+        println!("cargo:rustc-link-arg-bins=/EXPORT:reborn_pause_row_hidden");
         println!("cargo:rustc-link-arg-bins=/EXPORT:reborn_pause_visible");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");

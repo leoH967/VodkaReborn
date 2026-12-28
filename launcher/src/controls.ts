@@ -968,9 +968,9 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: '3x', label: '3×' },
   ],
   neural_rendering_style: [
-    { value: 'default', label: 'Natural', matches: ['default', 'natural'] },
+    { value: 'natural', label: 'Natural' },
     { value: 'standard', label: 'Standard' },
-    { value: 'cinematic', label: 'Cinematic' },
+    { value: 'default', label: 'Cinematic (Recommended)', matches: ['default', 'cinematic'] },
   ],
   neural_rendering_strength: [
     { value: 'default', label: '100%', matches: ['default', '100%'] },
@@ -1006,9 +1006,9 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: 'off', label: 'Off' },
   ],
   neural_rendering_preset: [
-    { value: 'default', label: 'Auto', matches: ['default', 'auto'] },
+    { value: 'auto', label: 'Auto' },
     { value: 'A', label: 'A' },
-    { value: 'B', label: 'B' },
+    { value: 'default', label: 'B (Recommended)', matches: ['default', 'B'] },
   ],
   upscaler_sharpener: [
     { value: 'default', label: 'RCAS', matches: ['default', 'rcas'] },

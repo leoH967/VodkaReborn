@@ -252,6 +252,10 @@ static SHOWN_EACH: AtomicU32 = AtomicU32::new(0);
 static MOST: AtomicU32 = AtomicU32::new(0);
 static GENERATED: AtomicU64 = AtomicU64::new(0);
 
+pub(crate) fn generated_count() -> u64 {
+    GENERATED.load(Relaxed)
+}
+
 /// For the overlay: XeSS FG's version and the multiplier while it generates.
 pub(crate) fn status() -> Option<(String, u32)> {
     if !presents() { return None; }

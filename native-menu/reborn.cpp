@@ -15,6 +15,7 @@ using Add = int (*)(unsigned,const char*,const char*,const char*,const char*,uns
 int (*build)(Add);
 int (*edit)(unsigned,int);
 unsigned (*stamp)();
+int (*row_hidden)(unsigned);
 unsigned last_stamp;
 unsigned page, tab, section;
 std::string last_tab, last_group;
@@ -117,6 +118,28 @@ void destroy(){
     last_group.clear();
 }
 
+// Rust publishes the index -> setting table only when build(add) returns.
+// Apply the entire visibility pass before opening or requesting a UI refresh.
+bool refresh_rows(bool initial=false){
+    const unsigned now=stamp();
+    if(!initial && now==last_stamp) return true;
+    for(unsigned i=0;i<rows.size();++i){
+        const auto status=ui.settings_page_row_set_hidden(ui.ctx,rows[i].id,row_hidden(i));
+        if(status!=VISE_OK){
+            failed("set visibility",status,rows[i].label.c_str());
+            return false;
+        }
+    }
+    if(!initial){
+        if(auto status=ui.settings_page_refill_rows(ui.ctx,page); status!=VISE_OK){
+            failed("refresh rows",status);
+            return false;
+        }
+    }
+    last_stamp=now;
+    return true;
+}
+
 bool open_page(){
     auto status=ui.settings_page_create(ui.ctx,"Vodka Reborn",&page);
     if(status!=VISE_OK){
@@ -128,33 +151,17 @@ bool open_page(){
         destroy();
         return false;
     }
+    if(!refresh_rows(true)){
+        destroy();
+        return false;
+    }
     if((status=ui.settings_page_open(ui.ctx,page))!=VISE_OK){
         failed("open page",status);
         destroy();
         return false;
     }
-    last_stamp=stamp ? stamp() : 0;
     was_open=true;
     return true;
-}
-
-void refresh_rows(){
-    if(!stamp || !page) return;
-    const unsigned now=stamp();
-    if(now==last_stamp) return;
-    std::string keep_tab;
-    unsigned focused=0;
-    if(ui.settings_page_get_focused_row)
-        ui.settings_page_get_focused_row(ui.ctx,page,&focused);
-    for(const auto& row: rows) if(row.id==focused) keep_tab=row.tab_name;
-    destroy();
-    if(!open_page()) return;
-    if(!keep_tab.empty() && ui.settings_page_select_tab){
-        for(const auto& [id,name]: tabs) if(name==keep_tab){
-            ui.settings_page_select_tab(ui.ctx,page,id);
-            break;
-        }
-    }
 }
 
 // Called under page_mutex. Keep the original row indices until the last
@@ -196,11 +203,13 @@ void CALLBACK poll_menu(PTP_CALLBACK_INSTANCE,void*,PTP_TIMER timer){
     if(!page)return;
     int open=0;
     if(ui.settings_page_is_open(ui.ctx,page,&open)!=VISE_OK)return;
-    // is_open is a 250 ms rendering heartbeat, not a page destruction event.
+    // is_open is a rendering heartbeat, not a page destruction event.
     // A DLSS reset can stall it for seconds. Flush on the falling edge and
     // keep checking for a resumed screen without scanning idle rows.
-    if(open || was_open) drain_edits();
-    if(open) refresh_rows();
+    if(open || was_open){
+        drain_edits();
+        refresh_rows();
+    }
     was_open=open!=0;
 }
 
@@ -306,11 +315,13 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info){
     build=reinterpret_cast<decltype(build)>(GetProcAddress(exe,"reborn_pause_build"));
     edit=reinterpret_cast<decltype(edit)>(GetProcAddress(exe,"reborn_pause_edit"));
     stamp=reinterpret_cast<decltype(stamp)>(GetProcAddress(exe,"reborn_pause_stamp"));
-    if(!build || !edit || !get || !get(&ui,sizeof(ui)) ||
-       ui.size<offsetof(vise_gameui_api_v1,settings_page_is_open)+sizeof(void*) ||
+    row_hidden=reinterpret_cast<decltype(row_hidden)>(GetProcAddress(exe,"reborn_pause_row_hidden"));
+    if(!build || !edit || !stamp || !row_hidden || !get || !get(&ui,sizeof(ui)) ||
+       ui.size<offsetof(vise_gameui_api_v1,settings_page_refill_rows)+sizeof(void*) ||
        !ui.page_show || !ui.page_close || !ui.page_poll ||
        !ui.settings_page_create || !ui.settings_page_open || !ui.settings_page_row_poll ||
-       !ui.settings_page_is_open || !ui.settings_page_row_set_int) return VISE_ERR_NOT_SUPPORTED;
+       !ui.settings_page_is_open || !ui.settings_page_row_set_int ||
+       !ui.settings_page_row_set_hidden || !ui.settings_page_refill_rows) return VISE_ERR_NOT_SUPPORTED;
     *info={sizeof(*info),VISE_ABI_MAJOR,VISE_ABI_MINOR,{"Reborn Settings",15},{"0.1",3},{"Vodka Reborn",12}};
     host_api=host;
     poll_timer=CreateThreadpoolTimer(poll_menu,nullptr,nullptr);

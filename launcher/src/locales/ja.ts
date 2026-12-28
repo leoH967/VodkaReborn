@@ -1246,6 +1246,8 @@ export default {
   "Natural": "ナチュラル",
   "Standard": "スタンダード",
   "Cinematic": "シネマティック",
+  "Cinematic (Recommended)": "シネマティック (推奨)",
+  "B (Recommended)": "B (推奨)",
   "Newly translated": "今回変換",
   "No": "いいえ",
   "No GPU reported": "GPU が報告されていません",

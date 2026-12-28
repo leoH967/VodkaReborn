@@ -1,5 +1,47 @@
+diff --git a/core/include/vise/game_ui.hpp b/core/include/vise/game_ui.hpp
+index f9eb8b9..57231ea 100644
+--- a/core/include/vise/game_ui.hpp
++++ b/core/include/vise/game_ui.hpp
+@@ -1070,6 +1070,16 @@ typedef struct vise_gameui_api_v1 {
+     vise_status_t (VISE_CALL* sprite_budget)(
+         void* ctx,
+         vise_gameui_sprite_budget_v1* out);
++    /* Set initial visibility before open. On a live page, stage changes
++     * until settings_page_refill_rows commits the complete batch. */
++    vise_status_t (VISE_CALL* settings_page_row_set_hidden)(
++        void* ctx,
++        uint32_t row_id,
++        int32_t hidden);
++    /* Asks the next Settings UI tick to refill the current tab's rows. */
++    vise_status_t (VISE_CALL* settings_page_refill_rows)(
++        void* ctx,
++        uint32_t page_id);
+ } vise_gameui_api_v1;
+
+ #ifdef __cplusplus
+diff --git a/core/include/vise/game_ui_runtime.hpp b/core/include/vise/game_ui_runtime.hpp
+index d244525..c8bcf70 100644
+--- a/core/include/vise/game_ui_runtime.hpp
++++ b/core/include/vise/game_ui_runtime.hpp
+@@ -576,6 +576,8 @@ struct GameUiRuntime {
+         int32_t list_base = 0;
+         std::vector<uint32_t> option_hashes;
+         bool changed = false;
++        bool hidden = false;
++        bool pending_hidden = false;
+         int32_t action_count = 0;
+         // Cached widget pointer from the active tab for in-place shadow invalidation
+         // before GTA VI's native screen[0x1B8C] redraw; cleared on fill_rows/close.
+@@ -599,6 +601,7 @@ struct GameUiRuntime {
+     bool settings_page_rendered = false;
+     std::atomic<bool> settings_page_redraw{false};
+     std::atomic<bool> settings_page_refresh_widgets{false};
++    uint32_t settings_page_refill_id = 0u; // protected by settings_pages_mutex
+     std::atomic<bool> settings_page_route_passthrough{false};
+     uint32_t settings_page_pending_tab_page_id = 0u;
+     int32_t settings_page_pending_tab_index = -1;
 diff --git a/core/src/game_ui.cpp b/core/src/game_ui.cpp
-index ca6dd0f..db17701 100644
+index ca6dd0f..638079a 100644
 --- a/core/src/game_ui.cpp
 +++ b/core/src/game_ui.cpp
 @@ -539,7 +539,9 @@ constexpr uint64_t pause_icon_texture_set = 0xF12C8D5E71C5119Bull;
@@ -25,7 +67,7 @@ index ca6dd0f..db17701 100644
 @@ -4641,10 +4646,28 @@ void pause_visibility_thunk(void* user) noexcept
      }
  }
- 
+
 +// The host's FPS panel otherwise covers the first rows and tabs. Track
 +// the whole pause session, even after focus moves into a stock submenu.
 +std::atomic<bool> host_pause_visible{false};
@@ -50,26 +92,99 @@ index ca6dd0f..db17701 100644
 +        notify_pause_visible(true);
 +    return open;
  }
- 
+
  struct PauseHighlightCall {
-@@ -5416,7 +5439,7 @@ vise_status_t settings_page_tab_add_impl(
+@@ -5376,6 +5399,8 @@ vise_status_t settings_page_destroy_impl(GameUiRuntime& runtime, uint32_t page_i
+     }
+     if (runtime.settings_page_pending_id == page_id)
+         runtime.settings_page_pending_id = 0u;
++    if (runtime.settings_page_refill_id == page_id)
++        runtime.settings_page_refill_id = 0u;
+     if (runtime.settings_page_pending_tab_page_id == page_id) {
+         runtime.settings_page_pending_tab_page_id = 0u;
+         runtime.settings_page_pending_tab_index = -1;
+@@ -5416,7 +5441,7 @@ vise_status_t settings_page_tab_add_impl(
          if (t.active && t.page_id == page_id)
              ++page_tabs;
      }
 -    if (page_tabs >= 8u)
 +    if (page_tabs >= settings_tabs_per_page)
          return VISE_ERR_OUT_OF_MEMORY;
- 
+
      for (std::size_t i = 0; i < runtime.settings_tabs.size(); ++i) {
-@@ -6373,6 +6396,7 @@ constexpr PauseIconTextures pause_icon_textures[] = {
+@@ -5929,9 +5954,11 @@ vise_status_t settings_page_is_open_impl(
+
+     const uint64_t now = settings_pages_now_ms();
+     std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+-    const bool open = runtime.settings_page_active_id == page_id &&
+-                      runtime.settings_page_active_screen != nullptr &&
+-                      (now - runtime.settings_page_active_last_ms) < 250u;
++    const bool live_screen = runtime.settings_page_active_screen != nullptr &&
++                             (now - runtime.settings_page_active_last_ms) < 2500u;
++    const bool open = live_screen &&
++                      (runtime.settings_page_active_id == page_id ||
++                       runtime.settings_page_pending_id == page_id);
+     *out_open = open ? 1 : 0;
+     return VISE_OK;
+ }
+@@ -6120,6 +6147,48 @@ vise_status_t settings_page_select_tab_impl(
+     return VISE_OK;
+ }
+
++vise_status_t settings_page_row_set_hidden_impl(
++    GameUiRuntime& runtime, uint32_t row_id, int32_t hidden) noexcept
++{
++    if (row_id == 0u)
++        return VISE_ERR_INVALID_ARG;
++    const vise_status_t ready = settings_pages_require_ready(runtime);
++    if (ready != VISE_OK)
++        return ready;
++
++    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
++    for (auto& row : runtime.settings_page_rows) {
++        if (!row.active || row.id != row_id)
++            continue;
++        row.pending_hidden = hidden != 0;
++        if (row.page_id != runtime.settings_page_active_id)
++            row.hidden = row.pending_hidden;
++        return VISE_OK;
++    }
++    return VISE_ERR_NOT_FOUND;
++}
++
++vise_status_t settings_page_refill_rows_impl(
++    GameUiRuntime& runtime, uint32_t page_id) noexcept
++{
++    if (page_id == 0u)
++        return VISE_ERR_INVALID_ARG;
++    const vise_status_t ready = settings_pages_require_ready(runtime);
++    if (ready != VISE_OK)
++        return ready;
++    // A tab switch on the UI thread must see either the old set or the
++    // complete new set, never a mix of fixed and adaptive controls.
++    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
++    for (auto& row : runtime.settings_page_rows) {
++        if (row.active && row.page_id == page_id && row.hidden != row.pending_hidden) {
++            row.hidden = row.pending_hidden;
++            if (runtime.settings_page_active_id == page_id)
++                runtime.settings_page_refill_id = page_id;
++        }
++    }
++    return VISE_OK;
++}
++
+ // --- Pause parser detours ---------------------------------------------------
+
+ // Layout-source children: the parser walks the sibling chain at +0x48/+0x30.
+@@ -6373,6 +6442,7 @@ constexpr PauseIconTextures pause_icon_textures[] = {
      {0xBC3F3895u, 0xC07F5D37u}, // Help
      {0x22160851u, 0x4FAF39EFu}, // Photo Studio
      {0x0BC80642u, 0xBD1D2485u}, // Quit
 +    {0x8803478Eu, 0x8803478Eu}, // index_options_main, the title's own menu emblem
  };
- 
+
  uint64_t read_u64_local(const void* base, std::size_t offset) noexcept
-@@ -6385,11 +6409,23 @@ uint64_t read_u64_local(const void* base, std::size_t offset) noexcept
+@@ -6385,11 +6455,23 @@ uint64_t read_u64_local(const void* base, std::size_t offset) noexcept
  void set_pause_texture_icon(
      GameUiRuntime& runtime, void* node, uint32_t icon, std::size_t depth) noexcept
  {
@@ -94,7 +209,71 @@ index ca6dd0f..db17701 100644
              for (const auto& textures : pause_icon_textures) {
                  if (hash && hash == textures.normal) {
                      write_u32(
-@@ -23518,7 +23554,7 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
+@@ -15691,6 +15773,24 @@ vise_status_t VISE_CALL api_settings_page_select_tab(
+     return settings_page_select_tab_impl(*runtime, page_id, tab_id);
+ }
+
++vise_status_t VISE_CALL api_settings_page_row_set_hidden(
++    void* ctx, uint32_t row_id, int32_t hidden) noexcept
++{
++    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
++    if (!runtime)
++        return VISE_ERR_INVALID_ARG;
++    return settings_page_row_set_hidden_impl(*runtime, row_id, hidden);
++}
++
++vise_status_t VISE_CALL api_settings_page_refill_rows(
++    void* ctx, uint32_t page_id) noexcept
++{
++    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
++    if (!runtime)
++        return VISE_ERR_INVALID_ARG;
++    return settings_page_refill_rows_impl(*runtime, page_id);
++}
++
+ vise_status_t VISE_CALL api_settings_row_remove(void* ctx, uint32_t id) noexcept
+ {
+     auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+@@ -19660,6 +19760,9 @@ void map_rows_on_register(GameUiRuntime& runtime, void* cell) noexcept
+     }
+     if (!rc.matched)
+         return;
++    // The direct map shortcut registers the pause-map source without
++    // focusing the Pause list. Use the same lifetime as a regular pause.
++    notify_pause_visible(true);
+     if (runtime.game.phone_vm_thread_id && rc.thread == 0u)
+         report(runtime, "game ui map rows: map source registered without a script thread id");
+     const uint64_t prev_heap = runtime.map_rows_script_heap.load(std::memory_order_acquire);
+@@ -22769,11 +22872,7 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
+ {
+     const auto original = reinterpret_cast<void (*)(const uint32_t*, const uint32_t*)>(
+         g_map_row_trampolines.event_deliver.load(std::memory_order_acquire));
+-    if (!g_map_rows_used.load(std::memory_order_acquire)) {
+-        if (original)
+-            original(listener, event);
+-        return;
+-    }
++    const bool custom_rows = g_map_rows_used.load(std::memory_order_acquire);
+     const MapRowsDetourCall detour;
+     GameUiRuntime* const runtime = detour.runtime;
+     if (!runtime || !map_rows_usable(*runtime)) {
+@@ -22796,6 +22895,15 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
+         return;
+     }
+
++    // Cached source on subsequent shortcut opens. Only the stock filter
++    // list and marker events belong to this pause map.
++    if (read_call.words[2] == kMapRowEventList || read_call.words[2] == kMapRowEventMarkers)
++        notify_pause_visible(true);
++    if (!custom_rows) {
++        if (original)
++            original(listener, event);
++        return;
++    }
+     bool any_active = false;
+     for (std::size_t i = 0u; i < map_row_slot_count; ++i) {
+         if (runtime->map_row_active[i].load(std::memory_order_acquire)) {
+@@ -23518,7 +23626,7 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
          return VISE_ERR_INVALID_ARG;
      *out_id = 0u;
      if (icon_kind > VISE_PAUSE_ICON_KEY ||
@@ -103,7 +282,7 @@ index ca6dd0f..db17701 100644
          return VISE_ERR_INVALID_ARG;
      if (icon_kind == VISE_PAUSE_ICON_NONE || icon_kind == VISE_PAUSE_ICON_KEY)
          return VISE_ERR_NOT_SUPPORTED;
-@@ -23561,11 +23597,17 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
+@@ -23561,11 +23669,17 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
      free_slot->id = id;
      free_slot->label = label_hash;
      free_slot->button = 0u;
@@ -126,7 +305,7 @@ index ca6dd0f..db17701 100644
      free_slot->body = text;
      free_slot->widget = nullptr;
      free_slot->last_widget = nullptr;
-@@ -24566,7 +24608,7 @@ void sp_scan_donors(GameUiRuntime& runtime, void* rows, SpDonorModels& m) noexce
+@@ -24566,7 +24680,7 @@ void sp_scan_donors(GameUiRuntime& runtime, void* rows, SpDonorModels& m) noexce
  struct SpFillTabsCall {
      GameUiRuntime* runtime = nullptr;
      void* screen = nullptr;
@@ -135,7 +314,98 @@ index ca6dd0f..db17701 100644
      std::size_t tab_count = 0u;
      bool ok = false;
  };
-@@ -25877,7 +25919,9 @@ void game_ui_game_thread_tick(GameUiRuntime& runtime) noexcept
+@@ -24682,11 +24796,20 @@ void sp_fill_rows_thunk(void* user) noexcept
+         for (const auto& sec : rt.settings_sections) {
+             if (!sec.active || sec.tab_id != c.tab_id)
+                 continue;
++            bool any_visible = false;
++            for (const auto& row : rt.settings_page_rows) {
++                if (row.active && !row.hidden && row.section_id == sec.id) {
++                    any_visible = true;
++                    break;
++                }
++            }
++            if (!any_visible)
++                continue;
+             if (sec_count < secs.size())
+                 secs[sec_count++] = {sec.id, sec.label_hash};
+             for (std::size_t slot = 0; slot < rt.settings_page_rows.size(); ++slot) {
+                 const auto& row = rt.settings_page_rows[slot];
+-                if (!row.active || row.section_id != sec.id)
++                if (!row.active || row.hidden || row.section_id != sec.id)
+                     continue;
+                 if (row_snap_count >= rows_snap.size())
+                     break;
+@@ -24929,7 +25052,7 @@ void sp_fill_rows_thunk(void* user) noexcept
+     c.ok = true;
+ }
+
+-bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
++bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen, uint32_t* refill_key = nullptr) noexcept
+ {
+     if (!screen)
+         return false;
+@@ -24951,8 +25074,13 @@ bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
+     if (runtime.settings_page_active_screen != screen)
+         return false;
+     for (const auto& t : runtime.settings_tabs) {
+-        if (t.active && t.tab_key == tab_key && t.page_id == runtime.settings_page_active_id)
++        if (t.active && t.tab_key == tab_key && t.page_id == runtime.settings_page_active_id) {
++            if (refill_key && runtime.settings_page_refill_id == t.page_id) {
++                *refill_key = tab_key;
++                runtime.settings_page_refill_id = 0u;
++            }
+             return true;
++        }
+     }
+     return false;
+ }
+@@ -24960,7 +25088,7 @@ bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
+ bool sp_restore_slot_locked(GameUiRuntime& runtime, std::size_t slot) noexcept
+ {
+     auto& row = runtime.settings_page_rows[slot];
+-    if (!row.active || row.kind == VISE_SETTINGS_ROW_ACTION)
++    if (!row.active || row.hidden || row.kind == VISE_SETTINGS_ROW_ACTION)
+         return false;
+     bool changed = false;
+     if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
+@@ -25150,8 +25278,10 @@ extern "C" void VISE_CALL game_ui_settings_fill_rows(void* rows, const uint32_t*
+     }
+
+     SpFillRowsCall call{runtime, rows, tab, original, tab_id, false};
+-    if (invoke_guarded(sp_fill_rows_thunk, &call).faulted || !call.ok)
++    if (invoke_guarded(sp_fill_rows_thunk, &call).faulted || !call.ok) {
++        report(*runtime, "game ui: settings tab row fill failed, falling back to stock rows");
+         original(rows, tab);
++    }
+ }
+
+ extern "C" void VISE_CALL game_ui_settings_press_a(void* screen) noexcept
+@@ -25423,15 +25553,21 @@ extern "C" void VISE_CALL game_ui_settings_update(void* screen) noexcept
+     const auto original = reinterpret_cast<void (*)(void*)>(
+         g_settings_pages_trampolines.update.load(std::memory_order_acquire));
+     GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+-    const bool ours = runtime && screen && sp_is_our_active_screen(*runtime, screen);
++    uint32_t refill_key = 0u;
++    const bool ours = runtime && screen && sp_is_our_active_screen(*runtime, screen, &refill_key);
+     if (ours) {
++        // Only the game's UI thread may replace widgets. Leave the page,
++        // selected tab and stable backing values in place.
++        if (refill_key != 0u)
++            game_ui_settings_fill_rows(static_cast<uint8_t*>(screen) + settings_screen_rows_offset,
++                                       &refill_key);
+         const bool need_shadow =
+             runtime->settings_page_refresh_widgets.exchange(false, std::memory_order_acq_rel);
+         const bool need_redraw =
+             runtime->settings_page_redraw.exchange(false, std::memory_order_acq_rel);
+         if (need_shadow)
+             sp_invalidate_dirty_widget_shadows(*runtime);
+-        if (need_shadow || need_redraw) {
++        if (need_shadow || need_redraw || refill_key != 0u) {
+             (void)invoke_guarded(
+                 [](void* u) noexcept {
+                     static_cast<uint8_t*>(u)[settings_screen_redraw_offset] = 1u;
+@@ -25877,7 +26013,9 @@ void game_ui_game_thread_tick(GameUiRuntime& runtime) noexcept
          }
      }
      // Pause closed and every row already cleared: do not walk widgets or the HUD manager.
@@ -146,6 +416,15 @@ index ca6dd0f..db17701 100644
          std::lock_guard<std::mutex> guard(runtime.pause_mutex);
          pause_clear_focus(runtime, true);
      }
+@@ -26446,6 +26584,8 @@ const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime)
+     api.settings_page_select_tab = &api_settings_page_select_tab;
+     api.raster_frame = &api_raster_frame;
+     api.sprite_budget = &api_sprite_budget;
++    api.settings_page_row_set_hidden = &api_settings_page_row_set_hidden;
++    api.settings_page_refill_rows = &api_settings_page_refill_rows;
+     return &api;
+ }
+
 diff --git a/core/src/offline_core.cpp b/core/src/offline_core.cpp
 index 391b6ce..0291f02 100644
 --- a/core/src/offline_core.cpp

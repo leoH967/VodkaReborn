@@ -1328,6 +1328,8 @@ export default {
   "Natural": "Doğal",
   "Standard": "Standart",
   "Cinematic": "Sinematik",
+  "Cinematic (Recommended)": "Sinematik (Önerilen)",
+  "B (Recommended)": "B (Önerilen)",
   "Newly translated": "Yeni dönüştürülen",
   "No": "Hayır",
   "No GPU reported": "GPU bilgisi alınamadı",

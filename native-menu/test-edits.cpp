@@ -6,6 +6,15 @@ namespace {
 bool visible, dirty;
 int displayed, saved, writes;
 unsigned next_page;
+bool published, adaptive;
+unsigned refills;
+std::vector<int> hidden;
+
+void check_visibility(){
+    // A regular row and the toggle always show. The fixed resolution and
+    // the three adaptive controls are mutually exclusive.
+    assert((hidden==std::vector<int>{0,0,adaptive,!adaptive,!adaptive,!adaptive}));
+}
 
 void tick_menu(){
     assert(IsThreadpoolTimerSet(poll_timer));
@@ -14,6 +23,9 @@ void tick_menu(){
 }
 
 int main(){
+    stamp=[](){return 1u;};
+    row_hidden=[](unsigned){return 0;};
+    ui.settings_page_row_set_hidden=[](void*,unsigned,int){return VISE_OK;};
     ui.settings_page_create=[](void*,const char*,unsigned* id){
         *id=++next_page;
         return VISE_OK;
@@ -80,9 +92,59 @@ int main(){
     dirty=true;
     tick_menu();
     assert(saved==0 && writes==5);
+    destroy();
+    build=[](Add fn){
+        published=false;
+        hidden.clear();
+        const char* labels[]={"Colour filter","Adaptive Neural Rendering",
+            "Neural Rendering resolution","Minimum NR resolution","Maximum NR resolution","NR target FPS"};
+        for(unsigned i=0;i<6;++i)
+            if(!fn(i,"Graphics","Experimental",labels[i],"",0,i==1 && adaptive,nullptr,0))return 0;
+        published=true; // Rust publishes ROWS only after the last add callback.
+        return 1;
+    };
+    ui.settings_page_row_add=[](void*,unsigned,const vise_gameui_settings_row_desc_v1*,unsigned* id){
+        *id=100+static_cast<unsigned>(hidden.size());
+        hidden.push_back(-1);
+        return VISE_OK;
+    };
+    stamp=[](){return adaptive ? 22u : 11u;};
+    row_hidden=[](unsigned i){return int(!published || (i==2 ? adaptive : i>=3 && !adaptive));};
+    ui.settings_page_row_set_hidden=[](void*,unsigned id,int hide){
+        hidden.at(id-100)=hide;
+        return VISE_OK;
+    };
+    ui.settings_page_open=[](void*,unsigned){
+        check_visibility();
+        visible=true;
+        displayed=adaptive;
+        return VISE_OK;
+    };
+    ui.settings_page_refill_rows=[](void*,unsigned id){
+        assert(id==page);
+        check_visibility();
+        ++refills;
+        return VISE_OK;
+    };
+    ui.settings_page_row_poll=[](void*,unsigned id,int* value,float*,int* changed){
+        *value=id==101 ? displayed : 0;
+        *changed=0;
+        return VISE_OK;
+    };
+    edit=[](unsigned i,int value){assert(i==1); adaptive=value!=0; return 1;};
+    select_menu(nullptr,entry);
+    const unsigned initial_page=page;
+    for(unsigned n=1;n<=5;++n){
+        displayed=!adaptive;
+        tick_menu();
+        tick_menu();
+        assert(adaptive==bool(n%2) && refills==n && page==initial_page);
+    }
+    select_menu(nullptr,entry);
+    assert(page!=initial_page && adaptive && refills==5);
     SetThreadpoolTimer(poll_timer,nullptr,0,0);
     WaitForThreadpoolTimerCallbacks(poll_timer,TRUE);
     CloseThreadpoolTimer(poll_timer);
     destroy();
-    puts("PASS: edits survive a stale screen timestamp, Back and immediate reopen");
+    puts("PASS: edits, first-open visibility, repeated adaptive toggles and reopening");
 }

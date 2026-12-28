@@ -1328,6 +1328,8 @@ export default {
   "Natural": "طبيعي",
   "Standard": "قياسي",
   "Cinematic": "سينمائي",
+  "Cinematic (Recommended)": "سينمائي (موصى به)",
+  "B (Recommended)": "B (موصى به)",
   "Newly translated": "تم تحويلها حديثًا",
   "No": "لا",
   "No GPU reported": "لم يُكتشف أي معالج رسومات",

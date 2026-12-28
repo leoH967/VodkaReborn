@@ -1397,6 +1397,8 @@ export default {
   "Natural": "自然",
   "Standard": "标准",
   "Cinematic": "电影",
+  "Cinematic (Recommended)": "电影 (推荐)",
+  "B (Recommended)": "B (推荐)",
   "Newly translated": "本次转换",
   "No": "否",
   "No GPU reported": "未检测到显卡",

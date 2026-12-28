@@ -1417,6 +1417,8 @@ export default {
   "Natural": "自然",
   "Standard": "標準",
   "Cinematic": "電影",
+  "Cinematic (Recommended)": "電影 (推薦)",
+  "B (Recommended)": "B (推薦)",
   "Newly translated": "本次轉換",
   "No": "否",
   "No GPU reported": "未檢測到顯示卡",

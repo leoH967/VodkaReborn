@@ -430,12 +430,11 @@ pub fn generated_each() -> u32 {
     GENERATED_EACH.load(Relaxed)
 }
 
-/// Pictures actually shown per title frame, including the original.
-pub(crate) fn observed_multiplier() -> u32 {
-    OBSERVED.get().map_or_else(
-        || 1 + crate::xefg::reserved_generated_each(),
-        |(_, rate)| rate,
-    )
+/// Output ceiling for the FPS cap. A single missed generated frame should
+/// not halve the target for a whole sample when generation is still healthy.
+pub(crate) fn output_capacity() -> u32 {
+    let reserved = reserved_generated_each().max(crate::xefg::reserved_generated_each());
+    OBSERVED.get().map_or(1, |(_, rate)| rate).max(1 + reserved)
 }
 
 // GENERATED_EACH is the configured count, published before creation can
@@ -2881,7 +2880,7 @@ fn streamline_frame(
             grace,
             active_count,
         );
-        crate::overlay::perf::presented_more(u64::from(extra));
+        crate::overlay::perf::presented_more(u64::from(extra), presented < 2);
         // What the menu offers and a count asked for is held to (monotonic: a
         // transient 1 on resume never downgrades an offered 4x).
         raise_most(&DLSS_MOST, most);

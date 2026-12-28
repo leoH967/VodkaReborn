@@ -4,7 +4,9 @@ The Windows preview includes the VISE core, input adapter and a Reborn settings 
 The core reads the same settings catalog as F10. Open Pause → Vodka Reborn.
 Leave the bundled plugin enabled. To use the optional overlay, enable Settings → Launcher → Behavior → F10 settings overlay before launching.
 The stock game Settings page has its own controls. Restart-only changes take effect at the next launch.
-Changing an option that affects which other settings appear rebuilds the page.
+Changing an option that affects visibility refreshes the current tab in place.
+The plugin registers all rows, then asks the core which rows to hide before opening
+the page. Later updates apply together on the next Settings UI tick.
 The menu uses lists for bindings. Its Restore Defaults values reflect the page-opening snapshot.
 Use F10 for raw key capture, read-only diagnostics and reset operations that require confirmation.
 
@@ -28,6 +30,17 @@ cl /nologo /std:c++20 /EHsc /MT /I target\vise-ui-ref\sdk\include /I target\vise
 .\target\test-edits.exe
 ```
 
+After building the VISE runtime, test its visibility changes against the static library.
+This uses isolated settings rows and does not launch the game.
+
+```powershell
+cl /nologo /std:c++20 /EHsc /MD /I target\vise-ui-ref\sdk\include /I target\vise-ui-ref\core\include /I target\vise-ui-ref\compat\common /I target\vise-ui-ref\compat\scripthookvi\include native-menu\test-visibility.cpp /Fo:target\test-visibility.obj `
+    /link /OUT:target\test-visibility.exe /LIBPATH:target\vise-native\core /LIBPATH:target\vise-native\compat `
+    vise_offline_core.lib vise_dx12_overlay.lib vise_compat_common.lib vise_imgui.lib winhttp.lib xinput9_1_0.lib `
+    ws2_32.lib gdi32.lib windowscodecs.lib ole32.lib d3d12.lib dxgi.lib user32.lib d3dcompiler.lib dwmapi.lib shell32.lib oleaut32.lib uuid.lib advapi32.lib
+.\target\test-visibility.exe
+```
+
 The title allocates widgets from a shared pool when switching tabs. Keep each native tab
 within the 30-row budget, including when all optional rows are visible. Check LB from
 Graphics to the last tab, RB back to Graphics, and a full pass in both directions.
@@ -37,8 +50,14 @@ the exit confirmation, then returns when gameplay resumes.
 Run `cargo test -p larp-hle native_page_` on Windows to check registration, live edits
 and reopening the page with a temporary settings file. The edit simulation covers
 a delayed frame during an upscaling change and Back before the next timer tick.
-Check reborn_pause_build, reborn_pause_edit and reborn_pause_stamp in dumpbin /exports on the Windows core.
+Check reborn_pause_build, reborn_pause_edit, reborn_pause_stamp and reborn_pause_row_hidden
+in dumpbin /exports on the Windows core.
 In game, check Pause → Vodka Reborn with mouse, keyboard and controller. Change a live option,
 close the menu, reopen it and compare with F10. Confirm the saved value after restarting.
-Check the normal Settings entry, controller Back and repeated opening. Verify the Path tracing
-tab in a run with a tracing preset and verify the F10 fallback with the plugin disabled.
+Check the normal Settings entry, controller Back and repeated opening. In Experimental,
+enable Neural Rendering and toggle Adaptive several times without leaving the tab.
+With Adaptive off, check that only fixed resolution appears in the resolution controls.
+With Adaptive on, check for minimum, maximum and target FPS instead. Disable Neural
+Rendering and verify all its dependent settings disappear. Reopen the page and check
+the saved state. Verify Path tracing in Experimental with a tracing preset and verify
+the F10 fallback with the plugin disabled.

@@ -66,7 +66,7 @@ pub enum Target {
     /// 1 (default), 2 or 3.
     NeuralRenderingPasses,
     /// DLSS 5 style (`larp_gpu::dlss::nr::ask_style`): 0 standard, 1 natural
-    /// (default), 2 cinematic.
+    /// 2 cinematic (default).
     NeuralRenderingStyle,
     /// DLSS 5 linear-light blend strength (`larp_gpu::dlss::nr::ask_strength`):
     /// 0.2 to 1.0.
@@ -180,13 +180,13 @@ impl Target {
             Target::NeuralRenderingMax => Some("100%"),
             Target::NeuralRenderingFps => Some("40"),
             Target::NeuralRenderingPasses => Some("1x"),
-            Target::NeuralRenderingStyle => Some("natural"),
+            Target::NeuralRenderingStyle => Some("cinematic"),
             Target::NeuralRenderingStrength => Some("100%"),
             Target::NeuralRenderingDetail => Some("100%"),
             Target::NeuralRenderingLocalTone => Some("0%"),
             Target::NeuralRenderingSkinDetail => Some("auto"),
             Target::NeuralRenderingAutoMask => Some("on"),
-            Target::NeuralRenderingPreset => Some("auto"),
+            Target::NeuralRenderingPreset => Some("B"),
             Target::Sharpener => Some("rcas"),
             Target::Reflex => Some("on"),
             Target::FrameWarp => Some("off"),
@@ -3152,13 +3152,13 @@ mod tests {
     fn neural_rendering_controls_are_live_picture_settings_with_no_environment_lock() {
         for (key, default) in [
             ("neural_rendering_passes", "1x"),
-            ("neural_rendering_style", "natural"),
+            ("neural_rendering_style", "cinematic"),
             ("neural_rendering_strength", "100%"),
             ("neural_rendering_detail", "100%"),
             ("neural_rendering_local_tone", "0%"),
             ("neural_rendering_skin_detail", "auto"),
             ("neural_rendering_auto_mask", "on"),
-            ("neural_rendering_preset", "auto"),
+            ("neural_rendering_preset", "B"),
         ] {
             let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
             assert_eq!((def.page, def.when, def.env), (Page::Picture, When::Now, None), "{key}");

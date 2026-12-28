@@ -585,7 +585,11 @@ neural_rendering_preset = B
     assert!(!nr::auto_mask());
     assert_eq!(nr::preset(), nr::PRESET_B);
     change(&mut s, on, Some(1));
+    // The fixed scale now starts at 25% and advances in one-percent steps.
     change(&mut s, scale, Some(2));
+    assert_eq!(nr::scale(), 0.27);
+    let half = s.opts[scale].def.choices.iter().position(|choice| choice.value == 0.5).unwrap();
+    change(&mut s, scale, Some(half));
     change(&mut s, passes, Some(2));
     change(&mut s, style, Some(2));
     change(&mut s, strength, Some(3));
@@ -623,13 +627,13 @@ neural_rendering_preset = B
     assert!(!nr::asked());
     assert_eq!(nr::scale(), 1.0);
     assert_eq!(nr::passes(), 1);
-    assert_eq!(nr::style(), nr::STYLE_NATURAL);
+    assert_eq!(nr::style(), nr::STYLE_CINEMATIC);
     assert_eq!(nr::strength(), 1.0);
     assert_eq!(nr::detail(), 1.0);
     assert_eq!(nr::local_tone(), 0.0);
     assert_eq!(nr::skin_detail(), -1.0);
     assert!(nr::auto_mask());
-    assert_eq!(nr::preset(), nr::PRESET_AUTO);
+    assert_eq!(nr::preset(), nr::PRESET_B);
     std::fs::remove_file(s.path).unwrap();
 }
 

@@ -90,6 +90,14 @@ pub fn set_size(target: Size) {
 /// Swap chain presents so far, on either path (the title's frames, and
 /// frame generation's own with them).
 static PRESENTS: AtomicU64 = AtomicU64::new(0);
+static ESTIMATED: AtomicU64 = AtomicU64::new(0);
+
+/// Cumulative output frames. Reading this does not reset the overlay's meter.
+pub(crate) fn presented_count() -> u64 {
+    PRESENTS.load(Ordering::Relaxed)
+        .saturating_sub(ESTIMATED.load(Ordering::Relaxed))
+        .saturating_add(crate::xefg::generated_count())
+}
 
 /// A swap chain present was made.
 pub(crate) fn presented() {
@@ -98,7 +106,12 @@ pub(crate) fn presented() {
 
 /// Frames shown by a present beyond the one it was given: those Streamline's
 /// frame generation adds to it.
-pub(crate) fn presented_more(n: u64) {
+pub(crate) fn presented_more(n: u64, estimated: bool) {
+    // The overlay smooths the first few frames after Alt-Tab. The adaptive
+    // controller must count only pictures the backend actually reported.
+    if estimated && n != 0 {
+        ESTIMATED.fetch_add(n, Ordering::Relaxed);
+    }
     PRESENTS.fetch_add(n, Ordering::Relaxed);
 }
 

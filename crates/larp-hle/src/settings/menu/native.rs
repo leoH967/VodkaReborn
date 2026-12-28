@@ -212,8 +212,7 @@ pub extern "C" fn reborn_pause_build(add: Add) -> i32 {
                     }
                 }
                 for &item in group.items {
-                    if view::visible(s, item)
-                        && let Some(mut desc) = describe(s, item)
+                    if let Some(mut desc) = describe(s, item)
                     {
                         let mut label = view::setting(s, item).label.to_string();
                         let restart = match item {
@@ -262,24 +261,17 @@ pub extern "C" fn reborn_pause_build(add: Add) -> i32 {
 }
 
 fn visible_stamp(s: &State) -> u32 {
+    // The plugin polls this while paused. Hash the visibility bits in catalog
+    // order without formatting every setting's label and value on each tick.
     let mut hash = 2166136261u32;
-    let mut mix = |text: &str| {
-        for byte in text.as_bytes() {
-            hash ^= u32::from(*byte);
-            hash = hash.wrapping_mul(16777619);
-        }
-        hash ^= 0xff;
-        hash = hash.wrapping_mul(16777619);
-    };
     for &tab in Tab::shown() {
         if tab == Tab::PathTracing {
             continue;
         }
         for group in catalog::groups(tab) {
             for &item in group.items {
-                if view::visible(s, item) {
-                    mix(&view::setting(s, item).label);
-                }
+                hash ^= u32::from(view::visible(s, item));
+                hash = hash.wrapping_mul(16777619);
             }
         }
     }
@@ -289,6 +281,21 @@ fn visible_stamp(s: &State) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn reborn_pause_stamp() -> u32 {
     crate::settings::state().as_ref().map_or(0, visible_stamp)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn reborn_pause_row_hidden(id: u32) -> i32 {
+    let Some(item) = ROWS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(id as usize)
+        .map(|entry| entry.item)
+    else {
+        return 1;
+    };
+    crate::settings::state()
+        .as_ref()
+        .map_or(1, |s| i32::from(!view::visible(s, item)))
 }
 
 #[unsafe(no_mangle)]
@@ -483,7 +490,7 @@ fn native_page_has_valid_widgets_for_each_visible_setting() {
 
 #[cfg(test)]
 #[test]
-fn native_page_rebuilds_adaptive_resolution_rows_after_the_toggle() {
+fn native_page_swaps_adaptive_rows_in_place_and_on_reopen() {
     if !super::tests::isolated(&[]) {
         return;
     }
@@ -512,16 +519,38 @@ fn native_page_rebuilds_adaptive_resolution_rows_after_the_toggle() {
         assert_eq!(reborn_pause_build(collect), 1);
         LABELS.lock().unwrap().clone()
     };
-    let shown = labels();
-    assert!(shown.iter().any(|label| label == "Minimum NR resolution"));
-    assert!(shown.iter().any(|label| label == "Maximum NR resolution"));
-    assert!(!shown.iter().any(|label| label == "Neural Rendering resolution"));
-    let adaptive = ROWS.lock().unwrap().iter().position(|entry| entry.item == Item::Option("neural_rendering_adaptive")).unwrap();
-    let off = ROWS.lock().unwrap()[adaptive].labels.iter().position(|label| label == "Off").unwrap();
-    assert_eq!(reborn_pause_edit(adaptive as u32, off as i32), 1);
-    let shown = labels();
-    assert!(shown.iter().any(|label| label == "Neural Rendering resolution"));
-    assert!(!shown.iter().any(|label| label == "Minimum NR resolution"));
-    assert!(!shown.iter().any(|label| label == "Maximum NR resolution"));
+    let registered = labels();
+    let id = |name: &str| registered.iter().position(|row| row == name).unwrap() as u32;
+    assert!(id("Adaptive Neural Rendering") < id("Neural Rendering resolution"));
+    let check = |enabled: bool, adaptive: bool| {
+        let hidden = |name| reborn_pause_row_hidden(id(name)) != 0;
+        assert!(!hidden("Colour filter"));
+        assert_eq!(hidden("Adaptive Neural Rendering"), !enabled);
+        assert_eq!(hidden("Neural Rendering resolution"), !enabled || adaptive);
+        for name in ["Minimum NR resolution", "Maximum NR resolution", "NR target FPS"] {
+            assert_eq!(hidden(name), !enabled || !adaptive, "{name}");
+        }
+    };
+    let toggle = |name, on: bool| {
+        let before = reborn_pause_stamp();
+        let index = id(name);
+        let value = ROWS.lock().unwrap()[index as usize].labels.iter()
+            .position(|label| label == if on { "On" } else { "Off" }).unwrap();
+        assert_eq!(reborn_pause_edit(index, value as i32), 1);
+        assert_ne!(before, reborn_pause_stamp());
+    };
+    check(true, true);
+    for on in [false, true, false, true] {
+        toggle("Adaptive Neural Rendering", on);
+        check(true, on);
+        let inactive = if on { "Neural Rendering resolution" } else { "NR target FPS" };
+        assert_eq!(reborn_pause_edit(id(inactive), 0), -1);
+    }
+    toggle("Neural Rendering", false);
+    check(false, true);
+    toggle("Neural Rendering", true);
+    check(true, true);
+    assert_eq!(labels(), registered);
+    check(true, true);
     std::fs::remove_file(path).unwrap();
 }
