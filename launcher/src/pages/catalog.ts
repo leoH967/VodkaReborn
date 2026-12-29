@@ -32,42 +32,54 @@ async function load() {
   finally { loading = false; redraw() }
 }
 
-function results() {
+function filteredProjects() {
   const words = query.trim().toLowerCase().split(/\s+/)
   const matches = projects.filter(p => (!category || category === p.category) && (!reported || p.works > 0) &&
     words.every(word => [p.title, p.repo, p.desc, p.category].some(v => v.toLowerCase().includes(word))))
   matches.sort((a,b) => order === 'name' ? a.title.localeCompare(b.title) :
     order === 'new' ? (b.date || '').localeCompare(a.date || '') : b.stars - a.stars || b.works - a.works)
+  return matches
+}
+
+function resultCount(count: number) {
+  return `${count} ${count === 1 ? 'project' : 'projects'} · Portwatch / GitHub`
+}
+
+function results(matches: Project[]) {
   if (!projects.length && loading) return '<p role="status">Loading Portwatch projects…</p>'
   if (!projects.length && error) return ''
   if (!matches.length) return '<div class="rb-empty">No projects match your filters. <button class="btn sm" data-rb="clear">Clear filters</button></div>'
-  return `<div class="rb-count" aria-live="polite">${matches.length} projects · Portwatch / GitHub</div>
-    <div class="rb-grid">${matches.slice(0,limit).map(p => `<article class="rb-item">
-      <header><span>${esc(p.category)}</span><small title="GitHub stars">★ ${p.stars}</small></header>
-      <h3 dir="auto">${esc(p.title)}</h3><small dir="ltr">${esc(p.repo)}</small>
+  return `<div class="rb-grid">${matches.slice(0,limit).map(p => `<article class="rb-item frost">
+      <header><span>${esc(p.category)}</span><small title="GitHub stars">${p.stars.toLocaleString()}</small></header>
+      <h3 dir="auto" title="${esc(p.title)}">${esc(p.title)}</h3><small dir="ltr" title="${esc(p.repo)}">${esc(p.repo.replace('/', ' / '))}</small>
       <p dir="auto">${esc(p.desc || 'See release files for details.')}</p>
-      <footer><small>${p.works ? '✓ ' + p.works + ' Vodka reports' : 'Untested on Vodka'}</small>
-      <button class="btn sm" data-rb="files" data-repo="${esc(p.repo)}" ${working ? 'disabled' : ''}>View files ↗</button></footer>
+      <footer><small>${p.works ? '✓ ' + p.works + (p.works === 1 ? ' Vodka report' : ' Vodka reports') : 'Untested on Vodka'}</small>
+      <button class="btn sm" data-rb="files" data-repo="${esc(p.repo)}" aria-label="View files · ${esc(p.title)}" ${working ? 'disabled' : ''}>View files ${icons.arrowRight}</button></footer>
     </article>`).join('')}</div>
     ${matches.length > limit ? '<button class="btn rb-more" data-rb="more">Show more</button>' : ''}`
 }
 
 export function catalogPage(installed: () => string) {
-  if (!browse) return `<div class="rb-tabs"><button class="btn primary" data-rb="browse">${icons.search} Browse mods</button></div>` + installed()
+  if (!browse) return installed()
+  const matches = filteredProjects()
   return `<section class="rb-browser">
     <div class="rb-tabs">
       <button class="btn sm ghost" aria-label="Back to installed mods" title="Back to installed mods" data-rb="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-      <h2>Browse mods</h2>
-      <button class="btn sm ghost" data-rb="downloads">${icons.folder} Downloads</button>
+      <h1>Browse mods</h1>
+      <span class="rb-count" aria-live="polite">${resultCount(matches.length)}</span>
+      <button class="btn sm" data-rb="downloads">${icons.folder} Downloads folder</button>
     </div>
-    <div class="rb-tools"><label>${icons.search}<input id="rb-query" type="search" placeholder="Search mods, authors or keywords" aria-label="Search mods" value="${esc(query)}"></label>
-    <select class="input" id="rb-order" aria-label="Sort projects">${[['popular','Most stars'],['new','Newest listed'],['name','Name A–Z']].map(([id,name]) => `<option value="${id}" ${id===order?'selected':''}>${name}</option>`).join('')}</select>
-    <button class="btn sm" data-rb="refresh" ${loading?'disabled':''}>${loading?'Loading…':'Refresh'}</button></div>
-    <div class="rb-filters">${['',...new Set(projects.map(p=>p.category).sort())].map(c=>`<button data-rb="filter" data-cat="${esc(c)}" aria-pressed="${category===c}">${esc(c || 'All')}</button>`).join('')}
-      <button data-rb="reported" aria-pressed="${reported}" title="Community reports for original Vodka, not verified on Reborn">✓ Vodka reports</button></div>
+    <div class="rb-tools"><label>${icons.search}<input id="rb-query" type="search" placeholder="Search mods, authors, or keywords…" aria-label="Search mods" value="${esc(query)}"></label>
+    <div class="select-wrap">
+      <select class="select-native" id="rb-order" aria-label="Sort projects">${[['popular','Most stars'],['new','Newest'],['name','Name A–Z']].map(([id,name]) => `<option value="${id}" ${id===order?'selected':''}>Sort: ${name}</option>`).join('')}</select>
+      <span class="select-chevron">${icons.chevron}</span>
+    </div>
+    <button class="btn sm" data-rb="refresh" ${loading?'disabled':''}>${icons.refresh}${loading?'Loading…':'Refresh'}</button></div>
+    <div class="rb-filters">${['',...new Set(projects.map(p=>p.category).sort())].map(c=>`<button id="rb-filter-${encodeURIComponent(c)}" data-rb="filter" data-cat="${esc(c)}" aria-pressed="${category===c}">${esc(c || 'All')}</button>`).join('')}
+      <button id="rb-reported" data-rb="reported" aria-pressed="${reported}" title="Community reports for original Vodka, not verified on Reborn">✓ Vodka reports</button></div>
     ${error?`<p class="callout" role="alert">${esc(error)} <button class="btn sm" data-rb="refresh">Retry</button></p>`:''}
     ${working?`<p class="callout" role="status">${esc(working)}</p>`:''}
-    <div id="rb-results">${results()}</div></section>`
+    <div id="rb-results">${results(matches)}</div></section>`
 }
 
 async function choose(project: Project, refresh: () => Promise<void>) {
@@ -140,22 +152,42 @@ async function choose(project: Project, refresh: () => Promise<void>) {
 }
 
 export function mountCatalog(refresh: () => Promise<void>) {
-  const update = () => { const box=document.getElementById('rb-results'); if(box) box.innerHTML=results() }
+  const update = () => {
+    const matches = filteredProjects()
+    const count = document.querySelector('.rb-count')
+    if (count) count.textContent = resultCount(matches.length)
+    const box = document.getElementById('rb-results')
+    if (box) box.innerHTML = results(matches)
+  }
   const input = document.querySelector<HTMLInputElement>('#rb-query')
   if (input) input.oninput=()=>{query=input.value;limit=24;update()}
   const select = document.querySelector<HTMLSelectElement>('#rb-order')
   if(select) select.onchange=()=>{order=select.value;limit=24;update()}
-  for (const root of document.querySelectorAll<HTMLElement>('.rb-tabs, .rb-browser')) root.onclick=async event=>{
+  for (const root of document.querySelectorAll<HTMLElement>('.rb-actions, .rb-browser, .mod-list > [data-rb=browse]')) root.onclick=async event=>{
     const b=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-rb]')
     if(!b)return
     event.stopPropagation()
     switch(b.dataset.rb){
       case 'back': browse=false;redraw();document.querySelector<HTMLButtonElement>('[data-rb=browse]')?.focus();break
-      case 'browse': browse=true;if(!projects.length&&!loading)await load();else redraw();break
+      case 'browse':
+        browse=true
+        if(!projects.length&&!loading) void load()
+        else redraw()
+        document.getElementById('rb-query')?.focus()
+        break
       case 'downloads': await invoke('show_mod_downloads').catch(e=>setNotice(e,true));break
       case 'refresh': await load();break
-      case 'more': limit+=24;update();break
-      case 'clear': category=query='';reported=false;limit=24;redraw();break
+      case 'more': {
+        const firstNew = limit
+        limit += 24
+        update()
+        document.querySelectorAll<HTMLButtonElement>('#rb-results [data-rb=files]')[firstNew]?.focus({preventScroll:true})
+        break
+      }
+      case 'clear':
+        category=query='';reported=false;limit=24;redraw()
+        document.getElementById('rb-query')?.focus()
+        break
       case 'filter': category=b.dataset.cat||'';limit=24;redraw();break
       case 'reported': reported=!reported;limit=24;redraw();break
       case 'files': {

@@ -74,7 +74,7 @@ function drawUpdateUi(): void {
     rail.disabled = state.updateInstalling
     rail.classList.toggle('has-update', !!available && !state.updateInstalling)
     const label = state.updateInstalling ? t('Updating…') : state.updateChecking ? t('Checking…')
-      : available ? t('Update v{0}', available.latestVersion) : state.boot.platform?.updateMode === 'manual' ? t('Updates') : t('Check for updates')
+      : available ? t('Update v{0}', available.latestVersion) : t('Updates')
     rail.innerHTML = `<bdi dir="ltr" class="rail-update-ver">v${esc(version)}</bdi><span class="rail-update-label">${esc(label)}</span>`
     rail.title = `Vodka Reborn v${version} · ${label}`
     rail.setAttribute('aria-label', rail.title)

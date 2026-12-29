@@ -33,8 +33,11 @@ fn title(data_dir: &Path) -> Result<PathBuf> {
 }
 
 #[tauri::command]
-pub(crate) async fn current_saves(data_dir: PathBuf) -> Reply<CurrentSaves> {
-    read(move || super::current_saves(&data_dir)).await
+pub(crate) async fn current_saves(data_dir: PathBuf, game_dir: Option<PathBuf>) -> Reply<CurrentSaves> {
+    read(move || match game_dir.as_deref() {
+        Some(game) => super::current_saves_with_art(&data_dir, Some(game)),
+        None => super::current_saves(&data_dir),
+    }).await
 }
 
 #[tauri::command]

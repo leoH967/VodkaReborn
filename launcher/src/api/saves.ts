@@ -10,6 +10,8 @@ export interface CurrentSaves {
   otherProfiles: number
   newest: number | null
   label: string | null
+  /** Original mission image decoded locally from the game installation. */
+  art?: string
 }
 
 export interface SaveBackup {
@@ -46,8 +48,8 @@ export interface ImportResult {
   message: string
 }
 
-export const currentSaves = (dataDir: string) =>
-  invoke<CurrentSaves>('current_saves', { dataDir })
+export const currentSaves = (dataDir: string, gameDir?: string) =>
+  invoke<CurrentSaves>('current_saves', { dataDir, gameDir: gameDir ?? null })
 
 /** Without `previous` only `extra`, the picked folder, is looked at. */
 export const findSaves = (dataDir: string, extra: string | null, previous: string[] | null) =>

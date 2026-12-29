@@ -1,4 +1,4 @@
-//! The F10 settings: what they show, how they are drawn, and what lies
+//! Shared settings view model and legacy renderer, including what lies
 //! under the pointer. What a setting means and does is the owner's.
 
 use crate::canvas::Picture;

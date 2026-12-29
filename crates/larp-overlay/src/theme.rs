@@ -89,25 +89,36 @@ impl Theme {
         }
     }
 
+    /// Text and small symbols use the foreground when an accent lacks contrast.
+    pub(crate) fn accent_ink(self, surface: Rgb) -> Rgb {
+        if self.accent.contrast(surface) >= 4.5 { self.accent } else { self.fg }
+    }
+
+    /// White highlights can wash out light ink on a custom dark accent.
+    pub(crate) fn accent_highlight(self) -> Rgb {
+        let highlight = self.accent.mix(Rgb::hex(0xffffff), 0.28);
+        if self.on_accent.contrast(highlight) >= 4.5 { highlight } else { self.accent }
+    }
+
     pub const EMBER: Self = Self {
-        bg: Rgb::hex(0x0c0b0a),
-        panel: Rgb::hex(0x141210),
-        surface: Rgb::hex(0x1c1917),
-        hover: Rgb::hex(0x26221f),
-        line: Rgb::hex(0x2a2522),
-        line_strong: Rgb::hex(0x433b35),
-        fg: Rgb::hex(0xf5f2ee),
-        muted: Rgb::hex(0xa89f96),
-        subtle: Rgb::hex(0x736a62),
-        accent: Rgb::hex(0xf97316),
-        on_accent: Rgb::hex(0x140900),
-        ok: Rgb::hex(0x4ade80),
-        warn: Rgb::hex(0xfbbf24),
-        on_warn: Rgb::hex(0x1a1200),
-        danger: Rgb::hex(0xf87171),
+        bg: Rgb::hex(0x090d1b),
+        panel: Rgb::hex(0x11182b),
+        surface: Rgb::hex(0x202b43),
+        hover: Rgb::hex(0x2b3956),
+        line: Rgb::hex(0x323e59),
+        line_strong: Rgb::hex(0x526381),
+        fg: Rgb::hex(0xf5f8ff),
+        muted: Rgb::hex(0xb8c4dc),
+        subtle: Rgb::hex(0x93a3c1),
+        accent: Rgb::hex(0x71e9e0),
+        on_accent: Rgb::hex(0x062629),
+        ok: Rgb::hex(0x68ebac),
+        warn: Rgb::hex(0xffc777),
+        on_warn: Rgb::hex(0x271903),
+        danger: Rgb::hex(0xff8d9c),
     };
 
-    const OBSIDIAN: Self = Self {
+    pub(crate) const OBSIDIAN: Self = Self {
         bg: Rgb::hex(0x0c0c0c),
         panel: Rgb::hex(0x121212),
         surface: Rgb::hex(0x181818),
@@ -251,7 +262,7 @@ impl Theme {
         danger: Rgb::hex(0xffffff),
     };
 
-    /// The launcher sends `ember;accent=#f97316;...`. A named preset resets
+    /// The launcher sends `ember;accent=#71e9e0;...`. A named preset resets
     /// the palette. Apply overrides before choosing text for the coloured fills.
     pub fn parse(spec: &str) -> Self {
         Self::parse_from(spec, Self::EMBER)
@@ -265,6 +276,10 @@ impl Theme {
         const FALLBACK: Rgb = Rgb::hex(0xff3ea5);
         let default = Self { accent: FALLBACK, ..Self::EMBER };
         let accent = Self::parse_from(spec, default).accent;
+        // The new mint needs a little more depth against the white mouse shell.
+        if accent == Self::EMBER.accent {
+            return accent.mix(Self::EMBER.on_accent, 0.12);
+        }
         // Keep Ocean (about 1.65:1 against white) while excluding colours
         // that disappear into either of the two fixed surfaces.
         if accent.contrast(Rgb::hex(0)) < 1.5 || accent.contrast(Rgb::hex(0xffffff)) < 1.5 {
@@ -385,13 +400,13 @@ mod tests {
     #[test]
     fn mouse_accents_follow_the_last_preset_and_valid_overrides() {
         for (spec, expected) in [
-            ("ember", 0xf97316),
+            ("ember", 0x64d2ca),
             ("vice", 0xff4d8d),
             ("ocean", 0x18e0d0),
             ("leonida", 0xff9442),
             ("preset = INK ; Accent = #12aBcD ; fg=#abc123", 0x12abcd),
             ("accent=123456", 0x123456),
-            ("vice;accent=#00aacc;ember", 0xf97316),
+            ("vice;accent=#00aacc;ember", 0x64d2ca),
             ("ocean;accent=#bad;unknown", 0x18e0d0),
             ("vice;accent=#00aacc;accent=#aa4488;accent=oops", 0xaa4488),
         ] {
@@ -424,7 +439,9 @@ mod tests {
                     spec.push_str(&format!(";{key}={value}"));
                 }
             }
-            assert_eq!(Theme::parse(name), Theme::parse(&spec), "{name}");
+            // Warning ink is chosen by the overlay and has no launcher CSS token.
+            let base = Theme::parse(name);
+            assert_eq!(base, Theme { on_warn: base.on_warn, ..Theme::parse(&spec) }, "{name}");
         }
     }
 
@@ -456,6 +473,7 @@ mod tests {
         for name in PRESETS {
             let theme = Theme::parse(name);
             assert!(theme.on_accent.contrast(theme.accent) >= 4.5, "{name}");
+            assert!(theme.on_accent.contrast(theme.accent_highlight()) >= 4.5, "{name} highlight");
             assert!(theme.on_warn.contrast(theme.warn) >= 4.5, "{name}");
             for surface in [theme.bg, theme.panel, theme.surface, theme.hover] {
                 assert!(theme.muted.contrast(surface) >= 4.5, "{name} on {surface:?}");
@@ -468,6 +486,8 @@ mod tests {
     fn custom_fills_keep_legible_ink_and_replace_low_contrast_ink() {
         let theme = Theme::parse("ember;accent-fg=#ffffee;accent=#111111;warn=#111111");
         assert_eq!(theme.on_accent, Rgb::hex(0xffffee));
+        let mid = Theme::parse("ember;accent=#737373;accent-fg=#ffffff");
+        assert_eq!(mid.accent_highlight(), mid.accent);
         assert_eq!(theme.on_warn, Rgb::hex(0xffffff));
 
         let theme = Theme::parse("paper;accent=#777777;accent-fg=#ffffff;warn=#eeeeee");

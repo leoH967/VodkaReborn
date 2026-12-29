@@ -157,7 +157,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'pathTracing',
     label: 'Path tracing',
-    description: 'VIPT 0.3.4 · NVIDIA RTX, 8 GB or more. Uses DLSS Ray Reconstruction. F10 settings, F2 split view, F3 toggle. Restart to change launch preset.',
+    description: 'VIPT 0.3.4 · NVIDIA RTX, 8 GB or more. Uses DLSS Ray Reconstruction. F2 split view, F3 toggle. Restart to change launch preset.',
     control: 'select',
     choices: [['off', 'Off'], ['light', 'Light · 3 bounces'], ['normal', 'Normal · 6 bounces'], ['high', 'High · 2 samples'], ['max', 'Max · 8 bounces']],
   },
@@ -211,12 +211,6 @@ export const launchFields: LaunchFieldMeta[] = [
     key: 'autoRuntimes',
     label: 'Install runtimes automatically',
     description: 'Downloads the components your GPU and settings need, such as DLSS or FSR Frame Generation, before you play.',
-    control: 'toggle',
-  },
-  {
-    key: 'settingsOverlay',
-    label: 'F10 settings overlay',
-    description: 'Enable the optional settings overlay alongside Pause → Vodka Reborn. Applies next launch.',
     control: 'toggle',
   },
   {
@@ -311,7 +305,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'rrPreset',
     label: 'DLSS RR preset',
-    description: 'Ray Reconstruction replaces Super Resolution. Auto requests F and falls back to E on older drivers.',
+    description: 'Ray Reconstruction replaces Super Resolution. Auto uses preset E; D and F remain available.',
     control: 'select',
     choices: [
       ['auto', 'Auto'],
@@ -563,6 +557,7 @@ export const graphicsTabFields: string[] = [
   'hdr_black_level',
   'hdr_brightness',
   'hdr_paper_white',
+  'hdr_tonemap',
   'aspectRatio',
   'resolution',
   'pathTracing',
@@ -576,7 +571,6 @@ export const graphicsTabFields: string[] = [
   'perf_overlay',
   'panel_scale',
   'panel_key',
-  'menu_key',
   'first_person_key',
   'perf_alerts',
   'hidePipelineBanner',
@@ -795,6 +789,7 @@ export const friendlyDescriptions: Record<string, string> = {
   hdr_black_level: 'Lower for deeper blacks, raise if shadows look crushed.',
   hdr_brightness: 'Overall brightness of the picture in HDR.',
   hdr_paper_white: 'Brightness of the HUD, menus and overlays in HDR.',
+  hdr_tonemap: 'Original preserves the game; alternatives alter highlight roll-off. Restart to apply.',
   resolution: '',
   frame_rate: '',
   frame_pacing: 'Keeps frames evenly spaced when the game runs below the frame rate limit. May add a little input delay.',
@@ -838,7 +833,6 @@ export const friendlyDescriptions: Record<string, string> = {
   draw_scale: 'Lower this to show fewer distant objects and improve FPS.',
   crowd_density: 'Fewer pedestrians can improve FPS in busy areas.',
   traffic_density: 'Fewer vehicles can improve FPS in busy areas.',
-  menu_key: 'Open or close settings. Reset to restore F10.',
   first_person_key: 'Choose Off to free F7 for another action.',
   panel_key: 'Cycle the performance overlay between Off, Simple and Full. Choose Off to disable the shortcut.',
   panel_scale: 'Resize the performance overlay and its text.',
@@ -928,13 +922,14 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: 'xess', label: 'XeSS' },
   ],
   neural_rendering_fps: [
+    { value: 'default', label: 'Auto', matches: ['default', 'auto'] },
     { value: '15', label: '15' },
     { value: '20', label: '20' },
     { value: '24', label: '24' },
     { value: '25', label: '25' },
     { value: '30', label: '30' },
     { value: '35', label: '35' },
-    { value: 'default', label: '40', matches: ['default', '40'] },
+    { value: '40', label: '40' },
     { value: '45', label: '45' },
     { value: '48', label: '48' },
     { value: '50', label: '50' },
@@ -1097,6 +1092,7 @@ export const runtimeHighlights: Record<string, string> = {
 
 /* Crisp 1.5px stroke monochrome SVG icons (100% inline, CSP 'self' compliant) */
 export const icons = {
+  profile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="9" r="3"/><path d="M5 19c2-6 12-6 14 0"/></svg>`,
   mods: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h2.2a1.4 1.4 0 1 1 2.6 0H10v2.3a1.4 1.4 0 1 1 0 2.6V13H3V5.5Z"/></svg>`,
   setup: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 13.2 4v3.6c0 3.1-2.2 5.6-5.2 6.6-3-1-5.2-3.5-5.2-6.6V4L8 1.8Z"/><path d="m5.6 8 1.7 1.7 3.2-3.4"/></svg>`,
   brand: `<svg viewBox="588 545 360 363" aria-hidden="true"><g fill="var(--accent, #ff7412)"><mask id="h5mini" maskUnits="userSpaceOnUse" x="588" y="545" width="360" height="363"><rect x="588" y="545" width="360" height="363" fill="white"/><path fill="black" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></mask><path mask="url(#h5mini)" d="M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z"/></g></svg>`,
@@ -1268,10 +1264,17 @@ export function renderDimensions(profile: string, resolution: string, mode: stri
 // Use the backend's discrete choices. Population steps are intentionally uneven.
 export const percentageKeys = new Set([
   'draw_scale', 'crowd_density', 'traffic_density', 'panel_scale', 'left_stick_sensitivity', 'right_stick_sensitivity', 'color_filter',
-  'neural_rendering_scale', 'neural_rendering_min', 'neural_rendering_max',
+  'neural_rendering_scale', 'neural_rendering_min', 'neural_rendering_max', 'neural_rendering_fps',
 ])
 
 // F10 sorts these steps by value. Keep the launcher slider on the same low-to-high order.
+/** The auto target follows the selected base cap and achievable FG multiplier. */
+export function adaptiveTargetFps(frameRate: string, generation: string, limitedTo2x = false): number {
+  const cap = Number.parseInt(frameRate, 10) || 60
+  const multiple = ['2x', '3x', '4x'].includes(generation) ? Number.parseInt(generation, 10) : 1
+  return cap * (limitedTo2x ? Math.min(2, multiple) : multiple)
+}
+
 export function percentageChoices(choices: string[]): string[] {
   return choices.length && choices.every(choice => /^\d+%$/.test(choice))
     ? [...choices].sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))

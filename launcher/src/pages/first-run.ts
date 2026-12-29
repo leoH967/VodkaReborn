@@ -226,13 +226,13 @@ function pcNote(): string {
 export function renderFirstRunSetup(): string {
   return `<section class="onboarding-card guided-setup" aria-labelledby="setup-title">
     <div class="page-head"><div><h1 id="setup-title">${tx('Set up Vodka Reborn')}</h1><p>${esc(firstRunSubtitle())}</p></div></div>
-    ${sharingPanel()}
     <ol class="setup-steps">
       ${pathStep('gameDir', true)}
       ${pathStep('larpExe', state.pathStates.gameDir.state === 'ok')}
       ${savesStep()}
       ${shaderStep()}
     </ol>
+    ${sharingPanel()}
     ${state.boot?.platform?.runnerChoices.length ? renderRunnerSetup() : ''}
     ${pcNote()}
   </section>`

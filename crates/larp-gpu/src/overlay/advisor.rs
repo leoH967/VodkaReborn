@@ -1,4 +1,4 @@
-//! The performance advisor: what limits the frame rate now in F9 and F10, and
+//! The performance advisor: what limits the frame rate now in F9, and
 //! alerts in the middle of the top of the picture for problems the player
 //! can fix: the card's memory full, the PC's memory (RAM and pagefile) or
 //! the shared GPU memory nearly gone, and a large pipeline backlog in the
@@ -51,14 +51,36 @@ pub(crate) mod vram;
 
 /// The key that dismisses an alert, as its text says. F8 is taken by the
 /// vehicle auto-center cycle (`larp_hle` mnk) and, in diagnostics builds,
-/// by the pass recorder; F5, F6, F7, F9 and F10 are Vodka Reborn's too.
+/// by the pass recorder; F5, F6, F7 and F9 are Vodka Reborn's too.
 pub const DISMISS_KEY: &str = "F11";
 
 static MENU_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0x79);
+static PANEL_KEY: AtomicU8 = AtomicU8::new(0x78);
 
-pub fn settings_overlay_enabled() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("REBORN_SETTINGS_OVERLAY").as_deref() == Ok("1"))
+pub fn set_panel_key(vk: u8) {
+    PANEL_KEY.store(vk, Ordering::Relaxed);
+}
+
+pub(super) fn panel_key() -> Option<String> {
+    let vk = PANEL_KEY.load(Ordering::Relaxed);
+    Some(match vk {
+        0x70..=0x78 | 0x7a..=0x7b => return Some(format!("F{}", vk - 0x6f)),
+        0x2d => "INS",
+        0x24 => "HOME",
+        0x23 => "END",
+        0x21 => "PGUP",
+        0x22 => "PGDN",
+        0x13 => "PAUSE",
+        0x91 => "SCRLK",
+        0x2c => "PRTSC",
+        _ => return None,
+    }.into())
+}
+
+/// Legacy callers must not reopen the retired settings overlay, even if
+/// launched from a shortcut with the previous environment variable.
+pub const fn settings_overlay_enabled() -> bool {
+    false
 }
 
 pub fn menu_key() -> u8 {
@@ -120,18 +142,18 @@ const CAP_SHARE: f32 = 0.95;
 const CAP_IMPAIRED: f32 = 0.90;
 /// Frames a second under which frames without a cap suffer.
 pub const UNCAPPED_IMPAIRED: f32 = 45.0;
-/// The highest cap F10's `Frame rate limit` offers (`larp_game` settings'
+/// The highest cap the `Frame rate limit` offers (`larp_game` settings'
 /// `frame_rate` choices): at it, raising the cap is no advice.
 pub const HIGHEST_CAP: u32 = 120;
 
-/// `perf_alerts`: when the advisor shows anything outside F9 and F10.
+/// `perf_alerts`: when the advisor shows anything outside F9.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Alerts for fixable problems only, after they last (the default).
     Auto = 0,
     /// The limiter bar at all times, alerts in its place when they hold.
     Always = 1,
-    /// Nothing outside F9 and F10.
+    /// Nothing outside F9.
     Off = 2,
 }
 
@@ -606,7 +628,7 @@ fn ready_to_stamp(world: Option<Duration>) -> bool {
 }
 
 impl Diagnosis {
-    /// The same advice in F9, F10 and the limiter bar.
+    /// The same advice in F9 and the limiter bar.
     pub fn limiter(&self) -> Option<Limiter> {
         let (headline, figure, tip) = match *self {
             Self::Measuring => return None,
@@ -888,9 +910,6 @@ impl Cause {
             ),
         };
         let mut keys = Vec::new();
-        if settings_overlay_enabled() {
-            keys.push(KeyHint { keys: vec![format!("F{}", menu_key() - 0x6f)], action: "Settings".into() });
-        }
         if !dismiss_overridden {
             keys.push(KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() });
         }
@@ -911,13 +930,13 @@ fn publish(diagnosis: Option<Diagnosis>) {
 }
 
 /// The latest diagnosis; `None` before the first sample or while nothing
-/// watches (`perf_alerts = off` with F9 and F10 closed).
+/// watches (`perf_alerts = off` with F9 closed).
 pub fn latest() -> Option<Diagnosis> {
     *LATEST.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// F11 closes the Auto banner and its duplicate in compact F9. Full F9
-/// and F10 still report the live diagnosis, even after a dismissal.
+/// still reports the live diagnosis, even after a dismissal.
 pub(super) fn panel_diagnosis(size: super::perf::Size) -> Option<Diagnosis> {
     let diagnosis = latest()?;
     if size == super::perf::Size::Simple && mode() == Mode::Auto
@@ -1809,10 +1828,7 @@ mod tests {
             detail,
             "FPS drops, stutters and blurry textures are likely. Lower the texture quality or upscaling mode."
         );
-        let mut expected = Vec::new();
-        if settings_overlay_enabled() {
-            expected.push(KeyHint { keys: vec![format!("F{}", menu_key() - 0x6f)], action: "Settings".into() });
-        }
+        let expected: Vec<KeyHint> = Vec::new();
         let mut with_dismiss = expected.clone();
         with_dismiss.push(KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() });
         assert_eq!(keys, with_dismiss);

@@ -135,7 +135,7 @@ pub(super) fn gpu_busy() -> Option<f32> {
     Some(f32::from_bits(BUSY.load(Ordering::Relaxed))).filter(|b| !b.is_nan())
 }
 
-/// F10 samples on demand, even with F9 off. Count the game's frame starts,
+/// Settings sample on demand, even with F9 off. Count the game's frame starts,
 /// so frames added by the swap chain never inflate this rate.
 pub fn settings_stats() -> (Option<f32>, Option<larp_overlay::Vram>) {
     use std::sync::Mutex;
@@ -270,7 +270,7 @@ fn thread_sample_matches_the_process_id_and_stays_within_its_record() {
 /// this process, in percent of one processor (near 100% that thread is what
 /// holds the frame rate back). `None` until two readings a second apart.
 /// The thread percentage needs at least one thread common to both readings.
-fn cpu_percent() -> Option<Cpu> {
+fn cpu_percent(detailed: bool) -> Option<Cpu> {
     use std::sync::Mutex;
 
     /// One reading: when, this process's kernel + user time, and the PC's
@@ -375,7 +375,7 @@ fn cpu_percent() -> Option<Cpu> {
         Some(before) if now.at.duration_since(before.at).as_secs_f32() >= 1.0 => {
             let total = now.total.saturating_sub(before.total);
             let wall = now.at.duration_since(before.at).as_secs_f64() * 1e7;
-            let threads = threads();
+            let threads = if detailed { threads() } else { Vec::new() };
             if total > 0 {
                 let busy = total.saturating_sub(now.idle.saturating_sub(before.idle));
                 let process = now.process.saturating_sub(before.process);
@@ -393,7 +393,9 @@ fn cpu_percent() -> Option<Cpu> {
         Some(_) => {}
         None => {
             last.0 = Some(now);
-            last.2 = threads();
+            if detailed {
+                last.2 = threads();
+            }
         }
     }
     last.1
@@ -447,7 +449,7 @@ mod sampler {
     use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
     use std::time::{Duration, Instant};
 
-    use larp_overlay::perf::{FrameGeneration, FrameWarp, Full, Pipelines};
+    use larp_overlay::perf::{FrameGeneration, FrameWarp, Full, Pipelines, Telemetry};
     use larp_overlay::PerfView;
 
     use crate::overlay::{self, advisor};
@@ -718,33 +720,50 @@ mod sampler {
         fn view_with(&self, fg: FrameGen, diagnosis: Option<advisor::Diagnosis>) -> PerfView {
             let full = Size::of(self.toggles) == Size::Full;
             let rate = self.rate();
+            let groups = crate::host::host().and_then(|h| h.video_memory_groups());
+            let cpu = super::cpu_percent(full);
+            let gpu_percent = super::gpu_busy();
+            let ram = crate::host::private_resident();
+            let ram_total = physical_ram();
+            let render = crate::dlss::dispatch_sizes().map(|[rw, rh, ow, oh]| ([rw, rh], [ow, oh]));
+            let telemetry = Telemetry {
+                panel_key: advisor::panel_key(),
+                gpu_percent,
+                cpu_percent: cpu.map(|c| c.own),
+                ram: (ram != 0).then_some((ram, ram_total)),
+                vram: groups.map(|[[budget, used, ..], _]| (used, budget)),
+                adaptive: crate::dlss::nr::needs_card_clock(),
+                upscaler: render.and_then(|_| match crate::dlss::upscaler() {
+                    crate::dlss::DLSS => Some("DLSS"),
+                    crate::dlss::FSR => Some("FSR"),
+                    crate::dlss::XESS => Some("XeSS"),
+                    _ => None,
+                }),
+                tracing: crate::path_tracing::status().filter(|s| s.on).map(|s| {
+                    if !s.running { return "PAUSED"; }
+                    s.profile.map_or("CUSTOM", |i| crate::path_tracing::PROFILES[i].0)
+                }),
+            };
+            let copied = f32::from_bits(COPIED.load(Ordering::Relaxed));
             PerfView {
                 version: overlay::version().into(),
                 fps: rate.map(|(fps, _)| fps as f32),
                 frame_ms: rate.map(|(_, ms)| ms),
                 frames_ms: self.times.iter().copied().collect(),
                 frame_generation: rate.and_then(|(fps, _)| self.generated(fg, fps)),
-                render: crate::dlss::dispatch_sizes().map(|[rw, rh, ow, oh]| ([rw, rh], [ow, oh])),
+                render,
+                telemetry,
                 neural_resolution: crate::dlss::nr::overlay_resolution(),
                 lows: super::frame_lows(self.minute.iter().copied()),
                 limiter: diagnosis.filter(|d| full || d.is_memory()).and_then(|d| d.limiter()),
-                full: full.then(|| Box::new(self.full())),
-            }
-        }
-
-        fn full(&self) -> Full {
-            let copied = f32::from_bits(COPIED.load(Ordering::Relaxed));
-            let groups = crate::host::host().and_then(|h| h.video_memory_groups());
-            Full {
-                gpu_percent: super::gpu_busy(),
-                copied_mb: copied.is_finite().then_some(copied),
-                cpu: super::cpu_percent(),
-                ram: crate::host::private_resident(),
-                ram_total: physical_ram(),
-                vram: groups.map(|[local, _]| super::vram(local)),
-                shared: groups.and_then(|[_, [budget, used, ..]]| (used >= 1 << 29).then_some((used, budget))),
-                frame_warp: crate::framewarp::overlay_stats().map(frame_warp),
-                pipelines: pipelines(crate::pipeline::host_counts()),
+                full: full.then(|| Box::new(Full {
+                    gpu_percent, cpu, ram, ram_total,
+                    copied_mb: copied.is_finite().then_some(copied),
+                    vram: groups.map(|[local, _]| super::vram(local)),
+                    shared: groups.and_then(|[_, [budget, used, ..]]| (used >= 1 << 29).then_some((used, budget))),
+                    frame_warp: crate::framewarp::overlay_stats().map(frame_warp),
+                    pipelines: pipelines(crate::pipeline::host_counts()),
+                })),
             }
         }
     }

@@ -246,3 +246,24 @@ test('both support actions use the diagnostics API and report copy failure witho
   await runLogAction('report-issue')
   assert.deepEqual(calls[2], ['open_link', { name: 'report-issue' }])
 })
+
+test('routine game stop is a compact toast and cannot dismiss a later failure', () => {
+  const timers = []
+  const classes = new Set()
+  const host = { hidden: true, classList: { toggle(name, on) { on ? classes.add(name) : classes.delete(name) } } }
+  globalThis.document = { getElementById: id => id === 'notice' ? host : null }
+  globalThis.window = { setTimeout(fn, ms) { assert.equal(ms, 6000); timers.push(fn) } }
+  showProcessResult({ kind: 'play', active: false, cancelled: true, failed: false, message: 'Game stopped' })
+  assert.equal(state.notice.toast, true)
+  assert.ok(classes.has('is-toast'))
+  assert.equal(host.hidden, false)
+  timers.shift()()
+  assert.equal(host.hidden, true)
+  showProcessResult({ kind: 'play', active: false, cancelled: true, failed: false, message: 'Game stopped' })
+  showProcessResult({ kind: 'play', active: false, cancelled: false, failed: true, message: 'Game failed' })
+  timers.shift()()
+  assert.equal(state.notice.error, true)
+  assert.ok(!classes.has('is-toast'))
+  assert.equal(host.hidden, false)
+  state.notice = undefined
+})

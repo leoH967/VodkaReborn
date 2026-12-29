@@ -20,8 +20,7 @@ pub(super) enum Place {
     Alert,
 }
 
-// Notices avoid the panels recorded before them. F10 has the advisor's
-// information already and must stay above the non-interactive F9 panel.
+// Notices avoid the panels recorded before them.
 pub(super) const PLACES: [Place; 4] = [Place::Corner, Place::Top, Place::Alert, Place::Middle];
 
 enum Scene {
@@ -228,14 +227,18 @@ fn draw_panels(requests: Receiver<()>) {
 }
 
 pub fn show_settings(view: SettingsView) {
-    Place::Middle.show(Scene::Settings(view));
+    if super::advisor::settings_overlay_enabled() {
+        Place::Middle.show(Scene::Settings(view));
+    }
 }
 
 pub fn show_path_tracing(view: PathTracingView) {
-    Place::Middle.show(Scene::PathTracing(view));
+    if super::advisor::settings_overlay_enabled() {
+        Place::Middle.show(Scene::PathTracing(view));
+    }
 }
 
-/// A drag can retain the transform from its press even as F10 resizes.
+/// A drag can retain the transform from its press even as the panel resizes.
 #[derive(Clone, Copy)]
 pub struct SettingsTransform {
     size: (u32, u32),
@@ -378,6 +381,10 @@ mod tests {
         let at = (0..640).map(|y| Point::new(100.0, y as f32 + 0.5))
             .find(|&p| view.target(p) == Some(Target::Row(0))).unwrap();
         show_settings(view.clone());
+        assert!(Place::Middle.slot().is_none(), "the retired settings menu must not open");
+        // Exercise the compositor's hit testing directly, independent of
+        // the disabled public settings entry point.
+        Place::Middle.show(Scene::Settings(view.clone()));
         assert!(settings_point(cursor(at)).is_none());
         {
             let mut guard = Place::Middle.slot();
@@ -388,11 +395,11 @@ mod tests {
         let p = settings_point(cursor(at)).unwrap();
         assert_eq!(view.target(p), Some(Target::Row(0)));
         view.hover = Some(Target::Row(0));
-        show_settings(view.clone());
+        Place::Middle.show(Scene::Settings(view.clone()));
         assert!(settings_point_is_current(p));
         let Row::Setting(row) = &mut view.rows[0] else { unreachable!() };
         row.label = "Reflections".into();
-        show_settings(view);
+        Place::Middle.show(Scene::Settings(view));
         assert!(!settings_point_is_current(p));
         assert_eq!(settings_point(cursor(at)), Some(p), "a drag or the wheel goes on");
         let resized = {

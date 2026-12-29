@@ -476,6 +476,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             _ => parse_panel_scale_env(&text, 75, 200),
         },
         Target::HdrPaperWhite => larp_gpu::hdr::parse_paper_white(&text).map(f64::from),
+        Target::HdrToneMap => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         Target::ColorFilter => parse_color_filter_env(&text),
     };
     match value {
@@ -565,6 +566,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::DisplayMode => larp_gpu::ask_display_mode(value.is_none_or(|v| v >= 0.5)),
         Target::Hdr => larp_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
         Target::HdrPaperWhite => larp_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
+        Target::HdrToneMap => larp_gpu::renodx::ask_mode(value.map(|v| v as u32)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
         Target::ColorFilter => larp_gpu::color_filter::ask(value),
@@ -628,6 +630,7 @@ fn ours_status(def: &Setting) -> String {
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
         Target::DisplayMode => larp_gpu::display_mode_status(),
         Target::Hdr | Target::HdrPaperWhite => larp_gpu::hdr::status(),
+        Target::HdrToneMap => larp_gpu::renodx::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
         Target::PerfAlerts => larp_gpu::overlay::advisor::status(),
@@ -1158,6 +1161,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::DisplayMode
             | Target::Hdr
             | Target::HdrPaperWhite
+            | Target::HdrToneMap
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
@@ -1225,6 +1229,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::DisplayMode
             | Target::Hdr
             | Target::HdrPaperWhite
+            | Target::HdrToneMap
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
@@ -1408,6 +1413,10 @@ pub unsafe fn applying(block: *mut u8) {
                 }
             }
         }
+    }
+    if larp_gpu::hdr::hdr_enabled() {
+        // SAFETY: the validated title peak field at +0x484, after overrides above.
+        larp_gpu::renodx::observe_peak(unsafe { read(block, 0x484, Kind::U32) } as f32);
     }
     if let Some(o) = s.opts.iter().find(|o| o.def.key == "frame_rate") {
         note_frame_cap(o.written().or(o.title));

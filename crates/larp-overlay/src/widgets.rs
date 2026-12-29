@@ -4,11 +4,45 @@ use crate::canvas::Canvas;
 use crate::geometry::{Point, Rect};
 use crate::text::{self, Face, TextStyle};
 use crate::theme::{Rgb, Theme};
-use crate::{KeyHint, Vram};
+use crate::{KeyHint, Picture, Size, Vram};
 
-const CONTROL_RADIUS: f32 = 7.0;
-const BORDER: f32 = 1.0;
+const CONTROL_RADIUS: f32 = 16.0;
 const WHITE: Rgb = Rgb::hex(0xffffff);
+
+/// The compositor owns the scene. The UI only provides the glass tint.
+/// A short reflection at the top leaves the list and graph backgrounds quiet.
+pub(crate) fn panel(size: Size, scale: f32, t: &Theme, opacity: u32) -> Canvas {
+    let left = t.surface.mix(t.accent, 0.14);
+    let right = if t.bg == Theme::EMBER.bg && t.accent == Theme::EMBER.accent {
+        t.surface.mix(Rgb::hex(0xa09bff), 0.22)
+    } else {
+        t.surface
+    };
+    Canvas::glass(size, scale, opacity, t.bg, left, right)
+}
+
+pub(crate) fn finish(mut c: Canvas, t: &Theme, size: Size, radius: f32) -> Picture {
+    let frame = Rect::new(0.0, 0.0, size.width, size.height);
+    c.rim(frame, radius, t.line_strong.mix(t.fg, 0.32), t.line);
+    c.finish(radius)
+}
+
+pub(crate) fn card(c: &mut Canvas, t: &Theme, rect: Rect, radius: f32, fill: Rgb) {
+    c.frost(rect, radius, fill.mix(t.fg, 0.16), fill.mix(t.fg, 0.02));
+    c.rim(rect, radius, t.line_strong, t.line);
+}
+
+fn control(c: &mut Canvas, t: &Theme, rect: Rect, radius: f32, fill: Rgb) {
+    c.frost(rect, radius, fill.mix(t.fg, 0.22), fill.mix(t.fg, 0.08));
+    c.rim(rect, radius, t.line_strong, t.line);
+}
+
+/// Shaded, opaque fill keeps text over selected controls legible.
+pub(crate) fn accent(c: &mut Canvas, t: &Theme, rect: Rect, radius: f32) {
+    let highlight = t.accent_highlight();
+    c.gloss(rect, radius, highlight, t.accent);
+    c.rim(rect, radius, highlight.mix(WHITE, 0.45), t.accent);
+}
 
 fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colour: Rgb) {
     // Allow for rounding when the view adds padding and we subtract it.
@@ -20,16 +54,12 @@ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colo
 
 /// The Vodka Reborn mark, a rounded square `size` wide.
 pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
-    // Keep the two closed paths in the original SVG's coordinates.
+    // Preserve the glyph in the original SVG's coordinates.
     enum Edge {
         Line(i16, i16),
         Quad(i16, i16, i16, i16),
     }
     use Edge::{Line, Quad};
-    const SQUARE: &[Edge] = &[
-        Line(588, 630), Quad(588, 545, 673, 545), Line(863, 545), Quad(948, 545, 948, 630),
-        Line(948, 823), Quad(948, 908, 863, 908), Line(673, 908), Quad(588, 908, 588, 823),
-    ];
     const GLYPH: &[Edge] = &[
         Line(622, 644), Quad(615, 621, 636, 621), Line(690, 621), Quad(708, 621, 715, 640),
         Line(766, 780), Line(825, 655), Quad(852, 585, 916, 612), Quad(929, 619, 922, 632),
@@ -45,51 +75,49 @@ pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
     let scale = size / 363.0;
     let point = |x, y| Point::new(at.x + (f32::from(x) - 586.5) * scale, at.y + (f32::from(y) - 545.0) * scale);
     let mut points = Vec::with_capacity(GLYPH.len() * STEPS);
-    for (path, colour) in [(SQUARE, theme.accent), (GLYPH, theme.on_accent)] {
-        points.clear();
-        let mut start = at;
-        for edge in path {
-            match *edge {
-                Line(x, y) => {
-                    start = point(x, y);
-                    points.push(start);
+    accent(canvas, theme, Rect::new(at.x, at.y, size, size), size * 0.24);
+    let mut start = at;
+    for edge in GLYPH {
+        match *edge {
+            Line(x, y) => {
+                start = point(x, y);
+                points.push(start);
+            }
+            Quad(cx, cy, x, y) => {
+                let control = point(cx, cy);
+                let end = point(x, y);
+                for i in 1..=STEPS {
+                    let t = i as f32 / STEPS as f32;
+                    let u = 1.0 - t;
+                    let quad = |a, b, c| u * u * a + 2.0 * u * t * b + t * t * c;
+                    points.push(Point::new(quad(start.x, control.x, end.x), quad(start.y, control.y, end.y)));
                 }
-                Quad(cx, cy, x, y) => {
-                    let control = point(cx, cy);
-                    let end = point(x, y);
-                    for i in 1..=STEPS {
-                        let t = i as f32 / STEPS as f32;
-                        let u = 1.0 - t;
-                        let quad = |a, b, c| u * u * a + 2.0 * u * t * b + t * t * c;
-                        points.push(Point::new(quad(start.x, control.x, end.x), quad(start.y, control.y, end.y)));
-                    }
-                    start = end;
-                }
+                start = end;
             }
         }
-        canvas.polygon(&points, colour);
     }
+    canvas.polygon(&points, theme.on_accent);
 }
 
 const CAP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 12.0);
 const CAP_HEIGHT: f32 = 20.0;
 const CAP_MIN: f32 = 22.0;
 const CAP_PADDING: f32 = 6.0;
-const CAP_RADIUS: f32 = 4.0;
+const CAP_RADIUS: f32 = 6.0;
 const ARROW_LENGTH: f32 = 10.0;
 const ARROW_HEAD: f32 = 2.2;
 const ARROW_STROKE: f32 = 1.1;
 const CAP_LABEL_MAX: f32 = 120.0;
 const HINT_STYLE: TextStyle = TextStyle::new(Face::Regular, 14.0);
-const HINT_GAP: f32 = 3.0;
+const HINT_GAP: f32 = 5.0;
 const ACTION_MAX: f32 = 240.0;
 
 fn arrow(key: &str) -> Option<Point> {
     match key {
-        "Up" => Some(Point::new(0.0, -1.0)),
-        "Down" => Some(Point::new(0.0, 1.0)),
-        "Left" => Some(Point::new(-1.0, 0.0)),
-        "Right" => Some(Point::new(1.0, 0.0)),
+        "Up" | "↑" => Some(Point::new(0.0, -1.0)),
+        "Down" | "↓" => Some(Point::new(0.0, 1.0)),
+        "Left" | "←" => Some(Point::new(-1.0, 0.0)),
+        "Right" | "→" => Some(Point::new(1.0, 0.0)),
         _ => None,
     }
 }
@@ -105,7 +133,7 @@ fn cap_width(key: &str) -> f32 {
 /// A key cap, its left and middle at `at`; its width.
 pub fn key_cap(canvas: &mut Canvas, theme: &Theme, at: Point, key: &str) -> f32 {
     let rect = Rect::new(at.x, at.y - CAP_HEIGHT / 2.0, cap_width(key), CAP_HEIGHT);
-    canvas.outline(rect, CAP_RADIUS, BORDER, theme.line_strong);
+    control(canvas, theme, rect, CAP_RADIUS, theme.surface);
     if let Some(d) = arrow(key) {
         let c = rect.center();
         let p = |along: f32, across: f32| {
@@ -139,20 +167,12 @@ pub fn key_hint_width(hint: &KeyHint) -> f32 {
     caps + text::measure(&text::fit(&hint.action, HINT_STYLE, ACTION_MAX), HINT_STYLE)
 }
 
-const SLAB_RADIUS: f32 = 5.0;
-const SLAB_HIGHLIGHT: f32 = 0.24;
-
-/// A leaning accent slab, the mark of what is chosen.
-pub fn accent_slab(canvas: &mut Canvas, theme: &Theme, rect: Rect) {
-    canvas.slab(rect, SLAB_RADIUS, theme.accent.mix(WHITE, SLAB_HIGHLIGHT), theme.accent);
-}
-
 const STEP_ARROW: f32 = 34.0;
 const STEP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 15.0);
 const CHEVRON_SCALE: f32 = 14.0 / 16.0;
-const PIP_WIDTH: f32 = 12.0;
-const PIP_HEIGHT: f32 = 3.0;
-const PIP_GAP: f32 = 3.0;
+const PIP_WIDTH: f32 = 4.0;
+const PIP_HEIGHT: f32 = 3.5;
+const PIP_GAP: f32 = 5.0;
 const PIP_BOTTOM: f32 = 5.0;
 const PIP_LIMIT: usize = 7;
 
@@ -192,13 +212,15 @@ pub struct Stepper<'a> {
 pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper) {
     let parts = stepper_parts(rect);
     let bg = if stepper.selected { theme.bg } else { theme.surface };
-    canvas.rounded(rect, CONTROL_RADIUS, bg);
+    control(canvas, theme, rect, CONTROL_RADIUS, bg);
     for (part, enabled, direction) in [(parts.previous, stepper.previous, -1), (parts.next, stepper.next, 1)] {
         let colour = if !enabled {
             bg.mix(theme.muted, 0.28)
         } else if stepper.hover == direction {
-            canvas.rounded(part, CONTROL_RADIUS, theme.hover);
+            canvas.rounded(part.inset(3.0), CONTROL_RADIUS, theme.hover);
             theme.fg
+        } else if stepper.selected {
+            theme.accent_ink(bg)
         } else {
             theme.muted
         };
@@ -225,7 +247,8 @@ pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper
         let y = rect.bottom() - PIP_BOTTOM - PIP_HEIGHT;
         canvas.clipped(parts.value, |canvas| {
             for i in 0..count {
-                let pip = Rect::new(start + i as f32 * pitch, y, PIP_WIDTH, PIP_HEIGHT);
+                let extra = if i == index { 2.0 } else { 0.0 };
+                let pip = Rect::new(start + i as f32 * pitch - extra, y, PIP_WIDTH + extra * 2.0, PIP_HEIGHT);
                 let colour = if i == index { theme.accent } else { theme.line_strong };
                 canvas.rounded(pip, PIP_HEIGHT / 2.0, colour);
             }
@@ -238,9 +261,15 @@ const SWITCH_INSET: f32 = 3.0;
 pub fn switch(canvas: &mut Canvas, theme: &Theme, rect: Rect, on: bool) {
     let end = rect.height.min(rect.width).max(0.0) / 2.0;
     let x = if on { rect.right() - end } else { rect.x + end };
-    canvas.rounded(rect, end, if on { theme.accent } else { theme.line_strong });
-    let knob = Point::new(x, rect.center().y);
-    canvas.circle(knob, (end - SWITCH_INSET).max(0.0), if on { theme.on_accent } else { WHITE });
+    if on {
+        accent(canvas, theme, rect, end);
+    } else {
+        control(canvas, theme, rect, end, theme.line_strong);
+    }
+    let radius = (end - SWITCH_INSET).max(0.0);
+    let knob = Rect::new(x - radius, rect.center().y - radius, 2.0 * radius, 2.0 * radius);
+    canvas.gloss(knob, radius, WHITE, WHITE.mix(theme.line_strong, 0.08));
+    canvas.rim(knob, radius, WHITE, WHITE.mix(theme.bg, 0.20));
 }
 
 const THUMB_RADIUS: f32 = 9.0;
@@ -266,7 +295,10 @@ pub fn slider(canvas: &mut Canvas, theme: &Theme, rect: Rect, fraction: f32) {
     canvas.rounded(track, height / 2.0, theme.line_strong);
     let filled = Rect { width: x - rect.x, ..track };
     canvas.rounded(filled, height / 2.0, theme.accent);
-    canvas.circle(Point::new(x, middle), THUMB_RADIUS.min(rect.width.min(rect.height).max(0.0) / 2.0), theme.fg);
+    let radius = THUMB_RADIUS.min(rect.width.min(rect.height).max(0.0) / 2.0);
+    let grip = Rect::new(x - radius, middle - radius, radius * 2.0, radius * 2.0);
+    canvas.gloss(grip, radius, WHITE, WHITE.mix(theme.line_strong, 0.1));
+    canvas.rim(grip, radius, theme.muted, theme.line_strong);
 }
 
 /// The fraction a pointer at `x` means on the slider in `rect`.
@@ -288,35 +320,18 @@ pub enum ButtonLook {
 const BUTTON_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 15.5);
 const BUTTON_PADDING: f32 = 14.0;
 const KEY_PADDING: f32 = 12.0;
-const SLAB_STOP: f32 = 0.6;
-
-fn listening(canvas: &mut Canvas, theme: &Theme, rect: Rect) {
-    // The listening key has the same highlight as a tab, without the lean.
-    let scale = canvas.scale();
-    let top = theme.accent.mix(WHITE, SLAB_HIGHLIGHT);
-    let first = (rect.y * scale).floor() as i32;
-    let last = (rect.bottom() * scale).ceil() as i32;
-    for row in first..last {
-        let y = row as f32 / scale;
-        let t = (y + 0.5 / scale - rect.y) / (rect.height * SLAB_STOP);
-        let strip = Rect::new(rect.x, y, rect.width, 1.0 / scale);
-        canvas.clipped(strip, |canvas| canvas.rounded(rect, CONTROL_RADIUS, top.mix(theme.accent, unit(t))));
-    }
-}
 
 pub fn button(
     canvas: &mut Canvas, theme: &Theme, rect: Rect, label: &str, look: ButtonLook, hover: bool, selected: bool,
 ) {
     let colour = if look == ButtonLook::Listening {
-        listening(canvas, theme, rect);
+        accent(canvas, theme, rect, CONTROL_RADIUS);
         theme.on_accent
     } else {
         let bg = if hover { theme.hover } else if selected { theme.bg } else { theme.surface };
-        canvas.rounded(rect, CONTROL_RADIUS, bg);
-        if look == ButtonLook::Key {
-            canvas.outline(rect, CONTROL_RADIUS, BORDER, theme.line_strong);
-        }
-        theme.fg
+        let radius = if look == ButtonLook::Key { 10.0 } else { CONTROL_RADIUS };
+        control(canvas, theme, rect, radius, bg);
+        if selected { theme.accent_ink(bg) } else { theme.fg }
     };
     let padding = if look == ButtonLook::Plain { BUTTON_PADDING } else { KEY_PADDING };
     let inner = Rect::new(rect.x + padding, rect.y, (rect.width - padding * 2.0).max(0.0), rect.height);
@@ -329,7 +344,8 @@ const METER_RADIUS: f32 = 2.5;
 pub fn meter(canvas: &mut Canvas, theme: &Theme, rect: Rect, fraction: f32, accent: bool) {
     canvas.rounded(rect, METER_RADIUS, theme.line_strong);
     let filled = Rect { width: rect.width * unit(fraction), ..rect };
-    canvas.rounded(filled, METER_RADIUS, if accent { theme.accent } else { theme.fg });
+    let value = if accent { theme.accent } else { theme.fg.mix(theme.accent, 0.35) };
+    canvas.gloss(filled, METER_RADIUS, value.mix(WHITE, 0.18), value);
 }
 
 const SEGMENT_RADIUS: f32 = 3.0;
@@ -394,7 +410,8 @@ pub fn vram_bar(canvas: &mut Canvas, theme: &Theme, rect: Rect, vram: &Vram) {
 pub fn segment_colour(theme: &Theme, index: usize, count: usize) -> Rgb {
     const SHADES: [f32; 6] = [1.0, 0.78, 0.60, 0.46, 0.35, 0.26];
     let i = index.min(count.saturating_sub(1)).min(SHADES.len() - 1);
-    theme.bg.mix(theme.fg, SHADES[i])
+    let ink = if i % 2 == 1 { theme.fg.mix(theme.accent, 0.77) } else { theme.fg };
+    theme.bg.mix(ink, SHADES[i])
 }
 
 #[cfg(test)]

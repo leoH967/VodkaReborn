@@ -764,7 +764,7 @@ pub(crate) fn path_tracing_key(vk: u8) -> bool {
 }
 
 pub(crate) fn shortcut(vk: u8) -> bool {
-    vk != 0 && (path_tracing_key(vk) || vk == menu_key() || vk == FIRST_PERSON_KEY.load(Ordering::Relaxed) || is_perf_key(vk))
+    vk != 0 && (path_tracing_key(vk) || vk == FIRST_PERSON_KEY.load(Ordering::Relaxed) || is_perf_key(vk))
 }
 
 pub(crate) fn is_perf_key(vk: u8) -> bool {
@@ -772,6 +772,7 @@ pub(crate) fn is_perf_key(vk: u8) -> bool {
 }
 
 pub(crate) fn set_perf_key(vk: u8) {
+    larp_gpu::overlay::advisor::set_panel_key(vk);
     larp_gpu::overlay::advisor::set_dismiss_overridden(vk == ALERT_KEY);
     if PERF_KEY.swap(vk, Ordering::Relaxed) != vk {
         mnk::refresh_flight_keys();
@@ -894,12 +895,13 @@ fn performance_key_loads_from_picture_and_falls_back_to_f9() {
 }
 
 #[test]
-fn shortcuts_share_the_registry_and_the_menu_remains_reachable() {
+fn legacy_menu_key_is_not_reserved_for_shortcuts() {
     if !isolated_hotkeys() { return }
     let path = std::env::temp_dir().join(format!("larp-shortcuts-{}.ini", std::process::id()));
     let held = |vk| menu_held(&PadState::default(), &[KeyState { virtual_key: vk, ..Default::default() }], 0, false);
     std::fs::write(&path, "menu_key = f1\npanel_key = f2\nfirst_person_key = off\n").unwrap();
     crate::settings::load(path.clone());
+    assert!(!shortcut(0x70));
     assert_eq!(held(0x70), crate::settings::TOGGLE);
     assert!(is_perf_key(0x71));
     assert!(mnk::closing_key(0x70, crate::settings::TOGGLE));

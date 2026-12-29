@@ -46,6 +46,7 @@ pub struct Canvas {
     pixels: Vec<[u8; 3]>,
     alpha: Vec<u8>,
     opacity: u8,
+    backing: u8,
     columns: Range<i32>,
     rows: Range<i32>,
 }
@@ -95,6 +96,10 @@ impl Canvas {
 
     pub fn panel(size: Size, scale: f32, background: Rgb, percent: u32) -> Self {
         let opacity = ((percent.clamp(40, 100) * 255 + 50) / 100) as u8;
+        Self::with_alpha(size, scale, background, opacity)
+    }
+
+    fn with_alpha(size: Size, scale: f32, background: Rgb, opacity: u8) -> Self {
         let valid = scale.is_finite() && scale > 0.0 && size.width > 0.0 && size.height > 0.0;
         let width = (size.width * scale).round().max(1.0) as u32;
         let height = (size.height * scale).round().max(1.0) as u32;
@@ -108,9 +113,45 @@ impl Canvas {
             pixels: vec![premultiply(background, opacity); width as usize * height as usize],
             alpha: vec![opacity; width as usize * height as usize],
             opacity,
+            backing: 255,
             columns: 0..if valid { width as i32 } else { 0 },
             rows: 0..if valid { height as i32 } else { 0 },
         }
+    }
+
+    /// The slider controls the strength of the glass. Leave the scene
+    /// visible across the lower range and bring up the tint smoothly for
+    /// users who prefer a solid panel. At 100% the scene is fully covered.
+    pub(crate) fn glass_alpha(percent: u32) -> u8 {
+        let p = percent.clamp(40, 100) as f32;
+        let upper = ((p - 80.0) / 20.0).max(0.0);
+        let tint = 0.22 + (p - 40.0) * 0.005 + 0.48 * upper * upper;
+        (tint * 255.0).round() as u8
+    }
+
+    /// As panel(), with a soft reflection across the first few rows. Shade
+    /// horizontal runs instead of sampling the gradient at every pixel. The
+    /// number of mixes per scanline stays bounded even at 4K.
+    pub(crate) fn glass(size: Size, scale: f32, opacity: u32, bg: Rgb, left: Rgb, right: Rgb) -> Self {
+        let mut c = Self::with_alpha(size, scale, bg, Self::glass_alpha(opacity));
+        // Ink stays opaque. A subtle backing protects the text in bright
+        // scenes and when the compositor falls back to simple alpha blending.
+        c.backing = c.opacity + ((255 - u16::from(c.opacity)) * 3 / 5) as u8;
+        let rows = c.height.min((156.0 * c.scale).round() as u32) as usize;
+        let width = c.width as usize;
+        let step = width.div_ceil(96);
+        let premul = |colour| Rgb(premultiply(colour, c.opacity));
+        let (bg, left, right) = (premul(bg), premul(left), premul(right));
+        for (y, row) in c.pixels.chunks_exact_mut(width).take(rows).enumerate() {
+            let fade = 1.0 - y as f32 / rows as f32;
+            let fade = fade * (0.6 + 0.4 * fade);
+            let (start, end) = (bg.mix(left, fade), bg.mix(right, fade));
+            for (i, run) in row.chunks_mut(step).enumerate() {
+                let x = (i * step) as f32 / width as f32;
+                run.fill(start.mix(end, x * x * (3.0 - 2.0 * x)).0);
+            }
+        }
+        c
     }
 
     pub fn scale(&self) -> f32 {
@@ -138,7 +179,7 @@ impl Canvas {
     pub(crate) fn back_glyph(&mut self, x: i32, y: i32, coverage: u8) {
         let radius = self.scale.clamp(1.0, 4.0);
         let reach = radius.ceil() as i32;
-        let gain = ((255 - u16::from(self.opacity)) * u16::from(coverage) / 255) as u8;
+        let gain = (u16::from(self.backing - self.opacity) * u16::from(coverage) / 255) as u8;
         let inner = self.opacity + gain;
         let outer = self.opacity + (f32::from(gain) * (radius - (reach - 1) as f32)).round() as u8;
         let left = x.saturating_sub(reach).max(self.columns.start);
@@ -192,6 +233,28 @@ impl Canvas {
         self.draw_rect(rect, radius, 0.0, 0.0, colour, colour, self.opacity);
     }
 
+    /// Shade a glass surface in the same pass as its rounded fill. Both
+    /// stops have the panel's alpha, including on top of another surface.
+    pub(crate) fn frost(&mut self, rect: Rect, radius: f32, top: Rgb, bottom: Rgb) {
+        let shade = |colour| Rgb(premultiply(colour, self.opacity));
+        self.draw_rect(rect, radius, 0.0, 0.0, shade(top), shade(bottom), self.opacity);
+    }
+
+    /// Solid, shaded control, including at low panel opacity.
+    pub(crate) fn gloss(&mut self, rect: Rect, radius: f32, top: Rgb, bottom: Rgb) {
+        self.draw_rect(rect, radius, 0.0, 0.0, top, bottom, 255);
+    }
+
+    /// Highlight along the top, tapering into the sides.
+    pub(crate) fn rim(&mut self, rect: Rect, radius: f32, top: Rgb, bottom: Rgb) {
+        // A raised edge catches more light than the body, but is never
+        // opaque unless the user has requested a fully solid overlay.
+        let alpha = self.opacity + (255 - self.opacity) / 4;
+        let highlight = Rgb(premultiply(top.mix(Rgb::hex(0xffffff), 0.45), alpha));
+        let side = Rgb(premultiply(bottom, alpha));
+        self.draw_rect(rect, radius, self.scale.max(1.0), 0.0, highlight, side, alpha);
+    }
+
     pub fn rounded(&mut self, rect: Rect, radius: f32, colour: Rgb) {
         self.draw_rect(rect, radius, 0.0, 0.0, colour, colour, 255);
     }
@@ -237,6 +300,11 @@ impl Canvas {
             }
             let colour = if top == bottom {
                 top
+            } else if stroke > 0.0 {
+                // Opposing highlights on the top and lower lip of the lens.
+                let v = ((py + 0.5 - t) / (b - t)).clamp(0.0, 1.0);
+                let glint = (1.0 - 1.8 * v).abs();
+                bottom.mix(top, glint * glint * glint)
             } else {
                 top.mix(bottom, ((py + 0.5 - t) / ((b - t) * 0.6)).clamp(0.0, 1.0))
             };
@@ -477,6 +545,31 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn glass_strength_preserves_all_slider_steps_and_the_opaque_endpoint() {
+        assert_eq!(Canvas::glass_alpha(0), 56);
+        assert_eq!(Canvas::glass_alpha(80), 107);
+        assert_eq!(Canvas::glass_alpha(100), 255);
+        assert_eq!(Canvas::glass_alpha(u32::MAX), 255);
+        for p in 40..100 {
+            assert!(Canvas::glass_alpha(p) < Canvas::glass_alpha(p + 1));
+        }
+    }
+
+    #[test]
+    fn frosted_layers_never_stack_opacity_or_leak_colour_outside_the_mask() {
+        for scale in [0.82, 1.0, 1.375, 2.0] {
+            let mut c = Canvas::glass(Size::new(80.0, 60.0), scale, 40, BLACK, WHITE, BLACK);
+            for _ in 0..2 {
+                c.frost(Rect::new(1.0, 1.0, 78.0, 58.0), 14.0, WHITE, BLACK);
+            }
+            let p = c.finish(18.0);
+            assert_eq!(p.alpha[0], 0);
+            assert_eq!(p.alpha[p.alpha.len() / 2 + 15], 56);
+            assert!(p.pixels.iter().zip(p.alpha).all(|(rgb, a)| a <= 56 && rgb.iter().all(|v| *v <= a)));
         }
     }
 

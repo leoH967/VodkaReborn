@@ -1,3 +1,4 @@
+import { homePage } from './home'
 import { backendText } from '../backend-text'
 import { defaultUpscalerMode, icons, outputSize } from '../controls'
 import { updateFrameMetrics } from '../frameMetrics'
@@ -231,7 +232,10 @@ export function launchNotices(): string {
 }
 
 const playPage: Page = {
-  render: renderFirstRunSetup, restoreFocus: true, update: updateFirstRunActions,
+  render: () => state.firstRunPending ? renderFirstRunSetup() : homePage.render(),
+  restoreFocus: true,
+  mounted: () => { if (!state.firstRunPending) homePage.mounted?.() },
+  update: () => state.firstRunPending ? updateFirstRunActions() : homePage.update?.(),
 }
 
 export {

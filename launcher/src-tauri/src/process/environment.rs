@@ -299,7 +299,6 @@ fn build_for_adapter(
     };
     child.env("LARP_SHADER_REPLACE", dir);
     let launch = &config.launch;
-    child.env("REBORN_SETTINGS_OVERLAY", if launch.settings_overlay { "1" } else { "0" });
     for name in PT_ENV {
         child.env_remove(name);
     }

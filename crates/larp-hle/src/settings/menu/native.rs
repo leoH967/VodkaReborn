@@ -388,7 +388,7 @@ fn native_page_edits_apply_live_and_survive_reopen_and_reload() {
             if group == b"Path tracing" && value == 0 {
                 PT.fetch_add(1, Relaxed);
             }
-        } else if label == b"Colour filter" {
+        } else if label == b"Yellow tint reduction" {
             ID.store(id, Relaxed);
             VALUE.store(value, Relaxed);
         } else if label.starts_with(b"Upscaling mode") {
@@ -436,7 +436,7 @@ fn native_page_edits_apply_live_and_survive_reopen_and_reload() {
     }
     for step in [1, 2, 3, 1] {
         assert_eq!(reborn_pause_edit(ID.load(Relaxed), start + step), 1);
-        assert_eq!(larp_gpu::color_filter::reduction_percent(), (step * 25) as u8);
+        assert_eq!(larp_gpu::color_filter::reduction_percent(), (step * 5) as u8);
         assert_eq!(reopen(), start + step);
         load();
         assert_eq!(reopen(), start + step);
@@ -524,7 +524,7 @@ fn native_page_swaps_adaptive_rows_in_place_and_on_reopen() {
     assert!(id("Adaptive Neural Rendering") < id("Neural Rendering resolution"));
     let check = |enabled: bool, adaptive: bool| {
         let hidden = |name| reborn_pause_row_hidden(id(name)) != 0;
-        assert!(!hidden("Colour filter"));
+        assert!(!hidden("Yellow tint reduction"));
         assert_eq!(hidden("Adaptive Neural Rendering"), !enabled);
         assert_eq!(hidden("Neural Rendering resolution"), !enabled || adaptive);
         for name in ["Minimum NR resolution", "Maximum NR resolution", "NR target FPS"] {

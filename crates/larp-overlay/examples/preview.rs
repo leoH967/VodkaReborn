@@ -1,5 +1,6 @@
 //! Render every panel to its own PNG, with the same transparent corners the game leaves out.
 //! Run `cargo run -p larp-overlay --example preview -- ember 1.25 output`.
+//! Optional fourth argument is the opacity slider value (40 to 100, default 80).
 //! A theme may also be a full launcher theme string. The same scale applies to every view.
 
 use larp_overlay::pathtracing::{Choice, PathTracingView, Target};
@@ -11,15 +12,20 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 
-const VERSION: &str = "0.7.8-beta.4";
+const VERSION: &str = "1.0.1";
 const TABS: [&str; 5] = ["Graphics", "Display", "Controls", "Key bindings", "Advanced"];
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let [theme, scale, folder] = args.as_slice() else {
-        return Err("Usage: preview <theme> <scale> <output-folder>".into());
+    let (theme, scale, folder, opacity) = match args.as_slice() {
+        [theme, scale, folder] => (theme, scale, folder, 80),
+        [theme, scale, folder, percent] => (theme, scale, folder, percent.to_string_lossy().parse::<u32>()?),
+        _ => return Err("Usage: preview <theme> <scale> <output-folder> [opacity]".into()),
     };
-    let theme = Theme::parse(&theme.to_string_lossy());
+    if !(40..=100).contains(&opacity) {
+        return Err("Opacity must be between 40 and 100.".into());
+    }
+    let theme = Theme::parse(&theme.to_string_lossy()).for_opacity(opacity);
     let scale: f32 = scale.to_string_lossy().parse()?;
     if !scale.is_finite() || scale <= 0.0 {
         return Err("Scale must be finite and positive".into());
@@ -31,7 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let choices = |of: &[(&str, &str)]| of.iter().map(|(name, line)| Choice { name: (*name).into(), line: (*line).into() }).collect();
     let pairs = |of: &[(&str, &str)]| of.iter().map(|(a, b)| ((*a).into(), (*b).into())).collect();
     let mut traced = PathTracingView {
-        version: "0.3.4 for VODKA 0.9.2".into(),
+        version: VERSION.into(),
         on: true,
         running: true,
         hindered: None,
@@ -66,12 +72,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         keys: pairs(&[
             ("F1", "This menu"), ("F2", "Side by side"), ("F3", "Path tracing on or off"), ("F5", "On-foot controls"),
             ("F6", "Lock or free the cursor"), ("F7", "First person view"), ("F8", "Camera behind vehicles"),
-            ("F9", "Performance panel"), ("F10", "VODKA settings"),
+            ("F9", "Performance panel"),
         ]),
         focus: Some(Target::Profile(1)),
         ..Default::default()
     };
-    save("f1", traced.draw(scale, 80))?;
+    save("f1", traced.draw(scale, opacity))?;
     traced.on = false;
     traced.split = true;
     traced.picked = 3;
@@ -80,41 +86,41 @@ fn main() -> Result<(), Box<dyn Error>> {
     traced.focus = Some(Target::Relaunch);
     traced.hover = Some(Target::Profile(2));
     traced.status = Some(("Path tracing off".into(), false));
-    save("f1-restart", traced.draw(scale, 80))?;
+    save("f1-restart", traced.draw(scale, opacity))?;
 
     let warning = Notice::Warning {
         headline: "VRAM nearly full, 7.1 of 7.2 GB".into(),
         detail: "FPS drops, stutters and blurry textures are likely. \
                  Lower the texture quality or upscaling mode.".into(),
-        keys: vec![hint(&["F10"], "Settings"), hint(&["F11"], "Dismiss")],
+        keys: vec![hint(&["F11"], "Dismiss")],
     };
-    save("warning", warning.draw(&theme, scale, 1280.0))?;
-    save("warning-narrow", warning.draw(&theme, scale, 400.0))?;
-    save("limiter", Notice::Limiter(limiter()).draw(&theme, scale, 1280.0))?;
+    save("warning", warning.draw_with_opacity(&theme, scale, 1280.0, opacity))?;
+    save("warning-narrow", warning.draw_with_opacity(&theme, scale, 400.0, opacity))?;
+    save("limiter", Notice::Limiter(limiter()).draw_with_opacity(&theme, scale, 1280.0, opacity))?;
     let progress = Notice::Progress {
         headline: "Preparing shaders".into(),
         detail: None,
         done: Some((5_607, 18_204)),
         warning: None,
     };
-    save("progress", progress.draw(&theme, scale, 1280.0))?;
+    save("progress", progress.draw_with_opacity(&theme, scale, 1280.0, opacity))?;
     let checking = Notice::Progress {
         headline: "Checking the shader cache".into(),
         detail: None,
         done: None,
         warning: None,
     };
-    save("progress-checking", checking.draw(&theme, scale, 1280.0))?;
+    save("progress-checking", checking.draw_with_opacity(&theme, scale, 1280.0, opacity))?;
     let compiling = Notice::Progress {
         headline: "Loading shaders from the cache".into(),
         detail: Some("Compiling missing shaders".into()),
         done: Some((17_992, 18_204)),
         warning: Some("Low on virtual memory, up to 2 workers".into()),
     };
-    save("progress-warning", compiling.draw(&theme, scale, 1280.0))?;
+    save("progress-warning", compiling.draw_with_opacity(&theme, scale, 1280.0, opacity))?;
 
     let mut perf = PerfView {
-        version: "0.7.8".into(),
+        version: VERSION.into(),
         fps: Some(62.0),
         frames_ms: frames(480, &[
             (68, &[41.7]), (222, &[32.4, 35.1, 38.5, 39.2, 38.0, 35.2, 32.0]), (368, &[36.6]),
@@ -125,6 +131,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         ..Default::default()
     };
     let mut full = full();
+    perf.neural_resolution = Some("65%".into());
+    perf.telemetry = larp_overlay::perf::Telemetry {
+        panel_key: Some("F9".into()),
+        gpu_percent: full.gpu_percent,
+        cpu_percent: full.cpu.map(|c| c.own),
+        ram: Some((full.ram, full.ram_total)),
+        vram: full.vram.as_ref().map(|v| (v.used, v.budget)),
+        adaptive: true, upscaler: Some("DLSS"), tracing: Some("HIGH"),
+    };
     let cluster = PerfView {
         frames_ms: frames(480, &[
             (0, &[37.2]), (138, &[33.2, 35.1, 38.0, 41.7, 41.7, 39.5, 36.5, 36.5, 34.2, 32.0]),
@@ -133,7 +148,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         full: Some(Box::new(full.clone())),
         ..perf.clone()
     };
-    save("f9-cluster", cluster.draw(&theme, scale))?;
+    save("f9-cluster", cluster.draw_with_opacity(&theme, scale, opacity))?;
     for (count, one_percent_ms) in [(480, 30.0), (960, 18.2)] {
         let dense = PerfView {
             fps: Some(count as f32 / 8.0), frame_ms: Some(8000.0 / count as f32),
@@ -142,7 +157,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             full: Some(Box::new(full.clone())),
             ..perf.clone()
         };
-        save(&format!("f9-dense-{count}"), dense.draw(&theme, scale))?;
+        save(&format!("f9-dense-{count}"), dense.draw_with_opacity(&theme, scale, opacity))?;
     }
     for (suffix, ratio) in [("", 1.0), ("-2x", 2.0), ("-4x", 4.0)] {
         perf.frame_generation = (ratio > 1.0).then(|| FrameGeneration {
@@ -150,10 +165,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         });
         perf.full = None;
         perf.limiter = None;
-        save(&format!("f9-compact{suffix}"), perf.draw(&theme, scale))?;
+        save(&format!("f9-compact{suffix}"), perf.draw_with_opacity(&theme, scale, opacity))?;
         perf.limiter = Some(Limiter { tip: Some("Lower the upscaling mode or draw distance".into()), ..limiter() });
         perf.full = Some(Box::new(full.clone()));
-        save(&format!("f9-full{suffix}"), perf.draw(&theme, scale))?;
+        save(&format!("f9-full{suffix}"), perf.draw_with_opacity(&theme, scale, opacity))?;
     }
     perf.full = None;
     let fast = PerfView {
@@ -161,12 +176,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         frame_generation: Some(FrameGeneration { backend: String::new(), ratio: 4.0, fps: 1248.0 }),
         version: perf.version.clone(), ..Default::default()
     };
-    save("f9-compact-four-digits", fast.draw(&theme, scale))?;
+    save("f9-compact-four-digits", fast.draw_with_opacity(&theme, scale, opacity))?;
     perf.limiter = Some(Limiter {
         headline: "VRAM nearly full".into(), figure: Some("7.1 of 7.2 GB".into()),
         tip: Some("Lower the texture quality or upscaling mode".into()), urgent: true,
     });
-    save("f9-compact-4x-vram", perf.draw(&theme, scale))?;
+    save("f9-compact-4x-vram", perf.draw_with_opacity(&theme, scale, opacity))?;
     perf.frame_generation = Some(FrameGeneration { backend: "DLSS".into(), ratio: 2.0, fps: 124.0 });
     full.vram = Some(vram());
     perf.limiter = Some(Limiter { tip: Some("Lower the upscaling mode".into()), ..limiter() });
@@ -176,18 +191,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     full.frame_warp = Some(FrameWarp::Active { input_age_ms: 4.7, gpu_ms: 0.8, degrees: 1.2 });
     full.pipelines = Pipelines { ready: 18_204, making: 4, queued: 37 };
     perf.full = Some(Box::new(full));
-    save("f9-everything", perf.draw(&theme, scale))?;
+    save("f9-everything", perf.draw_with_opacity(&theme, scale, opacity))?;
 
     for (tab, name) in TABS.iter().enumerate() {
         let file = format!("f10-{}", name.to_lowercase().replace(' ', "-"));
-        save(&file, settings(tab).draw(&theme, scale))?;
+        save(&file, settings(tab).draw_with_opacity(&theme, scale, opacity))?;
     }
-    save("f10-graphics-blocked", blocked_frame_generation().draw(&theme, scale))?;
+    let mut quiet = settings(0);
+    quiet.limiter = None;
+    save("f10-transparent", quiet.draw_with_opacity(&theme, scale, opacity))?;
+    save("f10-graphics-blocked", blocked_frame_generation().draw_with_opacity(&theme, scale, opacity))?;
     Ok(())
 }
 
 /// DLSS frame generation picked in a session that did not load it, with the
-/// longest advice F10 gives.
+/// longest advice in the settings.
 fn blocked_frame_generation() -> SettingsView {
     let mut view = settings(0);
     let selected = view.rows.iter()
@@ -422,8 +440,9 @@ fn settings(tab: usize) -> SettingsView {
     };
     SettingsView {
         version: VERSION.into(),
-        tabs: TABS.map(String::from).into(),
-        tab,
+        tabs: ["Graphics", "Display", "Controls", "Key bindings", "Controller", "DualSense", "Advanced", "Path tracing"]
+            .map(String::from).into(),
+        tab: if TABS[tab] == "Advanced" { 6 } else { tab },
         limiter: Some(limiter()),
         fps: Some(62.0),
         vram: Some(vram()),
@@ -434,7 +453,7 @@ fn settings(tab: usize) -> SettingsView {
         status: None,
         hints: vec![
             hint(&["↑", "↓"], "Move"), hint(&["←", "→"], "Change"),
-            hint(&["Tab"], "Next tab"), hint(&["F10"], "Hide"),
+            hint(&["Tab"], "Next tab"), hint(&["Esc"], "Hide"),
         ],
         hover: None,
     }
@@ -455,10 +474,12 @@ fn png(path: &Path, picture: &Picture) -> io::Result<()> {
     for (y, pixels) in picture.pixels.chunks_exact(picture.width as usize).enumerate() {
         row.clear();
         row.push(0);
-        let span = picture.span(y as u32);
-        for (x, rgb) in pixels.iter().enumerate() {
-            row.extend_from_slice(rgb);
-            row.push(if span.contains(&(x as u32)) { 255 } else { 0 });
+        // The compositor uses premultiplied data. PNG uses straight alpha.
+        let alpha = &picture.alpha[y * picture.width as usize..];
+        for (rgb, &a) in pixels.iter().zip(alpha) {
+            let straight = |v| ((u32::from(v) * 255 + u32::from(a) / 2) / u32::from(a.max(1))).min(255) as u8;
+            row.extend(rgb.map(straight));
+            row.push(a);
         }
         for &byte in &row {
             a = (a + u32::from(byte)) % 65521;

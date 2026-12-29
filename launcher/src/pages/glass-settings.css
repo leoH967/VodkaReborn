@@ -1,0 +1,613 @@
+/* The rail and the workspace are independent lenses. The header stays put
+   as the settings list and its contextual information scroll independently. */
+#canvas .settings-shell {
+  --s: var(--unit, clamp(.45px, .036765vw, 1.25px));
+  --st: max(13px, calc(27 * var(--s)));
+  --sm: max(12px, calc(25 * var(--s)));
+  --hair: max(1px, calc(2 * var(--s))) solid rgb(235 242 255 / .15);
+  --frost: blur(clamp(3px, .22vw, 9px)) saturate(110%);
+  --curve: calc(37 * var(--s));
+  --field-inset: inset 0 0 0 max(1px, calc(2 * var(--s))) rgb(245 248 255 / .15), inset 0 1px 5px rgb(255 255 255 / .045);
+  --soft: rgb(249 251 255 / .68);
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: calc(421 * var(--s)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: calc(43 * var(--s));
+  padding: calc(57 * var(--s)) calc(175 * var(--s)) calc(43 * var(--s)) calc(57 * var(--s));
+  color: var(--fg);
+  font: 400 var(--st)/1.32 var(--font-sans);
+  letter-spacing: normal;
+}
+#canvas .settings-shell > .tabs,
+#canvas .settings-workspace { border-radius: var(--curve); min-height: 0; }
+#canvas .settings-shell > .tabs {
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  height: auto;
+  overflow: hidden auto;
+  padding: calc(25 * var(--s));
+  gap: calc(12 * var(--s));
+  scrollbar-width: thin;
+}
+.settings-shell .tabs .tab-track {
+  flex: none;
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  gap: calc(8 * var(--s));
+  overflow: visible;
+}
+.settings-shell .tab-track .tab {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: calc(19 * var(--s));
+  min-height: calc(71 * var(--s));
+  padding: calc(9 * var(--s)) calc(19 * var(--s));
+  border-radius: calc(17 * var(--s));
+  font: 400 max(14px, calc(30 * var(--s)))/1.2 var(--font-sans);
+  color: rgb(246 249 255 / .83);
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.settings-shell .tab-track .tab svg {
+  flex: none;
+  width: calc(38 * var(--s));
+  height: calc(38 * var(--s));
+  color: inherit;
+}
+.settings-shell .tab-track .tab[aria-selected=true] {
+  background: linear-gradient(139deg, rgb(255 255 255 / .24), rgb(235 243 255 / .09) 70%, rgb(255 255 255 / .23));
+  color: var(--fg);
+  box-shadow: var(--field-inset), inset 1px 1px 2px rgb(255 255 255 / .42),
+    inset -2px -1px 2px rgb(255 255 255 / .24), inset 0 0 12px rgb(254 250 255 / .17),
+    0 0 11px rgb(219 234 255 / .14);
+}
+.settings-shell .tabs #changed-filter,
+.settings-shell .tabs .pf {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  flex: none;
+  white-space: normal;
+  font-size: var(--sm);
+  min-height: calc(61 * var(--s));
+  font-weight: 450;
+  border-radius: calc(15 * var(--s));
+  box-shadow: var(--field-inset);
+  background: rgb(248 249 255 / .045);
+}
+.settings-shell .tabs .pf svg { width: 1em; height: 1em; }
+.settings-shell .tabs .pf bdi { margin-inline-end: auto; }
+.settings-shell #changed-filter[aria-pressed=true],
+.settings-shell .tabs .tab:hover,
+.settings-shell .tabs .pf:hover,
+.settings-shell #changed-filter:hover { background: var(--active); color: var(--fg); }
+#settings-profile-bar:popover-open, :dir(rtl) #settings-profile-bar:popover-open {
+  inset: auto;
+  inset-inline-start: var(--gutter);
+  inset-block-end: min(14vh, 185px);
+  max-height: 68vh;
+  overflow: auto;
+}
+.settings-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+}
+.settings-heading {
+  min-height: calc(126 * var(--s));
+  display: flex;
+  align-items: center;
+  gap: calc(35 * var(--s));
+  padding: calc(19 * var(--s)) calc(43 * var(--s));
+  border-bottom: var(--hair);
+}
+.settings-heading h1 {
+  margin: 0;
+  font: 620 max(17px, calc(35 * var(--s)))/1.13 var(--font-sans);
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+}
+.settings-heading .search-wrap {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: calc(400 * var(--s));
+  max-width: 38%;
+  height: calc(58 * var(--s));
+  margin: 0;
+}
+.settings-heading .search-wrap .input {
+  height: 100%;
+  width: 100%;
+  padding-inline: calc(58 * var(--s)) max(30px, calc(57 * var(--s)));
+  border-radius: calc(14 * var(--s));
+  background: rgb(246 249 255 / .095);
+  box-shadow: var(--field-inset);
+  font: inherit;
+}
+/* A single in-field focus ring keeps the search control calm without losing
+   the keyboard focus indicator or drawing a second rectangular outline. */
+.settings-heading .search-wrap .input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.settings-heading .search-icon { width: calc(29 * var(--s)); height: calc(29 * var(--s)); inset-inline-start: calc(17 * var(--s)); }
+.settings-heading .search-icon svg { width: calc(29 * var(--s)); height: calc(29 * var(--s)); }
+.settings-heading .search-clear {
+  inset-inline-end: max(4px, calc(9 * var(--s)));
+  top: 50%;
+  width: max(20px, calc(40 * var(--s)));
+  height: max(20px, calc(40 * var(--s)));
+  border-radius: 50%;
+  transform: translateY(-50%);
+  color: rgb(246 249 255 / .58);
+  background: transparent;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+.settings-heading .search-clear svg {
+  width: max(12px, calc(20 * var(--s)));
+  height: max(12px, calc(20 * var(--s)));
+}
+.settings-heading .search-clear:hover {
+  color: var(--fg);
+  background: rgb(246 249 255 / .13);
+}
+.settings-heading .search-clear:active { background: rgb(246 249 255 / .20); }
+.settings-heading .search-clear:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-heading .search-clear { transition: none; }
+}
+.settings-heading #vram-card {
+  margin: 0;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.settings-heading .fit-meter {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font: 400 max(11px, calc(21 * var(--s)))/1 var(--font-sans);
+  color: var(--soft);
+}
+.settings-heading #vram-toggle {
+  gap: .26em;
+  font: 600 var(--sm)/1.26 var(--font-sans);
+  color: var(--soft);
+  text-transform: uppercase;
+  text-align: start;
+}
+.settings-heading #vram-toggle strong { font-weight: inherit; }
+.settings-heading #vram-toggle strong::after { content: ":"; }
+.settings-heading #vram-toggle:hover { color: var(--fg); }
+.settings-heading .fit-gauge { display: flex; align-items: center; gap: .65em; margin-block-start: .2em; }
+.settings-heading .fit-track {
+  flex: 1;
+  margin: 0;
+  height: calc(11 * var(--s));
+  border-radius: 100px;
+  background: rgb(255 255 255 / .17);
+  overflow: hidden;
+}
+.settings-heading .fit-track i { border: none; opacity: .84; }
+.settings-heading .fit-track .fit-spread, .settings-heading .fit-track::after { display: none; }
+
+#canvas .settings-workspace .settings-layout {
+  display: grid;
+  align-items: stretch;
+  gap: 0;
+  grid-template-columns: minmax(0, 59.5fr) minmax(0, 40.5fr);
+  min-height: 0;
+  padding: 0;
+}
+#canvas .settings-workspace :is(.settings-scroll, .inspector) {
+  position: relative;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(240 242 255 / .32) transparent;
+  padding: calc(54 * var(--s)) calc(42 * var(--s));
+  mask-image: none;
+}
+#settings-content .adv-section + .adv-section { margin-top: calc(29 * var(--s)); }
+#settings-content .adv-section-title,
+.settings-shell #hardware-info h2,
+.settings-shell .inspector h3 {
+  margin: 0;
+  padding: 0;
+  color: var(--soft);
+  font: 600 var(--sm)/1.34 var(--font-sans);
+  text-transform: uppercase;
+}
+#settings-content .adv-section-title {
+  display: flex;
+  align-items: center;
+  gap: calc(20 * var(--s));
+  margin-bottom: calc(7 * var(--s));
+}
+#settings-content .adv-section-title::after {
+  content: "";
+  flex: 1;
+  border-bottom: var(--hair);
+}
+
+/* A single reading order keeps every control aligned with its label. */
+#settings-content .adv-section:has(> .flat-rows:only-of-type:empty):not(:has(.setting-row)) { display: none; }
+#settings-content .adv-section-title { scroll-margin-block-start: .6em; }
+
+#canvas .settings-workspace :is(.settings-scroll, .inspector) {
+  padding-block: calc(35 * var(--s));
+}
+.settings-shell .inspector .setting-details.frost { margin-top: 0; }
+.settings-shell .inspector .settings-tools { margin-block: .65em 1.25em; }
+.settings-heading #section-jump {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: max-content;
+}
+.settings-heading #section-jump[hidden] { display: none; }
+.settings-heading #section-jump .dropdown-trigger {
+  font: 400 var(--sm)/1.35 var(--font-sans);
+  min-height: max(30px, calc(58 * var(--s)));
+  background: var(--wash);
+  box-shadow: var(--field-inset);
+  border-radius: calc(14 * var(--s));
+  padding: .3em .8em;
+  gap: .75em;
+}
+.settings-heading #section-jump bdi { line-height: 1.4; }
+.settings-heading #vram-card { margin-inline-start: auto; }
+#settings-content .settings-group .setting-row {
+  border-radius: .55em;
+  min-height: calc(71 * var(--s));
+  margin-inline: calc(-22 * var(--s));
+  padding: calc(7 * var(--s)) calc(22 * var(--s));
+  align-items: center;
+  gap: calc(10 * var(--s));
+  scroll-margin-block: 1em;
+}
+#settings-content .settings-group .setting-row.focused {
+  box-shadow: none;
+  background: rgb(246 248 255 / .035);
+}
+#settings-content .settings-group .setting-row:hover { background: rgb(246 248 255 / .05); }
+#settings-content .setting-label { font: 400 var(--st)/1.2 var(--font-sans); }
+#settings-content .setting-label-row { gap: .26em; }
+#settings-content .setting-row.is-modified .setting-label::after { width: .22em; height: .22em; margin-inline-start: .45em; vertical-align: middle; }
+#settings-content .row-tag { font-size: .69em; padding: .15em .32em; }
+#settings-content .settings-group .setting-control-cell { justify-self: end; }
+#settings-content .settings-group :is(.picker, #row-rrPreset .picker, #row-dlssPreset .picker) {
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  height: calc(54 * var(--s));
+  border-radius: calc(13 * var(--s));
+  background: rgb(244 249 255 / .102);
+  box-shadow: var(--field-inset);
+  overflow: hidden;
+}
+#settings-content .settings-group .picker:has(.dropdown-trigger:is(:focus-visible, [aria-expanded=true])) {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+#settings-content .picker :is(.step, .pips) { display: none; }
+#settings-content .settings-group .choice {
+  padding: 0 calc(19 * var(--s));
+  gap: calc(17 * var(--s));
+  font: 400 var(--st)/1.15 var(--font-sans);
+  color: var(--fg);
+}
+#settings-content .choice::after {
+  content: "";
+  width: .46em;
+  height: .46em;
+  flex: none;
+  border: solid var(--soft);
+  border-width: 0 .096em .096em 0;
+  transform: translateY(-.1em) rotate(45deg);
+  pointer-events: none;
+}
+#settings-content .settings-group .console-choice { min-width: 0; }
+#settings-content .settings-group .switch {
+  height: calc(36 * var(--s));
+  width: calc(65 * var(--s));
+}
+#settings-content .switch[data-on] { margin-inline-start: 2.2em; }
+#settings-content .switch[data-on]::before {
+  position: absolute;
+  inset-inline-end: calc(100% + .58em);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  content: attr(data-off);
+  color: var(--fg);
+  font: 400 var(--st)/1 var(--font-sans);
+}
+#settings-content .switch:has(input:checked)::before { content: attr(data-on); }
+#settings-content .switch-track {
+  width: 100%;
+  height: 100%;
+  background: rgb(239 241 255 / .25);
+}
+#settings-content .switch input:checked + .switch-track { background: color-mix(in srgb, var(--accent) 67%, transparent); }
+#settings-content .switch .switch-track::after {
+  inset-block-start: calc(4 * var(--s));
+  inset-inline-start: calc(4 * var(--s));
+  height: calc(28 * var(--s));
+  width: calc(28 * var(--s));
+  background: white;
+  box-shadow: 0 0 4px #0005;
+}
+#settings-content .switch input:checked + .switch-track::after {
+  transform: translateX(calc(var(--inline-sign) * 29 * var(--s)));
+}
+#settings-content .settings-group .setting-row:has(.slider-control) {
+  grid-template-columns: minmax(0,1fr);
+  padding-block: calc(9 * var(--s));
+}
+#settings-content .setting-row:has(.slider-control) .setting-info { padding-inline-end: 35%; }
+#settings-content :is(#row-neural_rendering_min, #row-neural_rendering_max) .setting-info { padding-inline-end: 39%; }
+#settings-content #row-neural_rendering_fps:has(.slider-control) { grid-template-columns: auto minmax(0,1fr); }
+#settings-content #row-neural_rendering_fps .setting-info { padding: 0; }
+#settings-content #row-neural_rendering_fps .slider-readout { position: static; min-width: auto; }
+#settings-content #row-neural_rendering_fps .slider-readout::after { content: " FPS"; }
+#settings-content #row-neural_rendering_fps .slider-input { flex: 1; min-width: 0; }
+#settings-content .setting-row:has(.slider-control) .setting-control-cell,
+#settings-content .setting-row .slider-control { width: 100%; }
+#settings-content .settings-group .slider-input { width: 100%; height: calc(25 * var(--s)); }
+#settings-content .settings-group .slider-input::-webkit-slider-runnable-track { height: calc(7 * var(--s)); }
+#settings-content .settings-group .slider-input::-webkit-slider-thumb {
+  height: calc(25 * var(--s));
+  width: calc(25 * var(--s));
+  margin-top: calc(-9 * var(--s));
+  box-shadow: 0 0 4px #0004;
+}
+#settings-content .settings-group .slider-readout {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(9 * var(--s));
+  font: 400 var(--sm)/1.3 var(--font-sans);
+  color: var(--soft);
+}
+
+#canvas .settings-workspace .inspector {
+  border-inline-start: var(--hair);
+  font: 400 var(--st)/1.25 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.settings-shell .inspector .frost {
+  backdrop-filter: none;
+  box-shadow: var(--field-inset);
+  background: #f4f8ff13;
+  border-radius: calc(20 * var(--s));
+  padding: calc(20 * var(--s)) calc(24 * var(--s));
+  margin-block-start: calc(21 * var(--s));
+}
+.settings-shell #hardware-info h2 + .frost { margin-top: calc(16 * var(--s)); }
+.settings-shell .inspector h3 { margin-bottom: calc(5 * var(--s)); }
+#hardware-info span { color: var(--soft); }
+#hardware-info ul { margin: 0; padding-inline-start: 1em; }
+#hardware-info li::marker { color: var(--soft); }
+#hardware-info li + li, #hardware-info div + div, .allocation-summary div { margin-top: .17em; }
+#hardware-info .allocation-summary {
+  background: transparent;
+  border: none;
+  text-align: start;
+  margin: 0;
+  width: 100%;
+  padding: 0;
+  cursor: pointer;
+  color: var(--fg);
+  font: inherit;
+}
+#hardware-info .allocation-summary:hover h3 { color: var(--fg); }
+#hardware-info .fit-uses button { font: inherit; color: var(--fg); }
+#hardware-info .fit-uses p { font-size: var(--sm); }
+.settings-shell .setting-details:has(#row-info:empty) { display: none; }
+.settings-shell #row-info { padding: 0; background: none; box-shadow: none; }
+.settings-shell #row-info h2 { font: 600 var(--st)/1.4 var(--font-sans); }
+.settings-shell #row-info p, .settings-shell .costs { font: 400 var(--sm)/1.3 var(--font-sans); color: var(--soft); }
+.settings-shell #graphics-top { padding: 0; margin-block: 1em; }
+.settings-shell #graphics-top .verdict h1 { font-size: var(--sm); font-weight: 500; }
+.settings-shell .settings-tools { flex-wrap: wrap; gap: .4em; }
+#settings-content #row-theme .theme-chip {
+  display: inline-flex;
+  gap: .45em;
+  align-items: center;
+  width: auto;
+  height: auto;
+  padding: .48em .82em;
+  border-radius: .65em;
+  font: 400 var(--sm)/1.2 var(--font-sans);
+  background: var(--wash);
+  box-shadow: var(--field-inset);
+  outline: 0;
+}
+#settings-content #row-theme .theme-chip-name {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+#settings-content #row-theme .theme-chip-dots {
+  position: static;
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff3;
+  overflow: hidden;
+}
+#settings-content #row-theme .theme-chip[aria-pressed=true],
+#wallpaper-controls button[data-wall][aria-pressed=true] {
+  box-shadow: 0 0 0 max(1px, calc(2 * var(--s))) var(--accent), 0 0 .65em var(--active);
+  background: var(--active);
+}
+#settings-content #row-theme .theme-chip:is(:hover, :focus-visible),
+#wallpaper-controls button[data-wall]:is(:hover, :focus-visible) {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+#wallpaper-controls { display: grid; grid-template-columns: 1fr auto; gap: .6em; padding-block: .7em; align-items: center; }
+#wallpaper-controls strong { font-weight: 400; }
+#wallpaper-controls > div { grid-area: 2 / 1 / 3 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75em; }
+#wallpaper-controls button[data-wall] {
+  display: grid;
+  gap: .35em;
+  padding: .3em;
+  border-radius: .82em;
+  background: var(--wash);
+  box-shadow: var(--field-inset);
+  border: 0;
+  color: var(--fg);
+  font: 400 var(--sm)/1.35 var(--font-sans);
+  cursor: pointer;
+}
+#wallpaper-controls img {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: .58em;
+  display: block;
+  object-fit: cover;
+}
+#settings-content .rb-sharing {
+  background: var(--wash);
+  border-radius: .72em;
+  box-shadow: var(--field-inset);
+  border: 0;
+  margin-block: .85em;
+  padding: .9em;
+  font-size: var(--sm);
+}
+#settings-content .rb-sharing :is(p, small) { font-size: .9em; }
+#settings-content .palette-trigger,
+#settings-content .btn.sm:not(.icon-only),
+.settings-shell .inspector .btn.sm {
+  height: auto;
+  white-space: normal;
+  font-size: max(12px, calc(23 * var(--s)));
+  background: var(--wash);
+  box-shadow: var(--field-inset);
+  border-radius: .55em;
+  padding: .49em .7em;
+}
+.settings-shell :is(.btn.sm,.palette-trigger):hover:enabled { filter: brightness(1.18); }
+@media (max-width: 1230px) {
+  #canvas .settings-shell { padding-inline: 1.7vw; gap: 1.5vw; }
+  #canvas .settings-workspace :is(.settings-scroll, .inspector) { padding: 1.6vw; }
+  #canvas .settings-workspace .settings-layout { grid-template-columns: minmax(0, 1fr) 37%; }
+  #canvas .settings-workspace .inspector { font-size: 13px; }
+  .settings-heading .search-wrap { max-width: 25%; }
+  .settings-heading { gap: 1.25vw; }
+}
+@media (max-width: 920px) {
+  #canvas .settings-shell { grid-template-columns: 160px minmax(0, 1fr); }
+  .settings-shell .tab-track .tab { font-size: 13px; }
+  .settings-heading { padding-inline: 1.5vw; gap: 1.4vw; }
+  .settings-heading h1 { font-size: 15px; }
+  .settings-heading .fit-meter #vram-toggle { flex-direction: column; gap: 1px; align-items: start; }
+  .settings-heading .fit-range { margin: 0; }
+  #canvas .settings-workspace .settings-layout { grid-template-columns: minmax(0, 1fr) 35%; }
+}
+@media (max-width: 805px) {
+  .settings-heading { flex-wrap: wrap; }
+  .settings-heading .search-wrap { max-width: 40%; }
+}
+@media (max-width: 740px) {
+  #canvas .settings-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 8px; }
+  #canvas .settings-shell > .tabs, .settings-shell .tabs .tab-track {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    padding: 3px;
+    overflow: auto hidden;
+  }
+  .settings-shell .tab-track .tab, .settings-shell .tabs .pf, .settings-shell .tabs #changed-filter {
+    width: auto;
+    white-space: nowrap;
+    flex: none;
+  }
+}
+
+
+/* Prevent cropped glyph descenders in the visible settings picker caption. */
+#settings-content .settings-group :is(.picker, #row-rrPreset .picker, #row-dlssPreset .picker) {
+  min-height: max(30px, calc(54 * var(--s)));
+  overflow: clip;
+}
+#settings-content .settings-group .picker .choice {
+  align-items: center;
+  padding-block: 0;
+}
+#settings-content .settings-group .picker .choice > span:last-of-type {
+  display: block;
+  min-width: 0;
+  line-height: 1.4;
+  padding-block: .1em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keep mouse sensitivity sliders and their numeric fields inside one row. */
+#settings-content .settings-group .kb-sens-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5.2em, auto);
+  align-items: center;
+  gap: max(8px, calc(15 * var(--s)));
+  width: clamp(180px, 18vw, 440px);
+  max-width: 100%;
+  min-width: 0;
+}
+#settings-content .settings-group .kb-sens-control .slider-input {
+  width: 100%;
+  min-width: 0;
+}
+#settings-content .settings-group .kb-sens-control .input.num {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: max(30px, calc(48 * var(--s)));
+  padding: .15em .45em;
+  text-align: end;
+  font: 400 var(--sm)/1.3 var(--font-sans);
+  color: var(--fg);
+  background: rgb(244 249 255 / .10);
+  box-shadow: var(--field-inset);
+  border: 0;
+  border-radius: calc(12 * var(--s));
+}
+@media (max-width: 920px) {
+  #settings-content .settings-group .kb-sens-control {
+    width: clamp(130px, 19vw, 180px);
+    grid-template-columns: minmax(0, 1fr) minmax(4.6em, auto);
+  }
+}
+
+/* Presets now use the same compact picker as other choices. */
+#settings-content #row-preset { grid-template-columns: minmax(0, 1fr) auto; }
+#settings-content .settings-group .setting-row:focus-visible {
+  outline: 1px solid rgb(228 238 255 / .48);
+  outline-offset: 2px;
+}
+
+/* Keep the divider straight and independent of the rounded hover surface. */
+#settings-content .flat-rows > .setting-row:has(+ .setting-row)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgb(245 248 255 / .065);
+  pointer-events: none;
+}

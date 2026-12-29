@@ -11,17 +11,21 @@ export type Group = [string, string[]]
 export const groups: Partial<Record<SettingsTab, Group[]>> = {
   graphics: [
     ['Preset', ['preset', 'console']],
-    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction', 'raw_reflections', 'rrPreset', 'dlssPreset']],
+    ['Upscaling', ['upscaler', 'upscaler_mode', 'dlssPreset', 'upscaler_sharpener', 'upscaler_sharpening']],
     ['Frame generation', ['frame_generation', 'frame_generator', 'useMfgUnlocker']],
     ['Input delay', ['reflex', 'frame_warp']],
-    ['Detail', ['texture_detail', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'crowd_density', 'traffic_density']],
+    ['Reflections', ['ray_reconstruction', 'rrPreset', 'raw_reflections', 'full_reflections']],
+    ['Textures', ['texture_detail', 'texture_sharpness', 'anisotropic_filtering']],
+    ['World detail', ['draw_scale', 'crowd_density', 'traffic_density']],
     ['Effects', ['motion_blur', 'depth_of_field', 'color_filter', 'vignette', 'aim_vignette', 'dark_edges', 'heat_haze']],
     ['Experimental', ['pathTracing', ...neuralRenderingFields]],
   ],
   display: [
-    ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'frame_pacing']],
-    ['Brightness and HDR', ['gamma', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness']],
-    ['Overlays', ['perf_overlay', 'panel_scale', 'panel_key', 'perf_alerts', 'menu_key', 'first_person_key', 'hidePipelineBanner']],
+    ['Screen', ['gameDisplay', 'display_mode', 'resolution', 'aspectRatio']],
+    ['Frame rate', ['frame_rate', 'frame_pacing', 'vsync']],
+    ['Ultrawide', ['ultrawide', 'noLetterbox']],
+    ['Brightness and HDR', ['gamma', 'hdr', 'hdr_tonemap', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness']],
+    ['Overlays', ['perf_overlay', 'panel_scale', 'panel_key', 'perf_alerts', 'first_person_key', 'hidePipelineBanner']],
   ],
   controls: [
     ['General', ['enabled']],
@@ -41,14 +45,15 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   ],
   launcher: [
     ['Appearance', ['language', 'uiScale', 'theme', 'palette']],
-    ['Behavior', ['settingsOverlay', 'autoMinimize', 'autoRuntimes', 'rememberWindowState', 'playtime', 'desktopShortcut', 'version']],
+    ['Behavior', ['autoMinimize', 'autoRuntimes', 'rememberWindowState', 'playtime', 'desktopShortcut', 'version']],
     ['Folders', ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']],
   ],
   advanced: [
     ['Rendering', ['dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
-    ['Performance', ['asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
+    ['Performance', ['asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines']],
     ['Memory', ['cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
     ['Presentation', ['allowTearing', 'sync_interval']],
+    ['Diagnostics', ['gpuCrashDiagnostics', 'gpuCrashAuto']],
     ['Overrides', ['experimental', 'mfgUnlocker', 'shaderReplace', 'driverProfile']],
   ],
 }
@@ -70,7 +75,7 @@ export function settingsSections(definitions: Iterable<Definition>, overrides: r
 // Only When::Start settings must wait for another launch. When::Reset
 // settings can also take effect when the game recreates its renderer.
 export const startOnly = new Set([
-  'resolution', 'hdr', 'depth_of_field', 'vignette', 'aim_vignette', 'dark_edges',
+  'resolution', 'hdr', 'hdr_tonemap', 'depth_of_field', 'vignette', 'aim_vignette', 'dark_edges',
   'heat_haze', 'reflection_quality', 'rt_local_shadows', 'enabled', 'prompts', 'texture_sharpness',
   'anisotropic_filtering', 'full_reflections', 'raw_reflections',
 ])

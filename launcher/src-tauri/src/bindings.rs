@@ -907,7 +907,7 @@ pub fn check_assigned_keys(path: &Path, changes: &settings::Values) -> Result<()
     let Some(bindings) = load(path)?.bindings else { return Ok(()) };
     for def in settings::SETTINGS {
         let Some(value) = changes.get(def.key) else { continue };
-        if !matches!(def.key, "menu_key" | "panel_key" | "first_person_key") { continue }
+        if !matches!(def.key, "panel_key" | "first_person_key") { continue }
         let name = value.as_str();
         if matches!(name, settings::DEFAULT | "off" | "f10") { continue }
         if let Some(index) = def.choice_index(name) {
@@ -926,7 +926,7 @@ pub fn check_shortcuts(path: &Path, data_dir: &Path, next: &Bindings) -> Result<
     let original = load(path)?.bindings.unwrap_or_default();
     for def in settings::SETTINGS {
         let Some(default) = def.target.layer_default() else { continue };
-        if !matches!(def.key, "menu_key" | "panel_key" | "first_person_key") { continue }
+        if !matches!(def.key, "panel_key" | "first_person_key") { continue }
         let name = values.get(def.key).map_or(default, String::as_str);
         if name == "off" { continue }
         let code = def.choices[def.choice_index(name).unwrap()].value as u8;
@@ -1061,7 +1061,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bindings.ini");
         fs::write(&path, "MoveUp = 0x70\n").unwrap();
-        let changes = settings::Values::from([("menu_key".into(), "f1".into())]);
+        let changes = settings::Values::from([("panel_key".into(), "f1".into())]);
         assert!(check_assigned_keys(&path, &changes).is_err());
         settings::save(dir.path(), &changes).unwrap();
         let mut next = Bindings::default();

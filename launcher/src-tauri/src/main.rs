@@ -140,6 +140,8 @@ struct Bootstrap {
 
 #[tauri::command]
 async fn bootstrap(state: State<'_, Launcher>) -> Reply<Bootstrap> {
+    #[cfg(windows)]
+    platform::webview_health::booting();
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || load_bootstrap(&state))
         .await
@@ -390,7 +392,26 @@ fn save_config(
     config: Config,
 ) -> Reply<()> {
     let _lock = settings_write(&state.settings_io)?;
+    #[cfg(windows)]
+    let previous_icon = {
+        let previous = Config::read_saved(&state.base).ok().flatten();
+        platform::theme_icon::ThemeIcon::for_theme(previous.as_ref().map(|config| &config.theme))
+    };
     reply(platform::ready(&state.base).and_then(|_| config.save(&state.base)))?;
+    drop(_lock);
+    #[cfg(windows)]
+    {
+        let icon = platform::theme_icon::ThemeIcon::for_theme(Some(&config.theme));
+        if icon != previous_icon {
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(error) = window.set_icon(icon.window()) {
+                    eprintln!("Could not update the launcher window icon: {error}");
+                }
+                icon.taskbar(&window.as_ref().window());
+            }
+            platform::theme_icon::sync_desktop(&app);
+        }
+    }
     memory.set_enabled(config.remember_window_state);
     window_state::sync_windows_chrome(&app, &config.theme);
     Ok(())
@@ -432,7 +453,7 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
 fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
     let _lock = settings_write(&state.settings_io)?;
     reply(config::data_dir(&data_dir).and_then(|dir| {
-        if changes.iter().any(|(k, v)| v != settings::DEFAULT && matches!(k.as_str(), "menu_key" | "panel_key" | "first_person_key"))
+        if changes.iter().any(|(k, v)| v != settings::DEFAULT && matches!(k.as_str(), "panel_key" | "first_person_key"))
             && let Some(config) = Config::read_saved(&state.base)?
         {
             let path = bindings::resolve_path(&config.paths.bindings, &config.paths.game_dir, &dir, &state.base);

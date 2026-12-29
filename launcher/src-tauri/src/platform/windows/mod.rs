@@ -1,6 +1,8 @@
 pub(crate) mod lease;
 pub(crate) mod instance;
 pub(crate) mod shortcut;
+pub(crate) mod theme_icon;
+pub(crate) mod webview_health;
 mod desktop;
 pub(crate) mod dll_search;
 pub(crate) use desktop::{open, startup_error};

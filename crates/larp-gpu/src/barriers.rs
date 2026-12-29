@@ -492,6 +492,18 @@ fn around_resource(resource: *mut core::ffi::c_void, sub: [u32; 6], layout: u32,
     ]
 }
 
+/// Order an HDR LUT compute write while retaining its UAV layout.
+pub(crate) fn uav_texture_barrier(texture: &ID3D12Resource) -> Texture {
+    Texture {
+        sync: [SYNC_COMPUTE_SHADING, SYNC_ALL],
+        access: [ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS],
+        layout: [LAYOUT_UNORDERED_ACCESS, LAYOUT_UNORDERED_ACCESS],
+        resource: texture.as_raw(),
+        sub: WHOLE,
+        flags: 0,
+    }
+}
+
 /// Transitions all subresources of a `LAYOUT_SHADER_RESOURCE` texture into
 /// `LAYOUT_UNORDERED_ACCESS` for compute writes and back to `LAYOUT_SHADER_RESOURCE`.
 pub(crate) fn srv_to_uav_around(texture: &ID3D12Resource) -> [Texture; 2] {

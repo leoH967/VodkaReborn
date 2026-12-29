@@ -1055,11 +1055,17 @@ pub fn open(app: &AppHandle) -> anyhow::Result<()> {
     });
 
     let directory = webview_directory(base)?;
+    #[cfg(windows)]
+    let icon = crate::platform::theme_icon::ThemeIcon::for_theme(
+        saved_config.as_ref().map(|config| &config.theme),
+    );
     let build = |visible| {
-        tauri::WebviewWindowBuilder::from_config(app, config)?
+        let builder = tauri::WebviewWindowBuilder::from_config(app, config)?
             .data_directory(directory.clone())
-            .visible(visible)
-            .build()
+            .visible(visible);
+        #[cfg(windows)]
+        let builder = builder.icon(icon.window())?;
+        builder.build()
     };
     #[cfg(windows)]
     let webview = build_windows_webview(build, || app.get_webview_window("main").is_some());
@@ -1070,7 +1076,13 @@ pub fn open(app: &AppHandle) -> anyhow::Result<()> {
         "Cannot create the launcher window. Check WebKitGTK 4.1 and your desktop session. You can also use linux/run.sh. {e}"
     ));
     let webview = webview?;
+    #[cfg(windows)]
+    crate::platform::webview_health::watch(&webview);
+    #[cfg(windows)]
+    crate::platform::theme_icon::sync_desktop(app);
     let window = webview.as_ref().window();
+    #[cfg(windows)]
+    icon.taskbar(&window);
     #[cfg(windows)]
     if !config.decorations {
         let frame_window = window.clone();

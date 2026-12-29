@@ -7,15 +7,22 @@ import { esc } from './ui'
 
 const copyFeedback = new WeakMap<HTMLButtonElement, { html: string; timer: number }>()
 
-function setNotice(text?: unknown, error = false, actions?: NoticeAction[]): void {
+function setNotice(text?: unknown, error = false, actions?: NoticeAction[], toast = false): void {
   const primary = actions?.[0]?.action
   const recovery = primary === 'notice-open-runtimes' || primary === 'notice-pick-game' ||
     (primary === 'open-logs' && actions?.[0]?.primary)
   // Keep a repeated status from replacing a focused button or scrolling again.
   if (recovery && state.notice?.actions?.[0]?.action === primary && state.notice.text === text) return
-  state.notice = text === undefined || text === '' ? undefined : { text: String(text), error, actions }
+  state.notice = text === undefined || text === '' ? undefined : { text: String(text), error, actions, ...(toast && !error && !actions?.length ? { toast: true } : {}) }
   renderNotice()
   if (recovery) el('notice')?.scrollIntoView({ block: 'nearest' })
+  // Dismiss routine game-stop feedback without touching a subsequent alert.
+  if (state.notice?.toast) {
+    const shown = state.notice
+    window.setTimeout(() => {
+      if (state.notice === shown) setNotice()
+    }, 6000)
+  }
 }
 
 function renderNoticeActions(actions?: NoticeAction[]): string {
@@ -35,6 +42,7 @@ function renderNotice(): void {
   }
   host.hidden = false
   host.classList.toggle('error', state.notice.error)
+  host.classList.toggle('is-toast', !!state.notice.toast)
   const actionsHtml = renderNoticeActions(state.notice.actions)
   host.innerHTML = `<div class="notice-body"><span>${esc(backendText(state.notice.text))}</span>${actionsHtml}</div>
     <button type="button" class="notice-close" data-action="dismiss-notice" aria-label="${tx('Dismiss notice')}">${icons.close}</button>`

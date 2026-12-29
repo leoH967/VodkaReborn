@@ -33,7 +33,7 @@ type NoticeAction = { label: string; action: string; primary?: boolean }
 class LauncherState {
   boot!: Bootstrap
   config!: Config
-  tab: Tab = 'Settings'
+  tab: Tab = 'Play'
   subTab = ''
   hardware: Hardware | undefined
   hardwarePending = true
@@ -88,7 +88,7 @@ class LauncherState {
     shaderReplace: { state: 'optional', detail: 'Auto' },
     modsDir: { state: 'optional', detail: 'Optional' },
   }
-  notice: { text: string; error: boolean; actions?: NoticeAction[] } | undefined
+  notice: { text: string; error: boolean; actions?: NoticeAction[]; toast?: boolean } | undefined
   logSearch = ''
   logFilter: LogFilter = 'all'
   autoScroll = true

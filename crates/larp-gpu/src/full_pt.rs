@@ -191,7 +191,7 @@ pub(crate) fn mirror_for_test(ours: bool) {
 /// room for so many pixels.
 fn hindered() -> Option<&'static str> {
     if crate::dlss::upscaler() != crate::dlss::DLSS {
-        Some("Needs DLSS: set Upscaler to DLSS in F10")
+        Some("Needs DLSS: set Upscaler to DLSS in Graphics settings")
     } else if crate::dlss::dispatch_sizes().is_some_and(|[w, h, ..]| u64::from(w) * u64::from(h) > PIXELS) {
         Some("Picture too large: pick it below and restart")
     } else if REFUSED.load(Relaxed) {

@@ -20,7 +20,7 @@ const config = (launch = {}) => ({
 })
 const ampere = { arch: 'ampere', vendorId: 0x10de, vramBytes: 8 * 2 ** 30 }
 const stacked = {
-  frame_rate: '60', ray_reconstruction: 'on', neural_rendering: 'on', frame_warp: 'on',
+  frame_rate: '60', ray_reconstruction: 'on', neural_rendering: 'on', neural_rendering_adaptive: 'off', frame_warp: 'on',
   frame_generation: '4x', upscaler_mode: 'native', texture_detail: 'full',
 }
 
@@ -140,7 +140,7 @@ test('the pool split, override rounding and render scales use integer MiB', () =
   assert.equal(cost({ cardBudget: 10240, streamBudget: 3972 }, {}), 6148)
   assert.equal(cost({}, { upscaler: 'off', scaling_mode: '1/1' }), 6450)
   for (const [scale, delta] of [['100%', 420], ['75%', 350], ['50%', 300], ['25%', 270]]) {
-    assert.equal(cost({}, { neural_rendering: 'on', neural_rendering_scale: scale }), 6150 + delta)
+    assert.equal(cost({}, { neural_rendering: 'on', neural_rendering_adaptive: 'off', neural_rendering_scale: scale }), 6150 + delta)
   }
   for (const upscaler of ['dlss', 'fsr', 'xess']) {
     assert.equal(cost({}, { upscaler, upscaler_mode: 'ultra performance' }), 5970)
@@ -676,4 +676,14 @@ test('path tracing reserves the shared GPU buffer and counts forced RR only once
     assert.equal(result.estimated_gb, fit(preset,'on').estimated_gb)
     assert.ok(!result.trim_actions.some(action => action.key === 'ray_reconstruction'))
   }
+})
+
+test('Adaptive NR estimates at the midpoint of its permitted resolution range', () => {
+  const card = { ...ampere, vramBytes: 12 * 2 ** 30 }
+  const fit = settings => evaluateConfigFit(card, config(), { neural_rendering: 'on', ...settings }).estimated_gb
+  const autoDefault = fit({ neural_rendering_scale: '100%' })
+  assert.ok(autoDefault >= fit({ neural_rendering_adaptive: 'off', neural_rendering_scale: '62%' }))
+  assert.ok(autoDefault <= fit({ neural_rendering_adaptive: 'off', neural_rendering_scale: '63%' }))
+  assert.equal(fit({ neural_rendering_min: '40%', neural_rendering_max: '74%' }), fit({ neural_rendering_adaptive: 'off', neural_rendering_scale: '57%' }))
+  assert.equal(fit({ neural_rendering_min: '90%', neural_rendering_max: '75%' }), fit({ neural_rendering_adaptive: 'off', neural_rendering_scale: '90%' }))
 })

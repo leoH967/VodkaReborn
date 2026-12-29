@@ -37,7 +37,7 @@ Set `LARP_HIDE_PAD_CURSOR=1` to hide the pointer on controller input until the m
 
 ### GUI launcher
 
-Keep `vodka-reborn-launcher.exe` beside `vodka-reborn.exe`. The redesigned single-window launcher opens with H5 branding and the Dawn startup splash.
+Keep `vodka-reborn-launcher.exe` beside `vodka-reborn.exe`. The redesigned launcher features Obsidian and Tidal themes, matching icons, 4K wallpapers, a Home dashboard and animated navigation. Choose your theme and wallpaper in Settings > Appearance.
 
 1. Choose your game folder in **Settings → Launcher → Folders**. You can also change the paths for saves, settings and the shader cache there.
 2. The launcher automatically installs missing runtimes recommended for your GPU. Open **System → Runtimes** to install optional components or select **Repair** for files that fail verification. To manage downloads yourself, turn off **Install runtimes automatically** in **Settings → Launcher**.
@@ -422,3 +422,7 @@ Vodka Reborn is licensed under **GPL-3.0-or-later**. Third-party source retains 
 - **lobomfz** documented the light bar's effect target and the haptics mix group (VIctory-xmem #273). **vingt-2/dualsense-companion** (MIT), **egormanga/SAxense** and **Nielk1's TriggerEffectGenerator** informed the Bluetooth audio and trigger formats.
 - **DropItLikeItsHot** (DILIH, `RicerBoy/DropItLikeItsHot`, GPL-3.0-or-later) provided `LARP_FILLED_LEVELS` (`#764`) and `DILIH_CULL_FIRST` (`cullwatch`), ported as `cullfirst` (`LARP_CULL_FIRST`) to wait for depth-pyramid and culling pipelines.
 - **MiniXS** (`Androtim/MiniXS`, GPL-3.0-or-later) and **Boxon** (`CaullenOmdahl/Boxon`, GPL-3.0-or-later) provided the `descriptor::remake` / `with_host_or_pending` fixes (`#469`/`#471`) and 64-way address-striped `watch.rs` + 4 KiB dirty tracking + 2 MiB `cold_skip` + hybrid `frame.rs` spin-sleep + dynamic MMCSS `"Games"` worker boost (`MiniXS #482`).
+
+
+### Optional HDR tone mapping
+The optional HDR LUT replacement is adapted from [VODKA-PRO](https://github.com/GCSC666/VODKA-PRO) (GPL-3.0), with RenoDRT and perceptual color math derived from [RenoDX](https://github.com/clshortfuse/renodx) (Carlos Lopez Jr., MIT; notice in `crates/larp-gpu/src/renodx.rs`). Original HDR10 remains the default. RenoDX HDR, Reinhard, and Filmic (Hable) are optional forward tone-mapping curves. They require HDR10, restart, and a compatible game LUT; if the hook cannot safely apply, the original LUT is retained.

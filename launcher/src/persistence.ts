@@ -165,7 +165,7 @@ function flushSettingWrites(flashLabel?: string): Promise<void> {
 
 function saveTitleSetting(key: string, nextValue: string, label?: string, debounceMs = 0): void {
   if (state.config?.linux && Object.hasOwn(state.config.linux.pins, key)) return
-  if (nextValue !== 'default' && ['panel_key', 'menu_key', 'first_person_key'].includes(key)) {
+  if (nextValue !== 'default' && ['panel_key', 'first_person_key'].includes(key)) {
     if (nextValue !== 'off' && (shortcutConflict(state.values, nextValue, key) ||
       (nextValue !== 'f10' && Object.values(state.bindingsState?.keys ?? {}).flat().some(k => bindingKeyId(k) === bindingKeyId(nextValue))))) {
       setNotice(t('That key is already in use.'), true)

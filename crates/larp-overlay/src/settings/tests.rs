@@ -59,19 +59,17 @@ fn control(view: &SettingsView, index: usize) -> Rect {
 fn every_tab_is_whole_beside_the_others() {
     let mut view = page();
     let all = view.tabs.clone();
-    // Seven is what VODKA has: its names keep their size.
     for count in [5, 7, all.len()] {
         view.tabs = all[..count].to_vec();
-        let style = tab_style(&view);
-        assert!(if count > 7 { (15.0..TAB.size).contains(&style.size) } else { style == TAB }, "{count}: {}", style.size);
+        let mut right = NAV.x;
         for (i, rect) in tabs(&view) {
-            let name = measure(&view.tabs[i], style);
-            assert!(rect.width >= name + 20.0, "{}: {} of {name}", view.tabs[i], rect.width);
-            assert!(rect.right() <= CLOSE.x);
-            // The name is not shortened, and its slab goes around it.
-            assert_eq!(fit(&view.tabs[i], style, rect.inset(5.0).width), view.tabs[i]);
-            assert!(slab(rect).width >= name + 12.0);
+            assert!(rect.x >= right && rect.right() <= NAV.right());
+            assert_eq!(view.target(rect.center()), Some(Target::Tab(i)));
+            let available = rect.width - ICON_SPACE - 16.0;
+            assert_eq!(fit(&view.tabs[i], TAB, available), view.tabs[i]);
+            right = rect.right();
         }
+        assert!((right - (NAV.right() - 4.0)).abs() < 0.01);
         view = page();
     }
 }
@@ -96,10 +94,10 @@ fn a_pad_row_shows_its_buttons_and_is_pressed_like_a_key() {
 #[test]
 fn pointer_hits_controls_before_their_rows() {
     let view = page();
-    let mut right = LOGO.right();
+    let mut right = NAV.x;
     for (i, rect) in tabs(&view) {
-        assert!(rect.x >= right && rect.right() <= CLOSE.x);
-        assert!(measure(&view.tabs[i], tab_style(&view)) <= rect.inset(5.0).width);
+        assert!(rect.x >= right && rect.right() <= NAV.right());
+        assert!(measure(&view.tabs[i], TAB) <= rect.inset(5.0).width);
         assert_eq!(view.target(rect.center()), Some(Target::Tab(i)));
         right = rect.right();
     }
@@ -261,18 +259,25 @@ fn empty_page_has_no_scroll_or_row_targets() {
 }
 
 #[test]
-fn menu_hud_and_notices_share_background_opacity() {
+fn opacity_preserves_transparent_corners_and_opaque_ink() {
     use crate::{Notice, PerfView};
     let progress = Notice::Progress {
         headline: "Preparing shaders".into(), detail: None, done: Some((1, 2)), warning: None,
     };
     let perf = PerfView { fps: Some(60.0), frames_ms: vec![16.7; 120], ..Default::default() };
-    for preset in ["paper", "ember"] {
+    for preset in ["paper", "ember", "obsidian"] {
         let theme = Theme::parse(preset);
-        for (opacity, alpha) in [(40, 102), (80, 204), (100, 255)] {
+        for (opacity, alpha) in [(40, 56), (80, 107), (100, 255)] {
+            let hud = perf.draw_with_opacity(&theme, 1.0, opacity);
+            // Compact telemetry uses denser smoked glass for the smaller text.
+            let hud_alpha = if preset == "paper" { alpha } else {
+                crate::Canvas::glass_alpha(70 + (opacity - 40) / 2)
+            };
+            assert_eq!(hud.alpha[0], 0);
+            assert!(hud.alpha.iter().filter(|&&a| a == hud_alpha).count() > hud.alpha.len() / 4);
+            assert!(hud.pixels.iter().zip(&hud.alpha).any(|(&rgb, &a)| a == 255 && rgb == theme.fg.0));
             for p in [
                 page().draw_with_opacity(&theme, 1.0, opacity),
-                perf.draw_with_opacity(&theme, 1.0, opacity),
                 progress.draw_with_opacity(&theme, 1.0, 520.0, opacity),
             ] {
                 assert_eq!(p.alpha[0], 0);

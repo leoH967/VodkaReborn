@@ -1,11 +1,12 @@
 import { evaluateConfigFit, fitHardware, fitSignature, trimEdits, type ConfigFit } from './budget'
-import { icons } from './controls'
+import { defaultUpscalerMode } from './controls'
+import { esc } from './ui'
 import {
   activeConsoleProfile, applyPreset, clearPresetHistory, consoleProfileEdit,
   graphicsPresets, matchesPreset, presetUndo, type GraphicsPreset,
 } from './graphics-presets'
 import { getLanguage } from './i18n'
-import { tx } from './render'
+import { displayChoice, formatChoiceLabel, tx } from './render'
 import { state } from './state'
 import { views } from './views'
 import './vram-fit.css'
@@ -72,7 +73,7 @@ function contributors(fit: ConfigFit) {
 
 export function renderFitBar(fit: ConfigFit, open = false): string {
   if (!fit.budget_gb) return ''
-  const scale = Math.max(fit.estimated_gb, fit.total_vram_gb, fit.budget_gb)
+  const scale = Math.max(fit.estimated_gb, fit.budget_gb)
   const last = fit.observed
   const uncertainty = last ? 0.15 : 0.3
   const [low, high] = [fit.estimated_gb - uncertainty, fit.estimated_gb + uncertainty].map(number)
@@ -92,13 +93,13 @@ export function renderFitBar(fit: ConfigFit, open = false): string {
   return `<section class="fit-meter ${fit.verdict}${open ? ' open' : ''}" aria-label="${tx('Approx. VRAM fit')}">
     <button type="button" id="vram-toggle" data-action="toggle-vram" aria-expanded="${open}" aria-controls="vram-uses"
       title="${tx('Show what uses VRAM')}" aria-label="${tx('VRAM')} · ${range}">
-      <strong>${tx('VRAM')}</strong>
-      <span class="fit-range">${tx('{0} of {1} GB', '\u0000', number(fit.budget_gb)).replace('\u0000', `<b>${low}–${high}</b>`)}</span>
-      ${icons.chevron}
+      <strong>${tx('VRAM estimate')}</strong>
+      <span class="fit-range"><b>${number(fit.estimated_gb)} / ${tx('{0} GB', number(fit.budget_gb))}</b></span>
     </button>
-    <div class="fit-track" aria-hidden="true" style="--limit:${percent(fit.budget_gb)}%">${
+    <div class="fit-gauge"><div class="fit-track" aria-hidden="true" style="--limit:${percent(fit.budget_gb)}%">${
       parts.map(part => `<i data-segment="${part.id}" style="width:${percent(part.gb)}%"></i>`).join('')
     }${spread > 0 ? `<i class="fit-spread" style="width:${percent(spread)}%"></i>` : ''}</div>
+      <span>${Math.round(100 * fit.estimated_gb / fit.budget_gb)}%</span></div>
     <div class="fit-uses" id="vram-uses"${open ? '' : ' hidden'}>
       ${reasons.map(text => `<p class="fit-reason">${text}</p>`).join('')}
       ${parts.map(part => `<button type="button" id="uses-${part.id}" data-use="${part.id}">
@@ -106,6 +107,42 @@ export function renderFitBar(fit: ConfigFit, open = false): string {
       ${history ? `<p class="fit-history">${history}</p>` : ''}
     </div>
   </section>`
+}
+
+/** Summarise the same memory model the meter and trim actions use. */
+export function renderHardwarePanel(fit: ConfigFit): string {
+  const hw = state.hardware
+  const display = hw?.displayWidth && hw.displayHeight
+    ? `<div><span>${tx('Display')}:</span> <bdi>${hw.displayWidth} × ${hw.displayHeight}</bdi></div>` : ''
+  const memory = hw?.vramBytes ? ` (${tx('{0} GB', Number((hw.vramBytes / 2 ** 30).toFixed(1)))} ${tx('VRAM')})` : ''
+  const gpu = hw?.gpu ? `<div><span>GPU:</span> <bdi>${esc(hw.gpu)}${memory}</bdi></div>` : ''
+  const cards = [`<h2>${tx('Hardware & performance info')}</h2>`]
+  if (gpu || display) cards.push(`<section class="frost"><h3>${tx('System specs')}</h3>${gpu}${display}</section>`)
+  if (fit.budget_gb) {
+    const items = contributors(fit)
+    const summary = items.slice(0, 3).map(part => `${tx(part.labelKey)}: ${tx('{0} GB', number(part.gb))}`)
+    if (items.length > 3) summary.push(`${tx('Other')}: ${tx('{0} GB', number(items.slice(3).reduce((sum, part) => sum + part.gb, 0)))}`)
+    const total = number(fit.estimated_gb) + ' / ' + tx('{0} GB', number(fit.budget_gb))
+    cards.push(`<section id="allocation" class="frost">
+      <button type="button" class="allocation-summary" data-action="toggle-vram" aria-controls="vram-uses">
+        <h3>${tx('VRAM allocation')}</h3>${summary.join(' · ')}
+        <div><span>${tx('Total')}:</span> ${total}</div>
+      </button>
+    </section>`)
+    const values = { ...fitValues(), ...state.config.linux?.pins }
+    const upscaler = values.upscaler || 'default'
+    const mode = displayChoice('upscaler_mode')
+    const quality = mode === 'default' ? defaultUpscalerMode(state.config.launch.console) : mode
+    const features = [upscaler === 'off' ? 'TAAU' :
+      `${upscaler === 'default' ? tx('Auto') : esc(upscaler.toUpperCase())} (${esc(formatChoiceLabel(quality))})`]
+    for (const id of ['frame_generation', 'ray_reconstruction', 'pathTracing', 'neural_rendering', 'frame_warp']) {
+      const part = items.find(item => item.id === id)
+      if (part) features.push(tx(part.labelKey))
+    }
+    cards.push(`<section class="frost"><h3>${tx('Active features')}</h3>
+      <ul>${features.map(text => `<li>${text}</li>`).join('')}</ul></section>`)
+  }
+  return cards.join('')
 }
 
 // Turn optional extras off, then try a smaller texture adjustment, before changing profiles.

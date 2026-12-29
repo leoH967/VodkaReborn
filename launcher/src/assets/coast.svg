@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 120" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky">
+      <stop stop-color="#105884"/><stop offset=".22" stop-color="#3966c0"/><stop offset=".44" stop-color="#965bb1"/><stop offset=".62" stop-color="#dc777d"/><stop offset=".8" stop-color="#8769c3"/><stop offset="1" stop-color="#24407c"/>
+    </linearGradient>
+    <linearGradient id="air" x2="0" y2="1">
+      <stop stop-color="#1c2060" stop-opacity=".66"/><stop offset=".42" stop-color="#fff" stop-opacity=".04"/><stop offset=".65" stop-color="#fed2bd" stop-opacity=".88"/><stop offset="1" stop-color="#ddd" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#fffac4"/><stop offset=".36" stop-color="#ffbd6c" stop-opacity=".78"/><stop offset="1" stop-color="#f65d6e" stop-opacity="0"/></radialGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#314379" stop-opacity=".25"/><stop offset="1" stop-color="#111935"/></linearGradient>
+    <pattern id="lights" width="9" height="8" patternUnits="userSpaceOnUse"><path d="M0 1h7M2 5h2m1 0h2" stroke="#ffd3b5" opacity=".72" stroke-width="1.2"/></pattern>
+    <path id="leaf" d="M0 0Q17-16 31 1L24-3 25-1 21-4 21-2 16-5 15-3 12-4 10-2 8-3Z"/>
+    <g id="palm" fill="#0c1834">
+      <path d="M0 0Q8 25 4 82H-3Q4 31-1 0Z"/>
+      <use href="#leaf"/><use href="#leaf" transform="rotate(-34) scale(.84)"/><use href="#leaf" transform="rotate(31) scale(.83)"/><use href="#leaf" transform="rotate(75) scale(.6)"/>
+      <use href="#leaf" transform="scale(-1 1) rotate(-18)"/><use href="#leaf" transform="scale(-1 1) rotate(18) scale(.9)"/><use href="#leaf" transform="scale(-1 1) rotate(53) scale(.67)"/>
+    </g>
+    <path id="tower" d="M0 0v-38h2v-3h12v3h2V0Z"/>
+    <g id="block" fill="#202552">
+      <use href="#tower"/><use href="#tower" x="1" fill="url(#lights)" transform="scale(.68 1)"/>
+      <path d="M-14 0v-24h12V0m20 0v-27h7V0"/>
+      <path d="M-13-19h7m-7 6h7m25-4h5" stroke="#d4c4ff" stroke-width="1.2"/>
+    </g>
+    <g id="city">
+      <use href="#block" transform="translate(0) scale(.68)"/><use href="#block" transform="translate(27) scale(1 1.4)"/><use href="#block" transform="translate(55) scale(.8 .6)"/><use href="#block" transform="translate(78) scale(.8 1.1)"/><use href="#block" transform="translate(97) scale(.7)"/>
+    </g>
+    <path id="bird" d="M-5 0Q-1 0 0 2Q1-1 6-2" fill="none" stroke="#242445" stroke-linecap="round"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1000V120H0Z"/>
+  <path fill="url(#air)" d="M0 0H1000V120H0Z"/>
+  <ellipse fill="url(#glow)" cx="671" cy="60" rx="245" ry="81"/>
+  <circle fill="#ffefd6" cx="671" cy="53" r="26"/>
+  <path d="M0 34L94 26 79 31 194 24 3 40ZM265 36l107-13-20 7 130-8-157 14ZM490 40l80-4 36 2 104-3-129 7ZM610 54l85-1 14-3 137-10-60 11ZM815 22l99-9-31 7 120-8v4z" fill="#ffcab3" opacity=".4"/>
+  <path d="M0 85V53L69 72 131 58 199 67 230 66 304 76 366 71 440 69 530 75 570 65 581 67 634 61 704 69 772 71 830 52 914 56 976 41 1000 49V85Z" fill="#463477" opacity=".52"/>
+  <g opacity=".48"><use href="#city" transform="translate(114 79) scale(.52 .45)"/><use href="#city" transform="translate(370 78) scale(.66)"/><use href="#city" transform="translate(565 79) scale(.57 .41)"/><use href="#city" transform="translate(725 78) scale(.62)"/></g>
+  <g fill="#19254b">
+    <path d="M271 82V22H276V82M337 82V35H341V82M203 65L400 62V66L203 70Z"/>
+    <path d="M206 67Q244 63 273 25Q306 83 339 37Q366 64 415 62" stroke="#19254b" fill="none" stroke-width="1.6"/>
+    <path d="M227 61V66M240 55V66M252 48V65M265 36V65M283 41V65M295 53V64M307 58V64M319 53V64M331 45V64M354 49V63M367 55V63M381 59V63" stroke="#19254b"/>
+  </g>
+  <use href="#city" transform="translate(447 81) scale(1.18 .89)"/><use href="#block" transform="translate(516 81) scale(1.05 1.64)"/>
+  <path d="M523 17V6M52 82H1000" stroke="#171a42" stroke-width="1.2"/>
+  <path fill="url(#water)" d="M0 80h1000v40H0Z"/>
+  <path d="M600 83h115m-90 4h108m-99 3h36m8 2h44m-69 2h35m-22 5h52M53 87h130m101-3h61m-40 5h79m85-3h32m19 6h19m351-2h92" stroke="#ffe7cf" opacity=".68"/>
+  <use href="#palm" transform="translate(62 16) rotate(-14) scale(1.45)"/><use href="#palm" transform="translate(141 43) rotate(7) scale(.76)"/>
+  <use href="#palm" transform="translate(873 36) rotate(10) scale(.96)"/><use href="#palm" transform="translate(936 16) rotate(5) scale(1.6)"/>
+  <use href="#bird" x="125" y="18"/><use href="#bird" x="111" y="24"/><use href="#bird" x="731" y="25"/><use href="#bird" x="750" y="34"/><use href="#bird" x="712" y="31"/>
+  <path d="M0 74l98 8 84 16 65 22H0zm1000 3-89 5-104 14-74 24h267Z" fill="#0d1836"/>
+</svg>

@@ -69,6 +69,7 @@ mod fsrfg;
 mod cache_gc;
 pub mod capture;
 pub mod color_filter;
+pub mod renodx;
 pub mod console;
 pub mod copyback;
 #[cfg(feature = "diagnostics")]

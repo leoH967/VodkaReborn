@@ -637,6 +637,7 @@ fn owned(shader: &Shader, t: &Translated, mut host: HostShader) -> Arc<Shader> {
         hash: shader.hash.clone(),
         cull: shader.cull,
         container: shader.container.clone(),
+        renodx: shader.renodx,
         builder_spilled: OnceLock::new(),
         compile_started: Default::default(),
         translated: OnceLock::from(Some(selected)),

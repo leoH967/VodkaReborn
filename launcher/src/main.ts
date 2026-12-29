@@ -1,3 +1,4 @@
+import { refreshHome, refreshHomeTime } from './pages/home'
 import { scanVodka } from './sharing'
 import { editRunner, resolvePendingImport, runRunnerAction } from './runner-actions'
 import type { DiagnosticLogLine, DiagnosticStatus } from './api/diagnostics'
@@ -111,6 +112,9 @@ import './style.css'
 import './shell.css'
 import './redesign.css'
 import './brand-dawn.css'
+import './glass.css'
+import './pages/glass-pages.css'
+import './pages/glass-settings.css'
 import { showRow, stepRow } from './pages/settings/selector'
 
 function wireEvents(): void {
@@ -583,6 +587,7 @@ function handleProcessStatus(payload: DiagnosticStatus): void {
     if (!hasSummary) showProcessResult(state.process)
     if (state.process.kind === 'play') {
       if (state.tab === 'Saves') void refreshSaveSources()
+      if (state.tab === 'Play') refreshHome()
       void refreshSettings()
       void refreshBindings()
     }
@@ -612,7 +617,7 @@ async function main(): Promise<void> {
   state.definitions = new Map(state.boot.definitions.map(def => [def.key, def]))
 
   await Promise.all([
-    listen('playtime-changed', () => { void refreshPlaytime() }),
+    listen('playtime-changed', () => { void refreshHomeTime(); void refreshPlaytime() }),
     listen<DiagnosticLogLine[]>('process-log', ({ payload }) => {
       for (const line of payload) ingestLogMetrics(line)
       appendLogs(payload, formatTimestamp())
@@ -685,20 +690,7 @@ async function detectHardware(): Promise<void> {
 }
 
 state.runtimeAuto = createRuntimeAuto()
-void main().catch(error => {
-  if (el('notice')) setNotice(error, true)
-  else {
-    // Bootstrap can fail before the config needed by mountShell exists.
-    const notice = document.createElement('div')
-    notice.className = 'notice error'
-    notice.role = 'alert'
-    notice.textContent = String(error)
-    const close = document.createElement('button')
-    close.className = 'btn sm'
-    close.textContent = t('Close')
-    close.onclick = () => void runAction('win-close')
-    notice.append(close)
-    app.replaceChildren(notice)
-  }
-  playBrandIntro()
-})
+void main().then(
+  () => window.dispatchEvent(new Event('launcher-ready')),
+  error => window.dispatchEvent(new CustomEvent('launcher-failed', { detail: String(error) })),
+)

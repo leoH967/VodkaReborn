@@ -6,62 +6,47 @@ use crate::text::{fit, measure, wrap, Face, TextStyle};
 use crate::{widgets, Point, Rect};
 
 pub(super) const EDGE: f32 = 26.0;
-pub(super) const PANEL: Rect = Rect::new(0.0, 0.0, SIZE.width, SIZE.height);
-pub(super) const LEAD: Rect = Rect::new(EDGE, 58.0, SIZE.width - EDGE * 2.0, 56.0);
+pub(super) const LEAD: Rect = Rect::new(EDGE, 7.0, SIZE.width - EDGE * 2.0, 56.0);
 const FOOT_HEIGHT: f32 = 52.0;
 pub(super) const FOOT: Rect = Rect::new(0.0, SIZE.height - FOOT_HEIGHT, SIZE.width, FOOT_HEIGHT);
-const MARK: f32 = 28.0;
-pub(super) const LOGO: Rect = Rect::new(EDGE, (LEAD.y - MARK) / 2.0, MARK, MARK);
-const CLOSE_WIDTH: f32 = 102.0;
-const TAB_HEIGHT: f32 = 36.0;
-pub(super) const CLOSE: Rect =
-    Rect::new(SIZE.width - 16.0 - CLOSE_WIDTH, (LEAD.y - TAB_HEIGHT) / 2.0, CLOSE_WIDTH, TAB_HEIGHT);
-pub(super) const TAB: TextStyle = TextStyle::new(Face::ItalicBold, 18.0);
-pub(super) const TITLE: TextStyle = TextStyle::new(Face::Heading, 18.0);
+const MARK: f32 = 32.0;
+pub(super) const LOGO: Rect = Rect::new(EDGE, 19.0, MARK, MARK);
+pub(super) const CLOSE: Rect = Rect::new(SIZE.width - EDGE - 100.0, 16.0, 100.0, 38.0);
+pub(super) const NAV: Rect = Rect::new(16.0, 66.0, SIZE.width - 32.0, 46.0);
+pub(super) const TAB: TextStyle = TextStyle::new(Face::SemiBold, 15.5);
+pub(super) const TITLE: TextStyle = TextStyle::new(Face::Bold, 18.0);
 pub(super) const NOTE: TextStyle = TextStyle::new(Face::Regular, 14.0);
 pub(super) const VALUE: TextStyle = TextStyle::new(Face::SemiBold, 15.5);
 pub(super) const BODY: TextStyle = TextStyle::new(Face::Regular, 14.5);
 pub(super) const RESET: &str = "Reset to default";
 
+pub(super) const ICON_SPACE: f32 = 24.0;
 const TAB_GAP: f32 = 2.0;
-/// The least room beside a tab's name, both sides together.
-const TAB_SIDES: f32 = 20.0;
-const TABS_X: f32 = LOGO.x + LOGO.width + 16.0;
 
-/// The names of the tabs: smaller rather than cut short, when there is one more
-/// than the bar has room for (the path tracing's).
-pub(super) fn tab_style(view: &SettingsView) -> TextStyle {
-    let names: f32 = view.tabs.iter().map(|name| measure(name, TAB)).sum();
-    // (a hair less, as a size is not measured quite in proportion)
-    let room = CLOSE.x - TABS_X - view.tabs.len() as f32 * (TAB_SIDES + TAB_GAP) - 2.0;
-    if names <= room { TAB } else { TextStyle::new(TAB.face, (TAB.size * room / names).max(14.0)) }
-}
-
+/// A single row of categories. Give longer labels more room while keeping
+/// the same horizontal padding on every hit target, including the last.
 pub(super) fn tabs(view: &SettingsView) -> impl Iterator<Item = (usize, Rect)> + '_ {
-    const GAP: f32 = TAB_GAP;
-    const SIDES: f32 = 32.0;
-    let style = tab_style(view);
-    let mut x = TABS_X;
-    // Closer together rather than the last one cut off: every tab stays in sight.
-    let names: f32 = view.tabs.iter().map(|name| measure(name, style)).sum();
-    let sides = ((CLOSE.x - x - names) / view.tabs.len().max(1) as f32 - GAP).min(SIDES);
-    let fits = sides >= TAB_SIDES;
+    let track = NAV.inset(4.0);
+    let names: f32 = view.tabs.iter().map(|name| measure(name, TAB)).sum();
+    let n = view.tabs.len().max(1) as f32;
+    let pad = (track.width - names - (n - 1.0) * TAB_GAP) / n;
+    let mut x = track.x;
     view.tabs.iter().enumerate().map(move |(i, name)| {
-        let width = if fits {
-            measure(name, style) + sides
+        let width = if pad >= ICON_SPACE + 16.0 {
+            measure(name, TAB) + pad
         } else {
-            let available = (CLOSE.x - x) / (view.tabs.len() - i) as f32 - GAP;
-            (measure(name, style) + SIDES).min(available.max(0.0))
+            // Unknown or unusually long category names get equal shares.
+            (track.width - (n - 1.0) * TAB_GAP).max(0.0) / n
         };
-        let rect = Rect::new(x, CLOSE.y, width, CLOSE.height);
-        x = rect.right() + GAP;
+        let rect = Rect::new(x, track.y, width, track.height);
+        x = rect.right() + TAB_GAP;
         (i, rect)
     })
 }
 
 const CARD_WIDTH: f32 = 296.0;
 const SIDE: f32 = SIZE.width - EDGE - CARD_WIDTH;
-const TOP: f32 = LEAD.y + LEAD.height;
+const TOP: f32 = NAV.y + NAV.height + 3.0;
 pub(super) const VRAM: Rect = Rect::new(SIDE, TOP + 14.0, CARD_WIDTH, 68.0);
 pub(super) const INSET: f32 = 18.0;
 pub(super) const INNER: f32 = CARD_WIDTH - 2.0 * INSET;
@@ -235,10 +220,6 @@ pub(super) fn label(setting: &Setting, control: Rect) -> Label {
 
 pub(super) const DOT_RADIUS: f32 = 3.5;
 
-pub(super) fn slab(tab: Rect) -> Rect {
-    Rect { x: tab.x + 3.0, width: (tab.width - 6.0).max(0.0), ..tab }
-}
-
 pub(super) fn rule(x: f32, y: f32, right: f32) -> Rect {
     Rect::new(x, y, right - x, 1.0)
 }
@@ -251,7 +232,7 @@ pub(super) fn target(view: &SettingsView, at: Point) -> Option<Target> {
     if CLOSE.contains(at) {
         return Some(Target::Close);
     }
-    if at.y < LEAD.y {
+    if NAV.contains(at) {
         return tabs(view).find(|(_, rect)| rect.contains(at)).map(|(i, _)| Target::Tab(i));
     }
     if at.x >= SIDE && view.info.reset && InfoCard::new(view).reset.is_some_and(|r| r.contains(at)) {
@@ -332,7 +313,7 @@ impl InfoCard {
         };
         let end = about_y + about.len() as f32 * NOTE_HEIGHT;
         let facts_y = end + BEFORE_FACTS;
-        let reset = reset.then(|| Rect::new(SIDE + INSET, end + facts_height, button_width(RESET), BUTTON_HEIGHT));
+        let reset = reset.then(|| Rect::new(SIDE + INSET, end + facts_height, INNER, BUTTON_HEIGHT));
         let rect = Rect::new(SIDE, y, CARD_WIDTH, end + facts_height + reset_height + BOTTOM - y);
         Self { rect, title, notice, about, title_y, notice_y, about_y, facts_y, fact_count, reset }
     }

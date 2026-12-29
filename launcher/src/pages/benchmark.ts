@@ -405,7 +405,7 @@ function renderHistory(): string {
   </section>`
 }
 
-/** Why the benchmark cannot start, beside the options, with the fix when there is one. */
+/** Keep start blockers and recovery actions directly below the start button. */
 function renderStatus(reason: string, busy: boolean): string {
   const blockedNote = reason && !busy
   if (!blockedNote && !page.error) return ''
@@ -437,7 +437,8 @@ function renderBenchmark(): string {
       <div class="bench-actions">${head}</div>
     </div>
     ${version && !busy && !page.history.virageInstalled ? `<p class="setting-desc">${tx('First run downloads VIrage (~6.4 MB) from GTA Hub.')}</p>` : ''}
-    ${status ? `<div class="page-cols"><div class="page-main bench-main">${options}</div><div class="bench-aside">${status}</div></div>` : `<div class="bench-main">${options}</div>`}
+    ${status}
+    <div class="bench-main">${options}</div>
     ${renderLatest()}
     ${renderHistory()}
   </div>`

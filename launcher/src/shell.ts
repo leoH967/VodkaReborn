@@ -1,3 +1,5 @@
+import { installNavigation } from './navigation-glass'
+import { navIcon, updateAppearance, installRefraction } from './material'
 import { closeDropdown, dropdownTarget, syncDropdowns } from './dropdown'
 import { parents } from './pages/settings/sections'
 import { requiredSetupFailure, syncRunnerControls } from './runner-settings'
@@ -9,7 +11,7 @@ import { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, positionUpda
 import { icons, pathsReady } from './controls'
 import { refreshDisplays } from './displays'
 import { flashCopied, renderNotice, setNotice, updateSyncPill } from './feedback'
-import { setLanguage, t } from './i18n'
+import { getLanguage, setLanguage, t } from './i18n'
 import { updateCrashCard } from './pages/crash-card'
 import { refreshBindings } from './pages/keybinds'
 import { resetPlaytime } from './pages/settings-launcher-rows'
@@ -73,7 +75,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 const pages: Record<Tab, { label: string; icon: string; page: Page }> = {
-  Play: { label: 'Play', icon: icons.play, page: playPage },
+  Play: { label: 'Home', icon: icons.play, page: playPage },
   Settings: { label: 'Settings', icon: icons.settings, page: settingsPage },
   Benchmark: { label: 'Benchmark', icon: icons.benchmark, page: benchmarkPage },
   Saves: { label: 'Saves', icon: icons.folder, page: savesPage },
@@ -149,9 +151,8 @@ function getTopbarSubtitle(): string {
     case 'System':
       return ''
     case 'Settings':
-      // Launcher writes load at startup; only the in-game F10 menu applies changes live.
       if (state.process?.active && state.process.kind === 'play') {
-        return t('Changes here apply the next time you start the game. Press F10 in game to change settings now.').replace('F10', (state.values?.menu_key ?? 'f10').toUpperCase())
+        return t('Launcher changes apply next launch. Use Pause → Vodka Reborn for live settings.')
       }
       return state.settingsTab === 'advanced' && !state.search && !state.changedOnly
         ? t('For troubleshooting and testing. The defaults are best for most players.') : ''
@@ -167,6 +168,7 @@ function getTopbarSubtitle(): string {
 }
 
 function updatePaletteTrigger(): void {
+  updateAppearance()
   const active = detectActivePreset(state.config.theme)
   const custom = hasCustomTokenOverrides(state.config.theme)
   const preset = getPreset(active)
@@ -412,7 +414,7 @@ function applyTokenColorChange(tokenKey: string, hexValue: string, fromCoreAccen
   scheduleColorSave()
 }
 
-const primary: Tab[] = ['Settings', 'Saves', 'Mods', 'System']
+const primary: Tab[] = ['Play', 'Settings', 'Saves', 'Mods', 'System']
 const subTabs: Partial<Record<Tab, string[]>> = {
   get System() {
     return state.boot?.platform.actions.includes('benchmark')
@@ -422,7 +424,7 @@ const subTabs: Partial<Record<Tab, string[]>> = {
 }
 
 function primaryTab(): Tab {
-  return state.tab === 'Logs' || state.tab === 'Benchmark' ? 'System' : state.tab === 'Play' ? 'Settings' : state.tab
+  return state.tab === 'Logs' || state.tab === 'Benchmark' ? 'System' : state.tab
 }
 
 function sectionTabs(): string {
@@ -444,7 +446,10 @@ export function selectSub(label: string): void {
   document.querySelector<HTMLElement>('[data-sub][aria-selected=true]')?.focus()
 }
 
+let syncNavigation: (() => void) | undefined
+
 export function positionMarks(): void {
+  syncNavigation?.()
   for (const mark of document.querySelectorAll<HTMLElement>('.slab, .ul')) {
     const selected = mark.parentElement?.querySelector<HTMLElement>('[aria-selected=true]')
     mark.style.setProperty('--x', (selected ? selected.offsetLeft : 0) + 'px')
@@ -495,7 +500,7 @@ function updateHints(): void {
 
 export function navigate(event: KeyboardEvent): boolean {
   if (event.isComposing || event.altKey || state.editingProfile) return false
-  if (event.ctrlKey && /^[1-4]$/.test(event.key)) {
+  if (event.ctrlKey && /^[1-5]$/.test(event.key)) {
     selectTab(primary[Number(event.key) - 1], true)
   } else if (!event.ctrlKey && !event.metaKey && !event.shiftKey && /^[qe]$/i.test(event.key) &&
       !(event.target as Element).closest('input:not([type=range],[type=checkbox]), textarea, select, :is([contenteditable], :popover-open)')) {
@@ -512,7 +517,7 @@ function renderPane(): void {
   const canvas = el('canvas')
   const pane = el('pane')
   if (!canvas || !pane) return
-  if (state.tab === 'Play' && !state.firstRunPending) state.tab = 'Settings'
+  canvas.classList.toggle('home-view', state.tab === 'Play' && !state.firstRunPending)
   canvas.dataset.screen = state.tab
   canvas.dataset.sub = state.subTab
   const sub = el('section-tabs')!
@@ -633,7 +638,7 @@ function normalizeTab(value: string): Tab {
 }
 
 function selectTab(destination: string, focus = false): void {
-  const next = destination === 'Play' && !state.firstRunPending ? 'Settings' : normalizeTab(destination)
+  const next = normalizeTab(destination)
   const sub = destination === 'Runtimes' ? 'Runtimes' : destination === 'Setup' ? 'Health'
     : next === 'Logs' || next === 'Benchmark' ? next
     : destination === 'Benchmark' ? 'Health'
@@ -722,6 +727,11 @@ async function closeAfterSaving(): Promise<void> {
 }
 
 async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
+  if (name === 'home-browse') {
+    selectTab('Mods')
+    document.querySelector<HTMLButtonElement>('[data-rb=browse]')?.click()
+    return
+  }
   if (name === 'manage-profiles') {
     selectTab('Settings')
     el('settings-profile-bar')?.showPopover()
@@ -985,6 +995,8 @@ async function syncWindowMaxState(): Promise<void> {
 }
 
 let shellObserver: ResizeObserver | undefined
+let appearanceObserver: MutationObserver | undefined
+let navigationLifetime: AbortController | undefined
 
 function fitTopBar(): void {
   const top = app.querySelector<HTMLElement>('.top')
@@ -1017,37 +1029,28 @@ function fitShell(): void {
 function mountShell(): void {
   state.tab = normalizeTab(state.tab)
   listenForClose()
+  installRefraction()
   window.addEventListener('resize', fitShell)
   void document.fonts.ready.then(fitShell)
-  const websiteTitle = tx('Open the official Vodka Reborn website (GitHub)')
-  const brandMark = `<svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="588 545 360 363" width="30" height="30" aria-hidden="true" data-tauri-drag-region><g class="mark" fill="var(--accent, #ff7412)"><mask id="dawn-brand-cut" maskUnits="userSpaceOnUse" x="588" y="545" width="360" height="363"><rect x="588" y="545" width="360" height="363" fill="white"/><path fill="black" class="ink" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></mask><path mask="url(#dawn-brand-cut)" d="M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z"/></g></svg>`
+  const brandMark = `<span class="reborn-icon" aria-hidden="true" data-tauri-drag-region></span>`
   closeDropdown(app)
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
-      <div class="titlebar" data-tauri-drag-region>
-        <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
-          <button type="button" class="win-btn" data-action="win-min" title="${tx('Minimize')}" aria-label="${tx('Minimize window')}">${icons.winMin}</button>
-          <button type="button" class="win-btn" id="win-max-btn" data-action="win-max" title="${tx('Maximize')}" aria-label="${tx('Maximize window')}">${icons.winMax}</button>
-          <button type="button" class="win-btn close" data-action="win-close" title="${tx('Close')}" aria-label="${tx('Close window')}">${icons.winClose}</button>
-        </div>
-      </div>
-
       <header class="top" data-tauri-drag-region>
         <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>Vodka Reborn</b></div>
-        <nav class="nav" role="tablist" aria-label="${tx('Primary views')}">
-          <span class="slab"></span>
+        <nav class="nav lens" role="tablist" aria-label="${tx('Primary views')}">
+          <span class="nav-pill" aria-hidden="true"></span>
           ${primary.map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"
-            aria-selected="${id === primaryTab()}">${tx(id)}
+            aria-selected="${id === primaryTab()}">${navIcon(id)}<span>${id === 'Play' && getLanguage() !== 'en' ? tx('Home page') : tx(pages[id].label)}</span>
             ${id === 'System' ? '<span class="badge" id="nav-badge-system" aria-hidden="true" hidden></span>' : ''}
           </button>`).join('')}
         </nav>
-        <div class="grow" data-tauri-drag-region></div>
-        <div class="rail-links">
-          <button type="button" class="rail-link website" data-action="open-link" data-link="website" aria-label="${websiteTitle}" title="${websiteTitle}">
-            <span class="rail-link-icon">${icons.website}</span>
-            <span class="rail-link-text"><strong dir="ltr">GitHub</strong><small>${tx('Official website')}</small></span>
-          </button>
-
+        <div class="titlebar" data-tauri-drag-region>
+          <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
+            <button type="button" class="win-btn" data-action="win-min" title="${tx('Minimize')}" aria-label="${tx('Minimize window')}">${icons.winMin}</button>
+            <button type="button" class="win-btn" id="win-max-btn" data-action="win-max" title="${tx('Maximize')}" aria-label="${tx('Maximize window')}">${icons.winMax}</button>
+            <button type="button" class="win-btn close" data-action="win-close" title="${tx('Close')}" aria-label="${tx('Close window')}">${icons.winClose}</button>
+          </div>
         </div>
       </header>
       <div id="section-tabs" class="tabs" hidden></div>
@@ -1078,6 +1081,9 @@ function mountShell(): void {
       </div>
     </aside>`
 
+  navigationLifetime?.abort()
+  navigationLifetime = new AbortController()
+  syncNavigation = installNavigation(app.querySelector<HTMLElement>('.top .nav')!, navigationLifetime.signal)
   if (state.coreMismatch) drawCoreMismatch()
   el<HTMLInputElement>('play-after')!.onchange = event => {
     setPlayWhenDone((event.target as HTMLInputElement).checked)
@@ -1091,6 +1097,11 @@ function mountShell(): void {
     if ((event as ToggleEvent).newState === 'open' && !state.updateInfo?.updateAvailable) void checkForUpdates(true)
   })
   el('canvas')!.addEventListener('scroll', positionUpdateMenu)
+  appearanceObserver?.disconnect()
+  appearanceObserver = new MutationObserver(() => {
+    if (app.querySelector('#wallpaper-controls:empty')) updateAppearance()
+  })
+  appearanceObserver.observe(app, { subtree:true, childList:true })
   shellObserver?.disconnect()
   shellObserver = new ResizeObserver(entries => {
     if (entries.some(entry => entry.target !== menu)) fitShell()
@@ -1174,3 +1185,25 @@ export {
   updateSystemBadge,
   updateTopbarLiveChip,
 }
+
+/* A single light follows the pointer across the active glass panel. */
+const panelLight = document.createElement('div')
+panelLight.className = 'panel-light'
+panelLight.setAttribute('aria-hidden', 'true')
+const mouseHover = matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)')
+function clearPanelLight(): void {
+  panelLight.remove()
+}
+document.addEventListener('pointermove', event => {
+  const panel = event.pointerType === 'mouse' && mouseHover.matches && event.target instanceof Element
+    ? event.target.closest<HTMLElement>('#app-frame .lens, #app-frame .top .nav')
+    : null
+  if (!panel) return clearPanelLight()
+  const rect = panel.getBoundingClientRect()
+  if (panelLight.parentElement !== panel) panel.append(panelLight)
+  panelLight.style.backgroundImage = 'radial-gradient(ellipse clamp(105px, 9vw, 240px) clamp(82px, 7vw, 190px) at ' +
+    (event.clientX - rect.left) + 'px ' + (event.clientY - rect.top) + 'px, rgb(223 235 255 / .075), transparent 100%)'
+}, { passive: true })
+document.documentElement.addEventListener('pointerleave', clearPanelLight)
+window.addEventListener('blur', clearPanelLight)
+mouseHover.addEventListener('change', clearPanelLight)

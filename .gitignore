@@ -52,3 +52,8 @@ node_modules/
 /warm-manifest-v2-*.bin
 /blobs/
 /blobs-*/
+
+# Local development handoffs and chat attachments.
+/.codex-attachments/
+/HANDOFF-ADAPTIVE.md
+/HANDOFF-NATIVE-MENU.md

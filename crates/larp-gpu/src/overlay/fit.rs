@@ -47,7 +47,7 @@ pub(super) fn corner((width, height): (u32, u32), size: Size, percent: u32, posi
         return None;
     }
     let unit = height as f32 / 720.0;
-    let inset = (11.0 * unit).round() as u32;
+    let inset = (20.0 * unit).round() as u32;
     let requested = (HUD_SCALE * unit * percent as f32 / 100.0).max(MIN_TEXT_SCALE);
     let scale = requested
         .min(width.checked_sub(2 * inset)? as f32 / size.width)
@@ -145,9 +145,9 @@ mod tests {
         });
         let graph = view.size();
         for (output, menu, hud, with_graph, banner) in [
-            ((1920, 1080), (1272, 756), (269, 114), (269, 173), (384, 86)),
-            ((2560, 1440), (1696, 1008), (358, 152), (358, 230), (512, 115)),
-            ((3840, 2160), (2544, 1512), (538, 228), (538, 346), (768, 173)),
+            ((1920, 1080), (1272, 756), (426, 233), (426, 233), (384, 86)),
+            ((2560, 1440), (1696, 1008), (568, 311), (568, 311), (512, 115)),
+            ((3840, 2160), (2544, 1512), (852, 467), (852, 467), (768, 173)),
         ] {
             let pixels = |size: Size, fit: Fit| {
                 ((size.width * fit.scale).round() as u32, (size.height * fit.scale).round() as u32)
@@ -211,11 +211,11 @@ mod tests {
 
     #[test]
     fn f9_respects_fractional_scale_and_shrinks_on_both_axes() {
-        let compact = Size::new(280.0, 119.0);
+        let compact = Size::new(444.0, 243.0);
         let output = (1920, 1080);
         for percent in [75, 100, 125, 150, 200] {
             let fit = corner(output, compact, percent, PanelPosition::TopLeft).unwrap();
-            assert_eq!((fit.x, fit.y), (17, 17));
+            assert_eq!((fit.x, fit.y), (30, 30));
             let expected = (0.96 * percent as f32 / 100.0).max(11.0 / 13.5);
             assert!((fit.scale - expected).abs() < 0.001);
         }
@@ -273,7 +273,7 @@ mod tests {
         };
         for output in [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (3440, 1440), (740, 900)] {
             let (width, height) = output;
-            let inset = (11.0 * (height as f32 / 720.0)).round() as u32;
+            let inset = (20.0 * (height as f32 / 720.0)).round() as u32;
             for position in [TopLeft, TopRight, BottomLeft, BottomRight] {
                 for percent in [75, 100, 200] {
                     let size = Size::new(316.0, 300.0);

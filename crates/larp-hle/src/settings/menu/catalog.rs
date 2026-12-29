@@ -480,7 +480,7 @@ options! {
     EFFECTS("Effects") {
         "motion_blur" => row("Motion blur", "Blurs fast movement."),
         "depth_of_field" => row("Depth of field", "Blurs whatever is outside the camera's focus, mostly in cutscenes."),
-        "color_filter" => row("Colour filter",
+        "color_filter" => row("Yellow tint reduction",
             "Reduces the yellow cast in the picture. 0% leaves it unchanged; 100% gives the strongest correction.").slider(),
         "vignette" => row("Vignette", "Darkens the corners of the screen."),
         "aim_vignette" => row("Aim and speed vignette", "Darkens the corners while you aim or drive fast."),
@@ -544,6 +544,7 @@ options! {
     BRIGHTNESS("Brightness and HDR") {
         "gamma" => row("Gamma", "Higher values look darker.").slider().when(|v| v("hdr") == 0.0),
         "hdr" => row("HDR", "Turn on HDR in the Windows display settings first."),
+        "hdr_tonemap" => row("HDR tone mapping", "Original preserves the game. Alternatives alter highlight roll-off; restart to apply.").when(|v| v("hdr") > 0.0),
         "hdr_peak_brightness" => row("Peak brightness",
             "Set this to your display's maximum brightness. Too high can turn highlights plain white.")
             .slider().when(|v| v("hdr") > 0.0),
@@ -779,6 +780,10 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         ("controller_speaker", "on") => "Controller only",
         ("controller_speaker", "both") => "Controller and main output",
         ("resolution", _) => return text.replace('x', "×").into(),
+        ("hdr_tonemap", "renodx") => "RenoDX HDR",
+        ("hdr_tonemap", "filmic") => "Filmic (Hable)",
+        ("hdr_tonemap", "original") => "Original",
+        ("hdr_tonemap", "reinhard") => "Reinhard",
         ("hdr_peak_brightness" | "hdr_paper_white", _) => return format!("{text} nits").into(),
         ("first_person_fov" | "frame_warp_reach", _) => return format!("{text}°").into(),
         (_, "dlss") => "DLSS",
@@ -1079,6 +1084,7 @@ mod tests {
             ("scaling_mode", "upscaler", false),
             ("frame_generator", "frame_generation", true),
             ("gamma", "hdr", false),
+            ("hdr_tonemap", "hdr", true),
             ("hdr_peak_brightness", "hdr", true),
             ("hdr_brightness", "hdr", true),
             ("hdr_black_level", "hdr", true),

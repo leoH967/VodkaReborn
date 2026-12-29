@@ -1,5 +1,5 @@
 //! The in-game overlays, drawn on the processor: the F9 performance panel
-//! ([`perf`]), the F10 settings ([`settings`]) and the notices at the top of
+//! ([`perf`]), the settings view model ([`settings`]) and the notices at the top of
 //! the picture ([`notice`]).
 //!
 //! Each panel is a plain value (a *view*) that its owner fills in. A view

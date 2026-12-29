@@ -75,7 +75,7 @@ export function remapDefaultName(key: string): string {
 
 export function renderRemapNote(): string {
   return `<div class="remap-note">
-    <p class="setting-desc">${tx('The button for each action while you play. Click it, then press the new button on the controller: its old button takes what the new one did. Esc or 5 seconds cancels. Menus, the map and F10 stay normal.')}</p>
+    <p class="setting-desc">${tx('The button for each action while you play. Click it, then press the new button on the controller: its old button takes what the new one did. Esc or 5 seconds cancels. Menus and the map stay normal.')}</p>
     <button type="button" class="btn sm" data-action="reset-remap"${allRemapFields.every(key => settingValue(key) === 'default') ? ' disabled' : ''}>${icons.revert}<span>${tx('Reset all buttons')}</span></button>
   </div>`
 }

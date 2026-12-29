@@ -24,7 +24,7 @@ function fixture(nvidia = true) {
   const elements = {}
   const writes = []
   const state = {
-    graphicsSummary: () => 'Series S, DLSS Quality, 1920×1080', listSeparator: () => ', ',
+    homeSummary: () => '1920 × 1080 · DLSS Quality · 2× FG', listSeparator: () => ', ',
     graphicsPresets: () => [{ label: 'Balanced' }], matchesPreset: () => state.preset ?? true,
     hdrSliderFields, elements, writes, hardware: { arch: 'ada' },
     ready: true, hardwarePending: false, values: { frame_rate: '40' }, pendingSettingWrites: {},
@@ -173,10 +173,10 @@ test('shader drawer distinguishes preparation, compatibility translation and fin
 
 test('footer shows the current setup, can cancel with missing data, and estimates remaining time off Play', () => {
   const s = fixture()
-  const ready = ['Ready to play', 'Balanced, Series S, DLSS Quality, 1920×1080']
+  const ready = ['Ready to play', '1920 × 1080 · DLSS Quality · 2× FG']
   assert.deepEqual([...s.statusText()], ready)
   s.preset = false
-  assert.equal(s.statusText()[1], 'Custom, Series S, DLSS Quality, 1920×1080')
+  assert.equal(s.statusText()[1], '1920 × 1080 · DLSS Quality · 2× FG')
   s.preset = true
   assert.equal(s.playHeading()[0], 'Ready to play')
   s.firstRunPending = true

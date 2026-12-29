@@ -1,43 +1,27 @@
-html, body {
-  margin: 0;
-  background: #0c0b0a;
+html { background:#10121a; --wallpaper: url(/brand/obsidian.jpg); }
+html[data-material="tidal"] { --wallpaper:url(/brand/tidal.jpg); }
+html[data-material="tidal"][data-wall="alternate"] { --wallpaper:url(/brand/tsunami.jpg); }
+html[data-material="obsidian"] { --wallpaper:url(/brand/obsidian.jpg); }
+html[data-material="obsidian"][data-wall="alternate"] { --wallpaper:url(/brand/curve.jpg); }
+.reborn-icon { display:inline-block; width:1em; height:1em; position:relative; flex:none; }
+.reborn-icon::before {
+  content:""; position:absolute; inset:-21%; background:url(/brand/icon-t-transparent.png) center/contain no-repeat;
+  image-rendering:auto;
 }
-
-.boot-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(180deg, var(--bg-elevated, #141210), var(--bg, #0c0b0a) 55%);
-  opacity: 1;
+[data-material="obsidian"] .reborn-icon::before {
+  inset:-5.5%; background-image:url(/brand/icon-o-transparent.png);
 }
-
-.boot-splash-lockup {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  user-select: none;
-  pointer-events: none;
+.boot-splash { position:fixed; inset:0; z-index:2147483646; background:#10121a var(--wallpaper) center/cover; transition:opacity .2s; }
+.boot-splash-lockup { display:flex; align-items:center; justify-content:center; gap:18px; height:100%; color:white; background:#0b0c1299; backdrop-filter:blur(2vw); font:600 clamp(22px,3vw,56px) "Segoe UI",sans-serif; }
+.boot-splash .reborn-icon { font-size:1.6em; }
+.boot-splash.is-leaving { opacity:0; pointer-events:none; }
+#startup-error {
+  position: fixed; inset: 0; margin: auto; z-index: 2147483647;
+  width: min(440px, 85vw); height: fit-content; max-height: 85vh; overflow: auto;
+  padding: 28px; color: white; font: 16px/1.5 "Segoe UI", sans-serif;
+  background: #171a23; border: 1px solid #ffffff35; border-radius: 22px;
+  box-shadow: 0 0 0 100vmax #090d1be6; overflow-wrap: anywhere;
 }
-
-.boot-splash-mark {
-  display: block;
-  width: 124px;
-  height: 124px;
-  aspect-ratio: 360 / 363;
-}
-
-.boot-splash-word {
-  font: italic 900 34px/1 Archivo, system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  color: var(--fg, #f5f2ee);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .boot-splash:not(.is-playing) .dawn-sky,
-  .boot-splash:not(.is-playing) .boot-splash-word {
-    opacity: 0;
-  }
-}
+#startup-error p { margin: 12px 0 22px; }
+#startup-error button { font: inherit; padding: 7px 18px; color: white; background: #343946; border-radius: 16px; }
+#startup-error button:focus-visible { outline: 2px solid white; }

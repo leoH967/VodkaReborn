@@ -75,6 +75,7 @@ function renderAppearanceSection(): string {
             <div class="theme-presets-inline" role="group" aria-label="${tx('Color Theme')}">${chips}</div>
           </div>
         </div>
+        <div id="wallpaper-controls"></div>
         <div class="setting-row" data-row-key="palette">
           <div class="setting-info">
             <div class="setting-label-row">
@@ -101,7 +102,7 @@ function fields(keys: string[], filtering = false): string {
     // The launcher never sets the light details for a Linux runner.
     if (key === 'gpuCrashAuto' && state.boot?.platform?.profile === false) return ''
     if (!filtering) {
-      if (hdrSliderFields.includes(key) && settingValue('hdr') !== 'on') return ''
+      if ((hdrSliderFields.includes(key) || key === 'hdr_tonemap') && settingValue('hdr') !== 'on') return ''
       if (key === 'panel_scale' && ['default', 'off'].includes(settingValue('perf_overlay'))) return ''
       if (key === 'useMfgUnlocker' && !unlockerRelevant()) return ''
     }
@@ -147,8 +148,8 @@ export function renderSection(section: Section, filtering: boolean): string {
           (note && !filtering ? `<div class="remap-note"><p class="setting-desc">${tx(note)}</p></div>` : '') +
           fields(keys, filtering))).join('')
     case 'launcher':
-      return sharingPanel() + renderAppearanceSection() +
-        group('Behavior', fields(['settingsOverlay', 'autoMinimize', 'autoRuntimes']) + renderLauncherRows() + renderSubviewLink('version')) +
+      return renderAppearanceSection() + sharingPanel() +
+        group('Behavior', fields(['autoMinimize', 'autoRuntimes']) + renderLauncherRows() + renderSubviewLink('version')) +
         group('Folders', gameTabPathKeys.map(renderPathSettingRow).join('')) +
         (state.boot?.platform?.runnerChoices.length ? renderPins() : '')
     case 'version':
@@ -171,11 +172,6 @@ export function renderSection(section: Section, filtering: boolean): string {
           return keys.length ? group(label, fields(keys)) : ''
         }).join('')
     }
-    case 'graphics':
-      // Presets sit above the list. Search still finds them as a row.
-      if (!filtering) return fields(['console']) +
-        groups.graphics!.slice(1).map(([label, keys]) => group(label, fields(keys))).join('')
-    // falls through
     default:
       return groups[section.id]!.map(([label, keys]) => group(label, fields(keys, filtering))).join('')
   }

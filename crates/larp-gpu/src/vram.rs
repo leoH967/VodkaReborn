@@ -80,6 +80,12 @@ pub(crate) struct Settings {
     pub frame_warp: String,
     pub neural_rendering: String,
     pub neural_rendering_scale: String,
+    #[serde(default)]
+    pub neural_rendering_adaptive: String,
+    #[serde(default)]
+    pub neural_rendering_min: String,
+    #[serde(default)]
+    pub neural_rendering_max: String,
     // Schema 1 observations written before pass stacking always used one pass.
     #[serde(default = "single_pass")]
     pub neural_rendering_passes: String,
@@ -119,6 +125,9 @@ impl Settings {
             frame_warp: get("frame_warp"),
             neural_rendering: get("neural_rendering"),
             neural_rendering_scale: get("neural_rendering_scale"),
+            neural_rendering_adaptive: get("neural_rendering_adaptive"),
+            neural_rendering_min: get("neural_rendering_min"),
+            neural_rendering_max: get("neural_rendering_max"),
             neural_rendering_passes: match get("neural_rendering_passes").as_str() {
                 "2x" => "2x".into(),
                 "3x" => "3x".into(),
@@ -330,9 +339,16 @@ impl Model {
                 };
         }
         if nvidia && enabled && s.neural_rendering == "on" && !cfg!(target_os = "linux") {
-            let nr = s.neural_rendering_scale.trim_end_matches('%').parse::<f64>().ok()
-                .map(|percent| (percent / 100.0).clamp(0.25, 1.0))
-                .unwrap_or(1.0);
+            let scale = |value: &str, default: f64| value.trim_end_matches('%').parse::<f64>().ok()
+                .map(|percent| (percent / 100.0).clamp(0.25, 1.0)).unwrap_or(default);
+            // Estimate at the middle of the active adaptive range, not the inactive fixed setting.
+            let nr = if s.neural_rendering_adaptive == "off" {
+                scale(&s.neural_rendering_scale, 1.0)
+            } else {
+                let min = scale(&s.neural_rendering_min, 0.40);
+                let max = min.max(scale(&s.neural_rendering_max, 0.85));
+                (min + max) / 2.0
+            };
             let work = pixels * nr * nr;
             let passes = match s.neural_rendering_passes.as_str() {
                 "2x" | "3x" if !allows_neural_stacking(adapter.dedicated_bytes) => 1,

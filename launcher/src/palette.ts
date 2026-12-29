@@ -38,24 +38,24 @@ export const PALETTE_PRESETS: PalettePreset[] = [
   {
     id: 'ember',
     backendPreset: 'ember',
-    name: 'Vodka Reborn',
-    tagline: 'Dark volcanic charcoal & orange',
+    name: 'Tidal',
+    tagline: 'Midnight blue & sea glass',
     scheme: 'dark',
     tokens: {
-      bg: '#0c0b0a',
-      'bg-elevated': '#141210',
-      surface: '#1c1917',
-      'surface-hover': '#26221f',
-      border: '#2a2522',
-      'border-strong': '#433b35',
-      fg: '#f5f2ee',
-      'fg-muted': '#a89f96',
-      'fg-subtle': '#736a62',
-      accent: '#f97316',
-      'accent-fg': '#140900',
-      ok: '#4ade80',
-      warn: '#fbbf24',
-      danger: '#f87171',
+      bg: '#090d1b',
+      'bg-elevated': '#11182b',
+      surface: '#202b43',
+      'surface-hover': '#2b3956',
+      border: '#323e59',
+      'border-strong': '#526381',
+      fg: '#f5f8ff',
+      'fg-muted': '#b8c4dc',
+      'fg-subtle': '#93a3c1',
+      accent: '#71e9e0',
+      'accent-fg': '#062629',
+      ok: '#68ebac',
+      warn: '#ffc777',
+      danger: '#ff8d9c',
     },
   },
   {
@@ -81,6 +81,9 @@ export const PALETTE_PRESETS: PalettePreset[] = [
       danger: '#bf7575',
     },
   },
+]
+
+const PREVIOUS_PRESETS: PalettePreset[] = [
   {
     id: 'paper',
     backendPreset: 'paper',
@@ -248,7 +251,7 @@ const LEGACY_PRESETS: PalettePreset[] = [
   },
 ]
 
-const ALL_PRESETS = [...PALETTE_PRESETS, ...LEGACY_PRESETS]
+const ALL_PRESETS = [...PALETTE_PRESETS, ...PREVIOUS_PRESETS, ...LEGACY_PRESETS]
 const HEX_RE = /^#[\da-f]{6}$/i
 
 export function isValidHex(value: string): boolean {
@@ -328,6 +331,12 @@ export function applyThemeToDocument(theme: Theme): void {
   const root = document.documentElement
   const active = detectActivePreset(theme)
   root.dataset.theme = active
+  const material = active === 'obsidian' || active === 'ink' ? 'obsidian' : 'tidal'
+  root.dataset.material = material
+  try {
+    localStorage.setItem('reborn-material', material)
+    root.dataset.wall = localStorage.getItem('reborn-wall-' + material) === 'alternate' ? 'alternate' : 'v'
+  } catch { root.dataset.wall = 'v' }
   const resolved = resolveEffectiveTokens(theme)
   for (const { key } of THEME_TOKENS) {
     const custom = theme.colors[key]

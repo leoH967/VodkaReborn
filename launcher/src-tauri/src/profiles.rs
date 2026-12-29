@@ -1509,18 +1509,63 @@ mod tests {
         assert!(text.contains(controller.trim_end()) && !text.contains("frame_rate = 60"), "{text}");
     }
 
-    /// 0.9.1 refuses a profile with a key that is not on this list. A setting
-    /// added since must stay out of profiles, or out of them at its default
-    /// (`SettingsProfile::store_defaults`), before it is added here.
+    // Keep the historical reader's list intact. Only the four explicit Reborn
+    // controls may extend it, and an untouched profile must not acquire them.
+    const ADAPTIVE_NR: [(&str, &str); 4] = [
+        ("neural_rendering_adaptive", "on"),
+        ("neural_rendering_fps", "40"),
+        ("neural_rendering_max", "85%"),
+        ("neural_rendering_min", "55%"),
+    ];
+
     #[test]
-    fn profiles_carry_only_what_the_last_release_reads() {
+    fn reborn_extends_the_legacy_profile_keys_with_adaptive_nr_and_hdr() {
+        let mut expected: Vec<_> = include_str!("profile_keys_0.9.1.txt").lines().collect();
+        expected.extend(ADAPTIVE_NR.map(|(key, _)| key));
+        expected.push("hdr_tonemap");
+        expected.sort_unstable();
         let mut keys: Vec<_> = settings::SETTINGS
             .iter()
             .filter(|def| !def.ini_only() && !def.at_launch() && def.in_profiles())
             .map(|def| def.key)
             .collect();
         keys.sort_unstable();
-        assert_eq!(keys, include_str!("profile_keys_0.9.1.txt").lines().collect::<Vec<_>>());
+        assert_eq!(keys, expected);
+    }
+
+    #[test]
+    fn adaptive_nr_survives_export_switch_import_and_return_to_legacy_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let base = root.path();
+        let mut config = Config::default();
+        config.paths.data_dir = base.join("data");
+        let data = config.paths.data_dir.clone();
+        let (config, _) = edit(base, config, Action::Create("Adaptive".into())).unwrap();
+        let ini = settings::path(&data);
+        settings::atomic_write(&ini, b"[picture]\nframe_rate = 60\n").unwrap();
+        let legacy = base.join("Legacy.json");
+        export(config.clone(), &legacy).unwrap();
+        let original = read_profile(&legacy).unwrap();
+        assert!(ADAPTIVE_NR.iter().all(|(key, _)| !original.settings.contains_key(*key)));
+
+        let changes = ADAPTIVE_NR.map(|(key, val)| (key.to_owned(), val.to_owned()));
+        settings::save(&data, &Values::from(changes)).unwrap();
+        let adaptive = base.join("Adaptive.json");
+        export(config.clone(), &adaptive).unwrap();
+        let (config, _) = edit(base, config, Action::Import(legacy)).unwrap();
+        let reset = settings::load(&data).unwrap();
+        assert_eq!(reset["frame_rate"], "60");
+        assert!(ADAPTIVE_NR.iter().all(|(key, _)| !reset.contains_key(*key)));
+
+        let (config, _) = edit(base, config, Action::Select("Adaptive".into())).unwrap();
+        let restored = settings::load(&data).unwrap();
+        for (key, value) in ADAPTIVE_NR {
+            assert_eq!(restored[key], value);
+        }
+        let (config, _) = edit(base, config, Action::Select("Default".into())).unwrap();
+        let (_, imported) = edit(base, config, Action::Import(adaptive)).unwrap();
+        assert_eq!(imported, restored);
+        assert_eq!(settings::load(&data).unwrap(), restored);
     }
 
     #[test]

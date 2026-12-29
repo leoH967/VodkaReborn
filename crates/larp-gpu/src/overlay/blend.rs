@@ -8,13 +8,20 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::fit::Fit;
+mod backdrop;
+pub(super) use backdrop::Backdrop;
 
 const SOURCE: &str = r#"
 Texture2D<float4> panel : register(t0);
+Texture2D<float4> frost : register(t1);
+SamplerState edge_clamp : register(s0);
 cbuffer Params : register(b0) {
     int2 origin;
     float paper_white_nits;
     uint linear_output;
+    float2 extent;
+    float radius;
+    float scale;
 };
 float4 corner(uint i : SV_VertexID) : SV_Position {
     return float4((i & 1) * 4.0 - 1.0, 1.0 - (i >> 1) * 4.0, 0.0, 1.0);
@@ -42,7 +49,61 @@ float4 texel(float4 at : SV_Position) : SV_Target {
     }
     return col;
 }
+
+// Four bilinear reads cover a 4x4 box. Do this once per sixteen pixels,
+// before spreading the image further with a lower-frequency tent filter.
+float4 reduce_scene(float4 at : SV_Position) : SV_Target {
+    uint w, h;
+    panel.GetDimensions(w, h);
+    float2 uv = at.xy / extent;
+    float2 d = 1.0 / float2(w, h);
+    return 0.25 * (panel.SampleLevel(edge_clamp, uv + d, 0) +
+                   panel.SampleLevel(edge_clamp, uv - d, 0) +
+                   panel.SampleLevel(edge_clamp, uv + float2(d.x, -d.y), 0) +
+                   panel.SampleLevel(edge_clamp, uv + float2(-d.x, d.y), 0));
+}
+
+float4 glass(float4 at : SV_Position) : SV_Target {
+    float4 ink = texel(at);
+    if (ink.a == 0.0 || ink.a == 1.0) return ink;
+
+    // Rounded-rectangle distance and inward normal in raster pixels. Light
+    // bends most at the curved lip. The centre and all ink stay undistorted.
+    float2 p = at.xy - origin;
+    float2 v = p - 0.5 * extent;
+    float2 q = abs(v) - (0.5 * extent - radius);
+    float2 arc = max(q, 0.0);
+    float arc_len = length(arc);
+    float depth = radius - (arc_len + min(max(q.x, q.y), 0.0));
+    float2 normal = -sign(v) * arc / max(arc_len, 0.001);
+    float rim = 1.0 - smoothstep(0.0, min(radius, 13.0 * scale), depth);
+    float2 uv = (p + normal * (rim * 7.0 * scale)) / extent;
+    float2 d = lerp(clamp(5.0 * scale, 4.0, 10.0), 1.0, rim) / extent;
+    float3 blurred = 0.25 * frost.SampleLevel(edge_clamp, uv, 0).rgb;
+    blurred += 0.125 * (
+        frost.SampleLevel(edge_clamp, uv + float2(d.x, 0), 0).rgb +
+        frost.SampleLevel(edge_clamp, uv - float2(d.x, 0), 0).rgb +
+        frost.SampleLevel(edge_clamp, uv + float2(0, d.y), 0).rgb +
+        frost.SampleLevel(edge_clamp, uv - float2(0, d.y), 0).rgb);
+    blurred += 0.0625 * (
+        frost.SampleLevel(edge_clamp, uv + d, 0).rgb +
+        frost.SampleLevel(edge_clamp, uv - d, 0).rgb +
+        frost.SampleLevel(edge_clamp, uv + float2(d.x, -d.y), 0).rgb +
+        frost.SampleLevel(edge_clamp, uv + float2(-d.x, d.y), 0).rgb);
+    // Keep the scene in the target's own encoding, including PQ and scRGB.
+    // Cover only the interior of the CPU anti-aliased silhouette. Hardware
+    // blending supplies any remaining unmodified background at the edge.
+    float weight = (1.0 - ink.a) * saturate(depth);
+    return ink + float4(blurred, 1.0) * weight;
+}
 "#;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Layer {
+    Ink,
+    Reduce,
+    Glass,
+}
 
 // One immutable descriptor per live texture, including pooled and retiring
 // textures. Never overwrite an in-flight view, even after a long queue stall.
@@ -51,7 +112,7 @@ pub(super) struct Pass {
     free: AtomicU64,
     step: u32,
     root: ID3D12RootSignature,
-    made: Mutex<Vec<(i32, Option<ID3D12PipelineState>)>>,
+    made: Mutex<Vec<(i32, Layer, Option<ID3D12PipelineState>)>>,
 }
 
 pub(super) struct View<'a> {
@@ -87,29 +148,44 @@ impl Pass {
             RegisterSpace: 0,
             OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
         };
-        let params = [
-            D3D12_ROOT_PARAMETER {
-                ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-                Anonymous: D3D12_ROOT_PARAMETER_0 {
-                    DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges: 1, pDescriptorRanges: &range },
-                },
-                ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+        let backdrop = D3D12_DESCRIPTOR_RANGE { BaseShaderRegister: 1, ..range };
+        let srv = |range: &D3D12_DESCRIPTOR_RANGE| D3D12_ROOT_PARAMETER {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            Anonymous: D3D12_ROOT_PARAMETER_0 {
+                DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges: 1, pDescriptorRanges: range },
             },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+        };
+        let params = [
+            srv(&range),
             D3D12_ROOT_PARAMETER {
                 ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
                 Anonymous: D3D12_ROOT_PARAMETER_0 {
                     Constants: D3D12_ROOT_CONSTANTS {
                         ShaderRegister: 0,
                         RegisterSpace: 0,
-                        Num32BitValues: 4,
+                        Num32BitValues: 8,
                     },
                 },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
             },
+            srv(&backdrop),
         ];
+        let sampler = D3D12_STATIC_SAMPLER_DESC {
+            Filter: D3D12_FILTER_MIN_MAG_MIP_LINEAR,
+            AddressU: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            AddressV: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            AddressW: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            ComparisonFunc: D3D12_COMPARISON_FUNC_NEVER,
+            MaxLOD: f32::MAX,
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+            ..Default::default()
+        };
         let desc = D3D12_ROOT_SIGNATURE_DESC {
             NumParameters: params.len() as u32,
             pParameters: params.as_ptr(),
+            NumStaticSamplers: 1,
+            pStaticSamplers: &sampler,
             ..Default::default()
         };
         // SAFETY: the description points at the live parameters and range.
@@ -153,9 +229,9 @@ impl Pass {
         Some(View { pass: self, slot })
     }
 
-    pub fn pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT) -> Option<ID3D12PipelineState> {
+    pub fn pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT, layer: Layer) -> Option<ID3D12PipelineState> {
         let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, pipeline)) = made.iter().find(|m| m.0 == format.0) {
+        if let Some((_, _, pipeline)) = made.iter().find(|m| m.0 == format.0 && m.1 == layer) {
             return pipeline.clone();
         }
         if format == DXGI_FORMAT_R10G10B10A2_UNORM && crate::hdr::hdr_active() {
@@ -163,25 +239,30 @@ impl Pass {
             tracing::debug!(nits, white_pq10 = crate::hdr::pq_word([255; 3], nits) & 1023,
                 "overlay: reference white for HDR10 composition");
         }
-        let pipeline = match self.make(device, format) {
+        let pipeline = match self.make(device, format, layer) {
             Ok(pipeline) => Some(pipeline),
             Err(e) => {
-                tracing::warn!(error = %e, format = format.0, "overlay: could not create a blend pipeline");
+                tracing::warn!(error = %e, format = format.0, ?layer, "overlay: could not create a blend pipeline");
                 None
             }
         };
-        made.push((format.0, pipeline.clone()));
+        made.push((format.0, layer, pipeline.clone()));
         pipeline
     }
 
-    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT) -> windows::core::Result<ID3D12PipelineState> {
+    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT, layer: Layer) -> windows::core::Result<ID3D12PipelineState> {
         use windows::core::s;
         let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
-        let ps = crate::host::compile(SOURCE, s!("texel"), s!("ps_5_1"))?;
+        let entry = match layer {
+            Layer::Ink => s!("texel"),
+            Layer::Reduce => s!("reduce_scene"),
+            Layer::Glass => s!("glass"),
+        };
+        let ps = crate::host::compile(SOURCE, entry, s!("ps_5_1"))?;
         let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
         let mut blending = D3D12_BLEND_DESC::default();
         blending.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
-            BlendEnable: true.into(),
+            BlendEnable: (layer != Layer::Reduce).into(),
             SrcBlend: D3D12_BLEND_ONE,
             DestBlend: D3D12_BLEND_INV_SRC_ALPHA,
             BlendOp: D3D12_BLEND_OP_ADD,
@@ -232,17 +313,21 @@ impl Pass {
 }
 
 impl View<'_> {
-    pub fn draw(&self, list: &ID3D12GraphicsCommandList, fit: Fit, size: (u32, u32), format: DXGI_FORMAT, white: f32) {
+    pub fn draw(&self, list: &ID3D12GraphicsCommandList, fit: Fit, size: (u32, u32), format: DXGI_FORMAT,
+                white: f32, glass: Option<(&View<'_>, u32)>) {
         let (x, y) = (fit.x, fit.y);
         let (w, h) = size;
-        let constants = [x, y, white.to_bits(), u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT)];
+        let (scene, radius) = glass.unwrap_or((self, 0));
+        let constants = [x, y, white.to_bits(), u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT),
+                         (w as f32).to_bits(), (h as f32).to_bits(), (radius as f32).to_bits(), fit.scale.to_bits()];
         // SAFETY: begin bound the heap and target. The panel's texture is
         // shader-readable and the caller retains its view through retirement.
         unsafe {
-            let mut gpu = self.pass.views.GetGPUDescriptorHandleForHeapStart();
-            gpu.ptr += u64::from(self.slot * self.pass.step);
-            list.SetGraphicsRootDescriptorTable(0, gpu);
+            let start = self.pass.views.GetGPUDescriptorHandleForHeapStart();
+            let handle = |slot: u32| D3D12_GPU_DESCRIPTOR_HANDLE { ptr: start.ptr + u64::from(slot * self.pass.step) };
+            list.SetGraphicsRootDescriptorTable(0, handle(self.slot));
             list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
+            list.SetGraphicsRootDescriptorTable(2, handle(scene.slot));
             list.RSSetViewports(&[D3D12_VIEWPORT {
                 TopLeftX: x as f32, TopLeftY: y as f32, Width: w as f32, Height: h as f32,
                 MinDepth: 0.0, MaxDepth: 1.0,

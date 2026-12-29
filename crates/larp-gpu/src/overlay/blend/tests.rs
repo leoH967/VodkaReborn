@@ -8,12 +8,23 @@ use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIAdapter, IDXGIFact
 fn overlay_shaders_compile_for_the_present_pass() {
     crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1")).unwrap();
     crate::host::compile(SOURCE, s!("texel"), s!("ps_5_1")).unwrap();
+    crate::host::compile(SOURCE, s!("reduce_scene"), s!("ps_5_1")).unwrap();
+    crate::host::compile(SOURCE, s!("glass"), s!("ps_5_1")).unwrap();
 }
 
-// A tiny off-screen WARP draw exercises the actual root signature, viewport,
-// scissor, texture addressing, transfer function and hardware blend factors.
 #[test]
 fn translucent_ink_over_blue_preserves_eight_bit_coverage() -> windows::core::Result<()> {
+    warp_draw(false)
+}
+
+#[test]
+fn glass_filters_only_the_panel_and_preserves_opaque_ink() -> windows::core::Result<()> {
+    warp_draw(true)
+}
+
+// Tiny off-screen WARP draws exercise the actual root signature, viewport,
+// scissor, texture addressing, transfer function and hardware blend factors.
+fn warp_draw(glass: bool) -> windows::core::Result<()> {
     // SAFETY: all command resources live through the blocking fence wait.
     unsafe {
         let Ok(adapter) = CreateDXGIFactory1::<IDXGIFactory4>().and_then(|f| f.EnumWarpAdapter::<IDXGIAdapter>()) else {
@@ -51,20 +62,32 @@ fn translucent_ink_over_blue_preserves_eight_bit_coverage() -> windows::core::Re
         {
             allocator.Reset()?;
             let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None)?;
-            let panel = make(DXGI_FORMAT_R8G8B8A8_UNORM, 1, 1)?;
+            let side = if glass { 32u32 } else { 1u32 };
+            let panel = make(DXGI_FORMAT_R8G8B8A8_UNORM, side.into(), side)?;
             let view = pass.view(&device, &panel).unwrap();
-            let back = make(format, 3, 3)?;
+            let back = make(format, (side + 2).into(), side + 2)?;
             device.CreateRenderTargetView(&panel, None, rtv);
             // Mid-grey in scRGB distinguishes linearization from copying sRGB.
             let source = if format == DXGI_FORMAT_R16G16B16A16_FLOAT { [0.2, 0.2, 0.2, 0.4] } else { [0.4; 4] };
             list.ClearRenderTargetView(rtv, &source, None);
+            if glass {
+                list.ClearRenderTargetView(rtv, &[0.0; 4], Some(&[RECT { left: 0, top: 0, right: 2, bottom: 2 }]));
+                list.ClearRenderTargetView(rtv, &[1.0; 4], Some(&[RECT { left: 25, top: 16, right: 26, bottom: 17 }]));
+            }
             list.ResourceBarrier(&[transition(&panel, rt, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)]);
             device.CreateRenderTargetView(&back, None, rtv);
             list.ClearRenderTargetView(rtv, &[0.0, 0.0, 1.0, 1.0], None);
-            let pipeline = pass.make(&device, format)?;
-            pass.begin(&list, rtv, &pipeline);
+            let fit = Fit { x: 1, y: 1, scale: 1.0, most: side as f32 };
             let white = if format == DXGI_FORMAT_R10G10B10A2_UNORM { 203.0 } else { 0.0 };
-            view.draw(&list, Fit { x: 1, y: 1, scale: 1.0, most: 1.0 }, (1, 1), format, white);
+            let backdrop = glass.then(|| Backdrop::new(&pass, &device, (side, side), format).unwrap());
+            if let Some(scene) = &backdrop {
+                list.ClearRenderTargetView(rtv, &[1.0; 4], Some(&[RECT { left: 1, top: 1, right: 17, bottom: 33 }]));
+                scene.draw(&list, &back, rtv, &view, fit, 8, white);
+            } else {
+                let pipeline = pass.pipeline(&device, format, Layer::Ink).unwrap();
+                pass.begin(&list, rtv, &pipeline);
+                view.draw(&list, fit, (1, 1), format, white, None);
+            }
             list.ResourceBarrier(&[transition(&back, rt, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
             let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
             let mut bytes = 0;
@@ -97,6 +120,36 @@ fn translucent_ink_over_blue_preserves_eight_bit_coverage() -> windows::core::Re
             let mut data = std::ptr::null_mut();
             readback.Map(0, None, Some(&mut data))?;
             let row = data.cast::<u8>().add(footprint.Footprint.RowPitch as usize);
+            if glass {
+                let stride = footprint.Footprint.RowPitch as usize;
+                let centre = row.add(16 * stride);
+                // Compare red channels in each format's own encoding (half
+                // floats are nonnegative and ordered here). The first blue
+                // pixel must pick up white from across the scene boundary.
+                let red = |row: *const u8, x: usize| match format {
+                    DXGI_FORMAT_R8G8B8A8_UNORM => u32::from(*row.add(x * 4)),
+                    DXGI_FORMAT_B8G8R8A8_UNORM => u32::from(*row.add(x * 4 + 2)),
+                    DXGI_FORMAT_R10G10B10A2_UNORM => *row.cast::<u32>().add(x) & 1023,
+                    _ => u32::from(*row.cast::<u16>().add(x * 4)),
+                };
+                assert_eq!(red(centre, 0), 0);
+                assert_eq!(red(centre, 33), 0);
+                assert!(red(centre, 17) > red(centre, 29));
+                assert!(red(centre, 17) < red(centre, 8));
+                let opaque = match format {
+                    DXGI_FORMAT_R10G10B10A2_UNORM => crate::hdr::pq_word([255; 3], white) & 1023,
+                    DXGI_FORMAT_R16G16B16A16_FLOAT => 0x3c00,
+                    _ => 255,
+                };
+                assert!(red(centre, 26).abs_diff(opaque) <= 1);
+                let full = match format {
+                    DXGI_FORMAT_R10G10B10A2_UNORM => 1023,
+                    _ => opaque,
+                };
+                assert_eq!(red(row, 1), full);
+                readback.Unmap(0, Some(&D3D12_RANGE::default()));
+                continue;
+            }
             let words = std::slice::from_raw_parts(row.cast::<u32>(), 3);
             match format {
                 DXGI_FORMAT_R8G8B8A8_UNORM => assert_eq!(words, &[0xffff0000, 0xffff6666, 0xffff0000]),

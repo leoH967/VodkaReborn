@@ -13,7 +13,7 @@ const names = [
   'saveTitleSetting', 'formatChoiceLabel', 'settingValue', 'frameGenerationOptions', 'isNvidiaGpu', 'isIntelGpu', 'neuralRenderingGpu',
   'detectHardware', 'compactGpuName', 'getFieldDimState', 'renderTitleSettingRow', 'isAutoDefault', 'defaultChoiceLabel', 'refreshSettings',
   'formatSliderReadout', 'selectedFrameGenProvider', 'frameGenProvider', 'launchHook', 'selectedLaunchHook', 'unlockerRelevant', 'warnNeuralRendering', 'neuralRenderingWarning',
-  'saveSegmentedSetting', 'setLaunchOptionValue', 'decorateRow',
+  'saveSegmentedSetting', 'setLaunchOptionValue', 'decorateRow', 'nrPixels',
 ]
 const variables = ['TITLE_CASE']
 const launcherState = statements.find(node => ts.isClassDeclaration(node) && node.name.text === 'LauncherState')
@@ -109,7 +109,7 @@ test('the per-row reset shortcut cannot clear a locked DLSS choice', () => {
   const app = launcher(nvidia, { upscaler: 'dlss', ray_reconstruction: 'on' })
   for (const key of ['dlssPreset', 'rrPreset']) {
     const revert = { disabled: true }
-    const row = { querySelector: () => ({ querySelector: () => revert }) }
+    const row = { querySelector: () => ({ querySelector: selector => selector === '.revert-btn' ? revert : null }) }
     app.decorateRow(row, key)
     assert.equal(revert.disabled, true)
   }
@@ -451,7 +451,9 @@ test('Neural Rendering is opt-in on eligible native RTX GPUs with an upscaler an
       const off = dim(gpu, { upscaler })
       assert.equal(off('neural_rendering'), false, name)
       assert.equal(off('neural_rendering_scale'), true, name)
-      assert.equal(dim(gpu, { upscaler, neural_rendering: 'on' })('neural_rendering_scale'), false, name)
+      assert.equal(dim(gpu, { upscaler, neural_rendering: 'on' })('neural_rendering_scale'), true, name)
+      assert.equal(dim(gpu, { upscaler, neural_rendering: 'on' })('neural_rendering_min'), false, name)
+      assert.equal(dim(gpu, { upscaler, neural_rendering: 'on', neural_rendering_adaptive: 'off' })('neural_rendering_scale'), false, name)
     }
   }
   for (const upscaler of ['off', 'unknown']) {
@@ -462,7 +464,7 @@ test('Neural Rendering is opt-in on eligible native RTX GPUs with an upscaler an
   assert.equal(titleSwitchOff.neural_rendering, 'off')
   assert.equal(segmentedTitleControls.neural_rendering_scale, undefined)
   assert.equal(percentageKeys.has('neural_rendering_scale'), true)
-  const app = launcher(rtx, { neural_rendering: 'on' })
+  const app = launcher(rtx, { neural_rendering: 'on', neural_rendering_adaptive: 'off' })
   app.config = { launch: {} }
   app.boot = { platform: { runnerChoices: [] } }
   app.friendlyDescriptions = { neural_rendering: 'Experimental DLSS 5' }
@@ -704,7 +706,7 @@ test('Neural Rendering live tuning controls expose passes, style, strength, deta
     return key => app.getFieldDimState(key).disabled
   }
   assert.deepEqual(segmentedTitleControls.neural_rendering_fps.map(o => o.label), [
-    '15', '20', '24', '25', '30', '35', '40', '45', '48', '50', '55', '60', '65', '70', '72', '75',
+    'Auto', '15', '20', '24', '25', '30', '35', '40', '45', '48', '50', '55', '60', '65', '70', '72', '75',
     '80', '85', '90', '95', '100', '110', '120', '130', '140', '144', '150', '160', '165', '180', '200', '220', '240',
   ])
   assert.deepEqual(segmentedTitleControls.neural_rendering_passes.map(o => o.value), ['default', '2x', '3x'])

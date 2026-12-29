@@ -10503,6 +10503,13 @@ impl State {
         #[cfg(feature = "diagnostics")]
         self.note_views(list, true, None);
         inc_dispatched();
+        if (crate::renodx::is_active() || crate::renodx::needs_lut_sync())
+            && ![x, y, z].contains(&0)
+            && p.stages.first().is_some_and(|s| s.shader.renodx == Some(crate::renodx::Role::BakeAcesLut))
+            && self.renodx_dispatch(list, p, [x, y, z])
+        {
+            self.after_foreign(list);
+        }
         if x != 0 && y != 0 && z != 0 {
             if crate::rrraw::armed() {
                 self.raw_dispatched(list, p);
@@ -10510,6 +10517,25 @@ impl State {
                 Self::raw_watched(list, p);
             }
         }
+    }
+
+    // Only the named ACES LUT bake and its exact 64-cubed 3D UAV qualify.
+    fn renodx_dispatch(&self, list: &HostList, p: &HostPipeline, dispatch: [u32; 3]) -> bool {
+        let Some(t) = p.stages.first().map(|s| s.translated()) else { return false };
+        let mut found = None;
+        for u in t.used.iter().filter(|u| u.kind == ResourceType::Uav && u.root == RootType::Table) {
+            let Some(View::Unordered(resource, ..)) = self.raw_title_view(true, usize::from(u.slot), u64::from(u.table_offset_dwords)) else { continue };
+            let Some(gpu) = crate::resource::host_resource(resource as This) else { continue };
+            let desc = unsafe { gpu.GetDesc() };
+            if desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D && desc.Width == 64 && desc.Height == 64 && desc.DepthOrArraySize == 64 {
+                if found.as_ref().is_some_and(|(prev, _)| *prev != resource) { return false; }
+                found = Some((resource, gpu.clone()));
+            }
+        }
+        let Some((resource, gpu)) = found else { return false };
+        list.flush_pending_barriers();
+        let probe = crate::renodx::BakeProbe { dispatch, cbv0_floats: &[], cbv1_floats: &[], s28_probe: None };
+        crate::renodx::after_bake_lut(list, resource as This, &gpu, &probe)
     }
 
     /// Raw reflections ended: whether the title's own filter runs again.
@@ -15513,6 +15539,14 @@ impl State {
         }
         #[cfg(feature = "diagnostics")]
         self.trace("draw", vertices, first);
+        if crate::renodx::needs_lut_sync()
+            && crate::pipeline::peek_host_pipeline(self.pipeline as This).is_some_and(|p| p.stages.iter().any(|s| s.shader.renodx == Some(crate::renodx::Role::BlitHdrAces)))
+        {
+            list.flush_pending_barriers();
+            if crate::renodx::sync_lut(list) {
+                self.after_foreign(list);
+            }
+        }
         let prepared = self.prepare_for(list, false);
         let ready = prepared.is_some();
         // Zero-GS rectangle pipelines expand counts `3 -> 6` directly into a

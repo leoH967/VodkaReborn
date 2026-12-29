@@ -125,6 +125,8 @@ pub enum Target {
     /// Nits the title's interface planes and the layer's overlays are
     /// shown at on an HDR10 output (`larp_gpu::hdr::ask_paper_white`).
     HdrPaperWhite,
+    /// Optional forward HDR LUT curve (0 original, 1 RenoDX, 2 Reinhard, 3 Filmic).
+    HdrToneMap,
     /// Composite draw distance scale (`lod_scale`, `grass_lod`, and inverse
     /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
     DrawScale,
@@ -175,10 +177,10 @@ impl Target {
             Target::RayReconstruction => Some("off"),
             Target::NeuralRendering => Some("off"),
             Target::NeuralRenderingScale => Some("100%"),
-            Target::NeuralRenderingAdaptive => Some("off"),
-            Target::NeuralRenderingMin => Some("25%"),
-            Target::NeuralRenderingMax => Some("100%"),
-            Target::NeuralRenderingFps => Some("40"),
+            Target::NeuralRenderingAdaptive => Some("on"),
+            Target::NeuralRenderingMin => Some("40%"),
+            Target::NeuralRenderingMax => Some("85%"),
+            Target::NeuralRenderingFps => Some("auto"),
             Target::NeuralRenderingPasses => Some("1x"),
             Target::NeuralRenderingStyle => Some("cinematic"),
             Target::NeuralRenderingStrength => Some("100%"),
@@ -236,6 +238,7 @@ impl Target {
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
             Target::HdrPaperWhite => Some("150"),
+            Target::HdrToneMap => Some("original"),
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
@@ -291,6 +294,7 @@ impl Target {
             | Target::DisplayMode
             | Target::Hdr
             | Target::HdrPaperWhite
+            | Target::HdrToneMap
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::ColorFilter
@@ -895,9 +899,25 @@ const HDR_PAPER_WHITES: &[Choice] = numbers![80, 100, 120, 150, 180, 203, 250, 3
 
 const COLOR_FILTER_REDUCTION: &[Choice] = &[
     c("0%", 0.0),
+    c("5%", 5.0),
+    c("10%", 10.0),
+    c("15%", 15.0),
+    c("20%", 20.0),
     c("25%", 25.0),
+    c("30%", 30.0),
+    c("35%", 35.0),
+    c("40%", 40.0),
+    c("45%", 45.0),
     c("50%", 50.0),
+    c("55%", 55.0),
+    c("60%", 60.0),
+    c("65%", 65.0),
+    c("70%", 70.0),
     c("75%", 75.0),
+    c("80%", 80.0),
+    c("85%", 85.0),
+    c("90%", 90.0),
+    c("95%", 95.0),
     c("100%", 100.0),
 ];
 
@@ -1070,6 +1090,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Start("the title queries HDR capability once at startup"),
         env: Some("LARP_HDR"),
+    },
+    Setting {
+        key: "hdr_tonemap",
+        page: Page::Picture,
+        label: "HDR tone mapping",
+        about: "Original preserves the game; alternatives alter highlight roll-off. Restart to apply.",
+        target: Target::HdrToneMap,
+        choices: &[c("original", 0.0), c("renodx", 1.0), c("reinhard", 2.0), c("filmic", 3.0)],
+        when: When::Start("the HDR LUT is prepared in the title's rendering pipeline"),
+        env: None,
     },
     // The title's HDR fields, in its graphics part beside gamma: the
     // hdrPeakBrightness, hdrBlackLevels and hdrIntensity of its
@@ -1286,7 +1316,7 @@ pub const SETTINGS: &[Setting] = &[
         label: "NR target FPS",
         about: "Target displayed FPS including frame generation. Without generation this is the real FPS. The frame cap still applies.",
         target: Target::NeuralRenderingFps,
-        choices: &[c("15", 15.0), c("20", 20.0), c("24", 24.0), c("25", 25.0), c("30", 30.0), c("35", 35.0), c("40", 40.0), c("45", 45.0), c("48", 48.0), c("50", 50.0), c("55", 55.0), c("60", 60.0), c("65", 65.0), c("70", 70.0), c("72", 72.0), c("75", 75.0), c("80", 80.0), c("85", 85.0), c("90", 90.0), c("95", 95.0), c("100", 100.0), c("110", 110.0), c("120", 120.0), c("130", 130.0), c("140", 140.0), c("144", 144.0), c("150", 150.0), c("160", 160.0), c("165", 165.0), c("180", 180.0), c("200", 200.0), c("220", 220.0), c("240", 240.0)],
+        choices: &[c("auto", 0.0), c("15", 15.0), c("20", 20.0), c("24", 24.0), c("25", 25.0), c("30", 30.0), c("35", 35.0), c("40", 40.0), c("45", 45.0), c("48", 48.0), c("50", 50.0), c("55", 55.0), c("60", 60.0), c("65", 65.0), c("70", 70.0), c("72", 72.0), c("75", 75.0), c("80", 80.0), c("85", 85.0), c("90", 90.0), c("95", 95.0), c("100", 100.0), c("110", 110.0), c("120", 120.0), c("130", 130.0), c("140", 140.0), c("144", 144.0), c("150", 150.0), c("160", 160.0), c("165", 165.0), c("180", 180.0), c("200", 200.0), c("220", 220.0), c("240", 240.0)],
         when: When::Now,
         env: None,
     },
@@ -1499,7 +1529,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "color_filter",
         page: Page::Picture,
-        label: "Colour filter",
+        label: "Yellow tint reduction",
         about: "Reduces the yellow cast in the picture. 0% leaves it unchanged; 100% gives the strongest correction.",
         target: Target::ColorFilter,
         choices: COLOR_FILTER_REDUCTION,
@@ -3288,8 +3318,13 @@ mod tests {
             assert!(def.label.len() < 32 && lines(def.about, 74) <= 2, "{key}: {}", def.about);
         }
         let hdr = SETTINGS.iter().position(|s| s.key == "hdr").unwrap();
-        let keys: Vec<_> = SETTINGS[hdr + 1..hdr + 5].iter().map(|s| s.key).collect();
-        assert_eq!(keys, ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness", "hdr_paper_white"]);
+        let keys: Vec<_> = SETTINGS[hdr + 1..hdr + 6].iter().map(|s| s.key).collect();
+        assert_eq!(keys, ["hdr_tonemap", "hdr_peak_brightness", "hdr_black_level", "hdr_brightness", "hdr_paper_white"]);
+        let tm = &SETTINGS[hdr + 1];
+        assert_eq!(tm.target, Target::HdrToneMap);
+        assert_eq!(tm.target.layer_default(), Some("original"));
+        assert!(matches!(tm.when, When::Start(_)));
+        assert_eq!(tm.choices.iter().map(|c| c.text).collect::<Vec<_>>(), ["original", "renodx", "reinhard", "filmic"]);
     }
 
     #[test]

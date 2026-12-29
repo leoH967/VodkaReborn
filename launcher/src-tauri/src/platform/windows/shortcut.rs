@@ -2,7 +2,7 @@ use std::{
     ffi::OsString,
     fs::File,
     io::Read,
-    os::windows::{ffi::OsStringExt, fs::OpenOptionsExt, io::AsRawHandle},
+    os::windows::{ffi::OsStringExt, fs::{MetadataExt, OpenOptionsExt}, io::AsRawHandle},
     path::Path,
 };
 
@@ -13,7 +13,7 @@ use ::windows::{
     Win32::{
         Foundation::HANDLE,
         Storage::FileSystem::{
-            DELETE, FILE_DISPOSITION_INFO, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
+            DELETE, FILE_DISPOSITION_INFO, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
             FILE_SHARE_READ, FileDispositionInfo, SetFileInformationByHandle,
         },
         System::Com::{
@@ -22,7 +22,8 @@ use ::windows::{
         },
         UI::{
             Shell::{
-                IShellLinkDataList, IShellLinkW, SHCreateMemStream, SLDF_RUNAS_USER, ShellLink,
+                IShellLinkDataList, IShellLinkW, SHChangeNotify, SHCNE_UPDATEITEM, SHCNF_PATHW,
+                SHCreateMemStream, SLDF_RUNAS_USER, ShellLink,
             },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
@@ -167,6 +168,68 @@ pub(crate) fn write(path: &Path, exe: &Path, entry: Entry) -> Result<()> {
     })
 }
 
+/// Retheme the fixed launcher link only after proving its stored target.
+pub(crate) fn set_launcher_icon(
+    path: &Path,
+    exe: &Path,
+    icon: impl FnOnce() -> Result<std::path::PathBuf>,
+) -> Result<()> {
+    let is_regular = |meta: &std::fs::Metadata| meta.is_file() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0;
+    if !std::fs::symlink_metadata(path).is_ok_and(|meta| is_regular(&meta)) {
+        return Ok(());
+    }
+    let source = File::open(path)?;
+    let original = same_file::Handle::from_file(source)?;
+    let mut data = Vec::new();
+    const LIMIT: u64 = 1024 * 1024;
+    original.as_file().take(LIMIT + 1).read_to_end(&mut data)?;
+    if data.is_empty() || data.len() as u64 > LIMIT {
+        return Ok(());
+    }
+    let staged = with_link(|link, file| {
+        let mut target = [0; 32768];
+        let mut current = [0; 32768];
+        let mut index = -1;
+        // Load the original link data without resolving or executing its target.
+        unsafe {
+            let stream = SHCreateMemStream(Some(&data)).context("Reading the launcher shortcut")?;
+            if link.cast::<IPersistStream>()?.Load(&stream).is_err() {
+                return Ok(None);
+            }
+            link.GetPath(&mut target, std::ptr::null_mut(), 0)?;
+            if Path::new(&string(&target)) != exe {
+                return Ok(None);
+            }
+            link.GetIconLocation(&mut current, &mut index)?;
+        }
+        let icon = icon()?;
+        if Path::new(&string(&current)) == icon && index == 0 {
+            return Ok(None);
+        }
+        let desktop = path.parent().context("The launcher shortcut has no parent")?;
+        let staged = tempfile::Builder::new().suffix(".lnk").tempfile_in(desktop)?.into_temp_path();
+        // Saving the same COM object preserves arguments and other link metadata.
+        unsafe {
+            link.SetIconLocation(&HSTRING::from(icon.as_path()), 0)?;
+            file.Save(&HSTRING::from(staged.as_ref() as &Path), false)?;
+        }
+        Ok(Some(staged))
+    })?;
+    let Some(staged) = staged else { return Ok(()) };
+    ensure!(
+        is_regular(&std::fs::symlink_metadata(path)?)
+            && same_file::Handle::from_path(path)? == original
+            && std::fs::read(path)? == data,
+        "The desktop shortcut changed while updating the icon."
+    );
+    drop(original);
+    staged.persist(path).context("Updating the launcher shortcut icon")?;
+    let notify = HSTRING::from(path);
+    // SAFETY: SHCNF_PATHW treats the item as a NUL-terminated path.
+    unsafe { SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(notify.as_ptr().cast()), None) };
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) fn customize(path: &Path) -> Result<()> {
     with_link(|link, file| {
@@ -207,4 +270,44 @@ fn shell_link_has_the_launcher_icon_and_working_directory() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn changing_the_launcher_icon_preserves_arguments_and_other_shortcuts() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("vodka-reborn-launcher.exe");
+    std::fs::write(&exe, b"fixture").unwrap();
+    let other_exe = dir.path().join("other.exe");
+    std::fs::write(&other_exe, b"fixture").unwrap();
+    let path = dir.path().join(NAME);
+    write(&path, &exe, Entry::QuickPlay).unwrap();
+    let elsewhere = dir.path().join("Other.lnk");
+    write(&elsewhere, &other_exe, Entry::Launcher).unwrap();
+    let before = std::fs::read(&elsewhere).unwrap();
+    set_launcher_icon(&elsewhere, &exe, || panic!("A foreign shortcut must be ignored")).unwrap();
+    assert_eq!(std::fs::read(&elsewhere).unwrap(), before);
+    for name in ["tidal.ico", "obsidian.ico"] {
+        let icon = dir.path().join(name);
+        set_launcher_icon(&path, &exe, || Ok(icon.clone())).unwrap();
+        with_link(|link, file| {
+            let mut target = [0; 1024];
+            let mut folder = [0; 1024];
+            let mut args = [0; 1024];
+            let mut current = [0; 1024];
+            let mut index = -1;
+            unsafe {
+                file.Load(&HSTRING::from(path.as_path()), STGM_READ)?;
+                link.GetPath(&mut target, std::ptr::null_mut(), 0)?;
+                link.GetWorkingDirectory(&mut folder)?;
+                link.GetArguments(&mut args)?;
+                link.GetIconLocation(&mut current, &mut index)?;
+            }
+            assert_eq!(Path::new(&string(&target)), exe);
+            assert_eq!(Path::new(&string(&folder)), dir.path());
+            assert_eq!(string(&args), ARG);
+            assert_eq!(Path::new(&string(&current)), icon);
+            assert_eq!(index, 0);
+            Ok(())
+        }).unwrap();
+    }
 }

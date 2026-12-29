@@ -214,7 +214,8 @@ fn preset_for(raw: &str, wine: bool, driver: impl FnOnce() -> Option<u32>) -> (u
     let requested = match trimmed.as_str() {
         "d" | "4" => 4,
         "e" | "5" => PRESET_E,
-        "f" | "6" | "auto" | "" => PRESET_F,
+        "f" | "6" => PRESET_F,
+        "auto" | "" => PRESET_E,
         // NGX 310.9.16 removed A–C. G–O are reserved, including SR presets.
         _ => return (0, None),
     };
@@ -1089,7 +1090,7 @@ mod tests {
 
     #[test]
     fn rr_preset_f_requires_580_on_known_native_drivers() {
-        for raw in ["", " F "] {
+        for raw in ["f", " F "] {
             for version in [57216, 57999] {
                 assert_eq!(preset_for(raw, false, || Some(version)), (5, Some(version)));
             }
@@ -1097,14 +1098,14 @@ mod tests {
                 assert_eq!(preset_for(raw, false, || Some(version)), (6, None));
             }
         }
-        for (raw, hint) in [("default", 0), ("d", 4), ("E", 5), ("k", 0), ("A", 0), ("g", 0), ("4", 4)] {
+        for (raw, hint) in [("default", 0), ("d", 4), ("E", 5), ("auto", 5), ("", 5), ("k", 0), ("A", 0), ("g", 0), ("4", 4)] {
             assert_eq!(preset_for(raw, false, || panic!("no probe needed")), (hint, None));
         }
     }
 
     #[test]
     fn rr_unknown_driver_and_vkd3d_keep_preset_f_and_respect_explicit_default() {
-        for (raw, hint) in [("", 6), ("default", 0), ("f", 6)] {
+        for (raw, hint) in [("", 5), ("auto", 5), ("default", 0), ("f", 6)] {
             assert_eq!(preset_for(raw, false, || None), (hint, None));
             assert_eq!(preset_for(raw, false, || Some(0)), (hint, None));
             assert_eq!(preset_for(raw, true, || panic!("emulated NVAPI")), (hint, None));

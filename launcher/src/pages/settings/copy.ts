@@ -136,10 +136,10 @@ export const settingCopy: Record<string, SettingCopy> = {
   neural_rendering_adaptive: { label: 'Adaptive Neural Rendering', description: 'Adjusts only the model resolution to maintain the target FPS. Passes and intensity stay as selected.' },
   neural_rendering_min: { label: 'Minimum NR resolution', description: 'Lowest model resolution allowed during heavy scenes. This takes precedence if set above the maximum.' },
   neural_rendering_max: { label: 'Maximum NR resolution', description: 'Highest model resolution allowed when there is GPU time available. Higher values require more VRAM.' },
-  neural_rendering_fps: { label: 'NR target FPS', description: 'Target displayed FPS including frame generation. Without generation this is the real FPS. The frame cap still applies.' },
+  neural_rendering_fps: { label: 'NR target FPS', description: 'Auto follows the frame limit multiplied by frame generation. Choose a fixed target to override Auto. The frame limit still applies.' },
   neural_rendering_scale: {
     label: 'Neural Rendering resolution',
-    description: 'Lower values raise the frame rate, with softer lighting detail.',
+    description: 'Fixed resolution when adaptive rendering is off. Lower values improve speed but soften lighting detail.',
   },
   neural_rendering_passes: { label: 'Neural Rendering passes', impact: { GPU: 3, VRAM: 3 } },
   neural_rendering_style: { label: 'Neural Rendering style' },
@@ -171,7 +171,7 @@ export const settingCopy: Record<string, SettingCopy> = {
   },
   frame_rate: {
     label: 'Frame rate limit',
-    description: 'A steady lower limit feels smoother than an unstable higher frame rate. 120 adds CPU load.',
+    description: 'Caps rendered frames before frame generation. For example, 30 FPS with 2× generation targets 60 displayed FPS.',
     impact: { CPU: 2 },
   },
   frame_pacing: {
@@ -193,7 +193,6 @@ export const settingCopy: Record<string, SettingCopy> = {
   hdr_brightness: { label: 'Picture brightness', description: 'Overall picture brightness in HDR.' },
   perf_overlay: { label: 'Performance overlay' },
   panel_scale: { label: 'Performance overlay size' },
-  menu_key: { label: 'Settings menu key' },
   first_person_key: { label: 'First-person key' },
   panel_key: { label: 'Performance overlay key' },
   perf_alerts: { label: 'Performance alerts' },
@@ -285,13 +284,13 @@ export const settingCopy: Record<string, SettingCopy> = {
     tag: 'Beta',
   },
   rain_fix: {
-    label: 'Rain fix override (F10)',
-    description: 'The in-game F10 override is active. Reset it to use Rain fix above.',
+    label: 'Rain fix override',
+    description: 'The in-game override is active. Reset it to use Rain fix above.',
   },
   rainFix: {
     label: 'Rain fix',
     description:
-      'Restores missing rain in free roam. Mission weather is not changed. The F10 menu can change this in game.',
+      'Restores missing rain in free roam. Mission weather is not changed.',
     tag: 'Beta',
   },
   ultimateEdition: { label: 'Ultimate Edition', description: 'Turn on if you own it.' },

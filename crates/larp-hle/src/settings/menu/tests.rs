@@ -1103,7 +1103,7 @@ fn color_filter_changes_live_and_saves_percent_choices() {
     let item = Item::Option("color_filter");
     select(&mut s, Tab::Graphics, item);
     assert!(s.menu.items.contains(&Some(item)));
-    for expected in [25, 50, 75, 100] {
+    for expected in (5..=100).step_by(5) {
         assert!(act(&mut s, Action::Step(1), Instant::now()));
         assert_eq!(larp_gpu::color_filter::reduction_percent(), expected);
         assert!(act(&mut s, Action::Release, Instant::now()));

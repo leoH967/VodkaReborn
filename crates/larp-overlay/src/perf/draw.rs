@@ -5,13 +5,15 @@ use crate::{Canvas, Picture, Point, Rect, Rgb, Theme, widgets};
 
 impl Layout<'_> {
     pub fn draw(self, t: &Theme, scale: f32, opacity: u32) -> Picture {
-        let mut canvas = Canvas::panel(self.size, scale, t.bg, opacity);
+        let compact = matches!(self.blocks.first(), Some((_, Block::Capsule(_))));
+        let mut canvas = super::capsule::glass(self.size, scale, t, opacity);
         for (r, block) in self.blocks {
             let y = r.center().y;
             match block {
+                Block::Capsule(view) => super::capsule::draw(&mut canvas, t, view),
                 Block::Header(version) => {
-                    widgets::logo(&mut canvas, t, Point::new(r.x, r.y), ROW);
-                    let brand = TextStyle::new(Face::ItalicBlack, 15.0);
+                    super::capsule::emblem(&mut canvas, t, r.x, y, ROW);
+                    let brand = TextStyle::new(Face::SemiBold, 15.0);
                     let end = left(&mut canvas, r.x + ROW + 7.0, y, "Vodka Reborn", brand, t.fg);
                     let version = fit(version, VALUE, r.right() - end - 10.0);
                     right(&mut canvas, r.right(), y, &version, VALUE, t.muted);
@@ -21,7 +23,11 @@ impl Layout<'_> {
                 Block::Graph(view) => graph::draw(&mut canvas, t, r, view),
                 Block::Lows(lows) => trio(&mut canvas, t, r, lows),
                 Block::Limiter { heading, tip, urgent } => {
-                    canvas.surface(r, 0.0, t.surface);
+                    let strip = Rect::new(6.0, r.y, r.width - 12.0, r.height);
+                    let tint = if urgent { t.warn } else { t.accent };
+                    canvas.frost(strip, 12.0, t.surface.mix(tint, 0.07), t.panel);
+                    canvas.rim(strip, 12.0, t.line_strong, t.line);
+                    canvas.rounded(Rect::new(8.0, r.y + 11.0, 2.5, r.height - 22.0), 1.25, tint);
                     let mut middle = r.y + 9.0 + ROW / 2.0;
                     for line in heading {
                         left(&mut canvas, PAD, middle, &line, TITLE, if urgent { t.warn } else { t.fg });
@@ -35,7 +41,7 @@ impl Layout<'_> {
                 Block::Meter { label, value, fraction, warn } => {
                     let bar = Rect::new(r.x + 106.0, y - 2.5, r.width - 106.0 - 72.0, 5.0);
                     if let Some(f) = fraction.filter(|f| f.is_finite()) {
-                        widgets::meter(&mut canvas, t, bar, f.clamp(0.0, 1.0), false);
+                        widgets::meter(&mut canvas, t, bar, f.clamp(0.0, 1.0), label == "GPU");
                     }
                     left(&mut canvas, r.x, y, label, LABEL, t.muted);
                     let colour = if warn { t.warn } else { t.fg };
@@ -51,8 +57,7 @@ impl Layout<'_> {
                 Block::Divider => canvas.fill(r, t.line),
             }
         }
-        canvas.outline(Rect::new(0.0, 0.0, self.size.width, self.size.height), 10.0, 1.0, t.line);
-        canvas.finish(10.0)
+        super::capsule::finish(canvas, t, self.size, if compact { 26.0 } else { 19.0 })
     }
 }
 
@@ -67,28 +72,30 @@ pub(super) fn right(c: &mut Canvas, x: f32, y: f32, text: &str, style: TextStyle
 }
 
 fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>) {
-    let units = TextStyle::new(Face::ItalicBold, 16.0);
-    let number = TextStyle::new(Face::Bold, 22.0);
-    let label = TextStyle::new(Face::Bold, 13.5);
+    let units = TextStyle::new(Face::Bold, 14.0);
+    let base = TextStyle::new(Face::Bold, 24.0);
     let digits = |fps: f32| format!("{:.0}", fps.clamp(0.0, 9999.0));
-    let real = real.map(digits);
-    let side = real.as_ref().map_or(0.0, |value| {
-        measure(value, number) + 5.0 + measure("real FPS", label)
-    });
-    let available = r.width - 8.0 - side.max(measure("FPS", units));
     let displayed = digits(displayed);
-    let mut style = TextStyle::new(Face::ItalicBlack, 50.0);
-    style.size *= (available / measure(&displayed, style)).min(1.0);
-    let x = left(c, r.x, r.center().y - 0.5, &displayed, style, t.fg) + 8.0;
-    if let Some(value) = real {
-        left(c, x, r.y + 8.5, "FPS", units, t.muted);
-        // Both runs share the baseline of the lower line in the mock.
-        let base = r.bottom() - 6.0;
-        let advance = c.text(Point::new(x, base), &value, number, t.fg);
-        c.text(Point::new(x + advance + 5.0, base), "real FPS", label, t.muted);
-    } else {
-        left(c, x, r.bottom() - 10.0, "FPS", units, t.muted);
+    let mut right_edge = r.right();
+    let baseline_y = r.bottom() - 5.0;
+    if let Some(real) = real {
+        // Keep the rendered rate anchored to the right as displayed FPS
+        // crosses powers of ten. The divider separates the two readouts.
+        let real = digits(real);
+        let label = "Base FPS";
+        let width = measure(label, LABEL).max(measure("9999", base));
+        let centre = r.right() - width / 2.0;
+        left(c, centre - measure(label, LABEL) / 2.0, r.y + 8.0, label, LABEL, t.muted);
+        left(c, centre - measure(&real, base) / 2.0, r.bottom() - 10.0, &real, base, t.fg);
+        let split = r.right() - width - 13.0;
+        c.fill(Rect::new(split, r.y + 3.0, 1.0, r.height - 6.0), t.line_strong);
+        right_edge = split - 12.0;
     }
+    let mut style = TextStyle::new(Face::Bold, 47.0);
+    let space = right_edge - r.x - 7.0 - measure("FPS", units);
+    style.size *= (space / measure(&displayed, style)).min(1.0);
+    let width = c.text(Point::new(r.x, baseline_y), &displayed, style, t.fg);
+    c.text(Point::new(r.x + width + 7.0, baseline_y), "FPS", units, t.accent_ink(t.surface));
 }
 
 pub(super) fn low(ms: f32) -> String {
@@ -115,7 +122,13 @@ fn resolution(c: &mut Canvas, t: &Theme, r: Rect, render: Option<([u32; 2], [u32
     let mut end = r.right();
     if let Some(fg) = fg {
         let width = if render.is_some() { r.width * 0.4 } else { r.width };
-        end = right(c, end, y, &fit(&badge(fg), VALUE, width), VALUE, t.fg) - 10.0;
+        let value = fit(&badge(fg), VALUE, width - 15.0);
+        let w = measure(&value, VALUE) + 15.0;
+        let chip = Rect::new(end - w, r.y - 1.0, w, r.height + 2.0);
+        let fill = t.panel.mix(t.accent, 0.12);
+        c.surface(chip, chip.height / 2.0, fill);
+        right(c, end - 7.5, y, &value, VALUE, t.accent_ink(fill));
+        end = chip.x - 8.0;
     }
     if let Some(([w, h], [ow, oh])) = render {
         let from = fit(&format!("{w}×{h}"), VALUE, (end - r.x) * 0.5);
@@ -125,17 +138,19 @@ fn resolution(c: &mut Canvas, t: &Theme, r: Rect, render: Option<([u32; 2], [u32
 }
 
 fn trio(c: &mut Canvas, t: &Theme, r: Rect, lows: Lows) {
-    let labels = ["1% low", "0.1% low", "Longest, last minute"];
+    let labels = ["1% low", "0.1% low", "Peak / 60 s"];
     let figures = [low(lows.one_percent_ms), low(lows.tenth_percent_ms), format!("{:.1} ms", lows.longest_ms)];
-    let widths = labels.map(|s| measure(s, LABEL));
-    let gap = (r.width - widths.iter().sum::<f32>()) / 2.0;
-    let style = TextStyle::new(Face::Bold, 16.0);
-    let mut x = r.x;
-    for ((label, value), width) in labels.into_iter().zip(figures).zip(widths) {
-        left(c, x, r.y + ROW / 2.0, label, LABEL, t.muted);
-        let value = fit(&value, style, (r.right() - x).min(width + gap - 4.0));
-        left(c, x, r.bottom() - ROW / 2.0, &value, style, t.fg);
-        x += width + gap;
+    let width = r.width / 3.0;
+    let style = TextStyle::new(Face::Bold, 17.0);
+    for (i, (label, value)) in labels.into_iter().zip(figures).enumerate() {
+        let x = r.x + width * i as f32;
+        let middle = x + width / 2.0;
+        if i > 0 {
+            c.fill(Rect::new(x - 0.5, r.y + 4.0, 1.0, r.height - 8.0), t.line);
+        }
+        let value = fit(&value, style, width - 6.0);
+        left(c, middle - measure(label, LABEL) / 2.0, r.y + ROW / 2.0, label, LABEL, t.muted);
+        left(c, middle - measure(&value, style) / 2.0, r.bottom() - ROW / 2.0, &value, style, t.fg);
     }
 }
 
@@ -183,7 +198,7 @@ mod tests {
         for row in rows {
             assert!(row[264..].iter().all(|pixel| *pixel == theme.bg.0));
         }
-        // The real rate and its label both occupy the bottom line.
+        // The base rate remains in its own right-hand column.
         let ink = |x| picture.pixels.chunks_exact(280).skip(18).any(|row| row[x] != theme.bg.0);
         assert!((250..264).any(ink));
     }

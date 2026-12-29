@@ -1,0 +1,268 @@
+/* Keep depth on groups. Rows share a surface and use a single fine divider. */
+:is(.system-page, .bench-page, .guided-setup) {
+  --pad: clamp(14px, 1.7vw, 22px);
+  --section-gap: var(--gap);
+  --hairline: color-mix(in srgb, var(--fg) 11%, transparent);
+  --tint: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.system-page .page-cols {
+  gap: var(--section-gap);
+}
+:is(.system-page, .bench-page, .guided-setup) .page-head {
+  align-items: center;
+  margin: 0 0 var(--section-gap);
+  padding: 0;
+}
+:is(.system-page, .bench-page) .card-head {
+  align-items: center;
+  margin-bottom: 6px;
+}
+:is(.system-page, .bench-page) .card-head .card-title,
+:is(.system-page, .bench-page) .side-card h2 {
+  padding: 0;
+  margin: 0;
+  font: 650 16px/1.35 var(--font-sans);
+  letter-spacing: -.015em;
+}
+:is(.system-page, .bench-page) .side-card > h2 + p {
+  margin-top: 7px;
+}
+.system-page .side-card > p {
+  font: 400 13px/1.5 var(--font-sans);
+  color: var(--fg-muted);
+}
+:is(.system-page, .bench-page) .side-card,
+.system-page .page-main > :is(#play-facts, section),
+.system-page #runtime-section > section,
+.bench-page .card,
+.guided-setup :is(.setup-steps, .rb-sharing, .runner-setup, .setup-pc-note) {
+  min-width: 0;
+  padding: var(--pad);
+  border: 0;
+  border-radius: calc(var(--r) + 6px);
+  background: var(--glass);
+  box-shadow: var(--sheen);
+}
+
+#canvas .system-page .runtime-row {
+  border-color: var(--hairline);
+  gap: 10px;
+  padding-block: 14px;
+  min-height: 0;
+}
+#canvas .system-page .runtime-row:last-child {
+  padding-bottom: 0;
+  border: 0;
+}
+.system-page .runtime-title,
+.system-page .fact-item h3 { font: 600 14px/1.45 var(--font-sans); }
+.system-page .runtime-detail,
+.system-page .fact-item p { font-size: 13px; font-weight: 400; }
+.system-page .runtime-info { gap: 3px; }
+
+/* Health. The overview stays glanceable while paths and long driver versions
+   can wrap. Status is always conveyed in text or by a distinct symbol. */
+#canvas .system-hardware {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) .9fr 1fr 1fr minmax(0, 1.4fr);
+  padding: var(--pad);
+  margin: 0 0 var(--section-gap);
+  gap: 14px 0;
+  border: 0;
+  border-radius: calc(var(--r) + 6px);
+  background: linear-gradient(105deg, var(--tint), transparent 75%), var(--glass);
+  box-shadow: var(--sheen);
+}
+.system-hardware > div { padding-inline-end: 12px; min-width: 0; }
+.system-hardware > div + div { border-inline-start: 1px solid var(--hairline); padding-inline-start: 16px; }
+#canvas .system-hardware dt { font-size: 12px; font-weight: 500; }
+#canvas .system-hardware dd {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 4px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.system-page .page-main { display: grid; gap: var(--section-gap); }
+#canvas #play-facts .fact-item {
+  min-height: 56px;
+  padding-block: 9px;
+  border-color: var(--hairline);
+  gap: 12px;
+}
+#canvas #play-facts .fact-item:first-child { padding-top: 0; }
+#canvas #play-facts .fact-item:last-child { padding-bottom: 0; border: none; }
+.system-page .fact-item > div { min-width: 0; }
+.system-page .fact-item > .btn {
+  height: auto;
+  min-height: 32px;
+  max-width: 22ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.system-page .fact-mark, .system-page .fact-mark svg { transform: none; }
+.system-page .fact-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.system-page #passed-checks summary { padding-bottom: 0; flex-wrap: wrap; font-size: 14px; }
+.system-page #passed-checks summary span { color: var(--accent); margin-inline-start: auto; }
+.system-page #runtime-section > section { margin-top: var(--section-gap); }
+.system-page .component-status {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.system-page .component-menu { border-color: var(--rim); border-radius: var(--r); box-shadow: var(--sheen); }
+.system-page .runtimes-dir { margin-top: 14px; }
+
+/* Keep prerequisites beside the start action in reading order. Independent
+   options and variants use two columns whenever there is room for both. */
+.bench-page .bench-head { gap: 12px; }
+.bench-page .bench-brand img { width: 44px; height: 44px; border-radius: 12px; }
+.bench-page .bench-head .bench-link { text-decoration: none; }
+.bench-page .bench-status {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: var(--section-gap);
+  padding-block: 12px;
+}
+.bench-page .bench-status > p { flex: 1 1 240px; margin: 0; }
+.bench-page .bench-status > p + .btn { margin: 0; }
+.bench-page > .setting-desc { margin-bottom: 12px; }
+.bench-page .bench-main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--section-gap);
+}
+.bench-page > .card { margin-top: var(--section-gap); }
+.bench-page :is(.bench-body, .bench-hint, .bench-table-wrap, .bench-report-actions) { padding-inline: 0; }
+.bench-page :is(.bench-body, .bench-report-actions, .bench-table-wrap) { padding-bottom: 0; }
+.bench-page .bench-history { margin-inline: 0; border-color: var(--hairline); border-radius: var(--r); }
+.bench-page .bench-body .setting-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 10px;
+  padding-block: 7px;
+  min-height: 46px;
+  border-color: var(--hairline);
+}
+.bench-page .bench-body .setting-row > :last-child { max-width: 100%; justify-self: end; }
+.bench-page .bench-body .setting-row + .setting-desc { margin-top: 12px; }
+.bench-page .bench-variant { border-color: var(--hairline); }
+.bench-page .bench-variant-name { white-space: normal; overflow-wrap: anywhere; max-width: 75%; }
+.bench-page .bench-toggle:hover { color: var(--accent); }
+.bench-page .bench-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow-wrap: anywhere; }
+.bench-page .bench-facts dd { text-align: end; font-weight: 550; }
+.bench-page .bench-pick { border-radius: 7px; }
+.bench-report .card-head { padding: 16px 18px 0; align-items: center; }
+.bench-report .card-title { padding: 0; }
+
+/* Logs remain selectable and dense. Only the scrolling output is darkened,
+   never the search box, filter counts or toolbar. */
+#canvas.is-console .log-header-actions { justify-content: flex-end; }
+#canvas.is-console .console-shell { gap: 10px; }
+#canvas.is-console .console-toolbar .search-wrap { flex: 1 1 200px; }
+#canvas.is-console .console-surface {
+  border: 0;
+  border-radius: calc(var(--r) + 4px);
+  box-shadow: var(--sheen);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+#canvas.is-console .console-output { border-radius: inherit; }
+#canvas.is-console .log-row { padding-block: 2px; }
+#canvas.is-console .log-row[data-level=error] { background-color: color-mix(in srgb, var(--danger) 7%, transparent); }
+#canvas.is-console .log-row:hover { background-color: var(--surface); }
+#canvas.is-console .filter-pill-count { font-variant-numeric: tabular-nums; }
+
+/* Onboarding. Keep the checklist primary and the opt-in folder sharing panel
+   visible without displacing the first required action below the fold. */
+#canvas .guided-setup {
+  display: grid;
+  gap: var(--section-gap);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1160px;
+  margin-inline: auto;
+  padding: 0;
+}
+.guided-setup .page-head { margin-bottom: 0; }
+.guided-setup .setup-steps { padding-block: 4px; container-type: inline-size; }
+.guided-setup .setup-step {
+  padding-block: 16px;
+  border-color: var(--hairline);
+}
+.guided-setup .setup-step:last-child { border: 0; }
+.guided-setup .step-num { border-radius: 50%; }
+.guided-setup .step-copy small { font-size: 13px; }
+.guided-setup .setup-step.now .step-num { box-shadow: 0 0 0 4px var(--tint); }
+.guided-setup .rb-sharing { margin: 0; }
+.guided-setup .rb-sharing > div { flex-wrap: wrap; gap: 10px; }
+.guided-setup .rb-sharing > div:first-child strong { font-size: 16px; font-weight: 650; }
+.guided-setup .rb-sharing > div:not(:first-child) {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-color: var(--hairline);
+}
+.guided-setup .rb-sharing > div > span { flex: 1 1 180px; font-weight: 600; }
+.guided-setup .rb-sharing p { margin-top: 8px; font-size: 13px; }
+.guided-setup .rb-sharing small { margin-top: 3px; font-weight: 400; }
+.guided-setup .setup-pc-note { padding-block: 10px; }
+@media (min-width: 850px) {
+  #canvas .guided-setup:has(.rb-sharing) { grid-template-columns: minmax(0, 1fr) 35%; }
+  .guided-setup .page-head { grid-column: 1 / -1; }
+  .guided-setup .rb-sharing { grid-column: 2; grid-row: 2 / 4; }
+  .guided-setup .setup-pc-note { grid-column: 1; }
+}
+@media (max-width: 760px) {
+  #canvas .system-hardware { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .system-hardware > div + div { border: 0; padding-inline-start: 0; }
+  .bench-page .bench-main .setting-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .bench-page .bench-actions, .bench-page .bench-report-actions { flex-wrap: wrap; }
+}
+
+/* Scale the diagnostic tools with the rest of the window, including the
+   text-heavy log viewer. Keep the launcher scale preference independent. */
+#section-tabs, #canvas:is([data-screen=System],[data-screen=Benchmark],[data-screen=Logs]) #pane, .guided-setup {
+  zoom:clamp(1, calc(100vw / 1470px), 2.15);
+  --gap:20px;
+  --gutter:30px;
+  --side:300px;
+  --toggle:22px;
+}
+#section-tabs { margin:12px var(--gutter) 0; padding:0; min-height:0; }
+#section-tabs .tab-track { width:fit-content; padding:4px; background:var(--glass); box-shadow:var(--sheen); backdrop-filter:blur(12px); border-radius:99px; }
+#section-tabs .tab { font:400 15px/1.25 var(--font-sans); color:var(--fg-muted); }
+#section-tabs .tab[aria-selected=true] { font-weight:600; }
+#canvas :is(.system-hardware,.system-page .side-card,.system-page .page-main > section,
+#play-facts,#runtime-section > section,.bench-page .card,.guided-setup .setup-steps,.guided-setup .rb-sharing,
+.guided-setup .setup-pc-note,.bench-status) {
+  backdrop-filter:blur(12px);
+  background:linear-gradient(150deg,#ffffff0c,transparent),#15162291;
+}
+#canvas .system-page .btn, #canvas .bench-page .btn { border-radius:8px; }
+#canvas .bench-page .switch { --toggle:23px; }
+
+
+/* Inline-size containment on the steps needs a definite width from the pane. */
+#canvas #pane:has(> .guided-setup) {
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+#canvas .guided-setup {
+  width: 100%;
+  min-width: 0;
+}
+#canvas .guided-setup > * { min-width: 0; }
+#canvas .guided-setup .page-head {
+  padding: 18px 24px;
+  background: var(--glass);
+  backdrop-filter: var(--frost);
+  border-radius: 20px;
+  box-shadow: var(--sheen);
+}

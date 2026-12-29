@@ -22,7 +22,7 @@ registerHooks({
     return next(specifier.startsWith('.') && !specifier.endsWith('.ts') ? specifier + '.ts' : specifier, context)
   },
 })
-const { settingsSections, startOnly, parents } = await import('../src/pages/settings/sections.ts')
+const { settingsSections, startOnly, parents, groups } = await import('../src/pages/settings/sections.ts')
 const { renderChoices } = await import('../src/ui.ts')
 const { highlighted, matchesTerms, searchAliases, searchTerms } = await import('../src/pages/settings/search.ts')
 const rust = path => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -138,7 +138,7 @@ test('each editable launcher, title, path and binding setting has exactly one se
   const actions = [...bindings.match(/const ACTION_KEYS:[^=]+= &(\[[^;]+\]);/)[1].matchAll(/"(\w+)"/g)].map(m => m[1])
   const expected = [
     // The buttons' options are set through the actions of Controller buttons.
-    ...[...launchFields, ...pathFields, ...definitions].map(f => f.key).filter(key => !key.startsWith('controller_remap_')),
+    ...[...launchFields, ...pathFields, ...definitions].map(f => f.key).filter(key => key !== 'menu_key' && !key.startsWith('controller_remap_')),
     ...padActions.map((_, at) => padKey(at)),
     ...actions, ...Object.keys(bindingDefaults),
     'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'buttons', 'preset', 'driverProfile',
@@ -255,20 +255,24 @@ test('both curve controls select Linear for missing and explicit linear values',
 
 test('percentage sliders round-trip runtime choices and respect custom defaults', () => {
   assert.deepEqual([...percentageKeys].sort(), [
-    'color_filter', 'crowd_density', 'draw_scale', 'left_stick_sensitivity', 'neural_rendering_max', 'neural_rendering_min',
+    'color_filter', 'crowd_density', 'draw_scale', 'left_stick_sensitivity', 'neural_rendering_fps', 'neural_rendering_max', 'neural_rendering_min',
     'neural_rendering_scale', 'panel_scale', 'right_stick_sensitivity', 'traffic_density',
   ])
   for (const key of percentageKeys) {
     const block = title.split('key: "' + key + '"')[1].split('when:')[0]
     const named = block.match(/choices: (\w+)/)
     const source = named ? title.split('const ' + named[1] + ':')[1].split('];')[0] : block
-    const choices = controls.percentageChoices([...source.matchAll(/c\("(\d+%)"/g)].map(m => m[1]))
+    const choices = controls.percentageChoices([...source.matchAll(/c\("(\d+%?)"/g)].map(m => m[1]))
     if (key.endsWith('_stick_sensitivity')) {
       assert.deepEqual(choices, [
         '25%', '50%', '60%', '70%', '80%', '90%', '100%', '110%', '120%', '130%', '140%', '150%', '175%', '200%',
       ], key)
     }
-    if (key.startsWith('neural_rendering_')) {
+    if (key === 'neural_rendering_fps') {
+      assert.equal(choices.length, 33)
+      assert.equal(choices[0], '15')
+      assert.equal(choices.at(-1), '240')
+    } else if (key.startsWith('neural_rendering_')) {
       assert.deepEqual(choices, Array.from({ length: 76 }, (_, i) => (i + 25) + '%'), key)
     } else {
       assert.ok(choices.length >= 5)
@@ -280,7 +284,7 @@ test('percentage sliders round-trip runtime choices and respect custom defaults'
       assert.equal(slider.isDefault, false)
       assert.equal(slider.max, choices.length - 1)
     }
-    const fallback = key === 'color_filter' ? '0%' : key === 'neural_rendering_min' ? '25%' : undefined
+    const fallback = key === 'neural_rendering_fps' ? '40' : key === 'color_filter' ? '0%' : key === 'neural_rendering_min' ? '25%' : undefined
     const auto = percentageSlider(choices, 'default', fallback)
     const defaultValue = fallback ?? '100%'
     assert.equal(auto.text, defaultValue)
@@ -410,9 +414,9 @@ function captureKey(keys, index, token) {
 
 test('shortcuts share aliases and release F7 when disabled', () => {
   const values = { menu_key: 'f1', panel_key: 'f2', first_person_key: 'off' }
-  assert.equal(shortcutConflict(values, '0x70'), true)
+  assert.equal(shortcutConflict(values, '0x70'), false)
   assert.equal(shortcutConflict(values, 'F2', 'menu_key'), true)
-  assert.equal(shortcutConflict(values, 'F1', 'panel_key'), true)
+  assert.equal(shortcutConflict(values, 'F1', 'panel_key'), false)
   assert.equal(shortcutConflict(values, 'F7'), false)
   assert.equal(shortcutConflict({}, '0x76'), true)
 })
@@ -466,7 +470,7 @@ function resetFixture() {
     boot: { defaultLaunch: { console: 'series-s', resolution: 'default' } },
     values: { frame_rate: '30', draw_scale: '85%', bvh_quality: 'high' }, pendingSettingWrites: { frame_rate: '60' },
     bindingDefaults, bindingChanged, bindingsState: { ...bindingDefaults, invertY: true, keys: defaultKeys },
-    hasCustomTokenOverrides: () => false, detectActivePreset: () => 'ember', readUiScale: () => 'auto',
+    hasCustomTokenOverrides: () => false, detectActivePreset: () => 'obsidian', readUiScale: () => 'auto',
     activeConsoleProfile: () => 'series-x', clearTrimUndo(all) { state.cleared = all },
     confirmSection: async () => false, saveConfig: () => calls.push('config'),
     flushSettingWrites: () => calls.push({ ...state.pendingSettingWrites }), drawSettingsTabContent() {},
@@ -638,7 +642,7 @@ test('picker labels reflect controller events and TAA flags, and preset help des
   const weather = launchFields.find(f => f.key === 'weatherFix')
   assert.equal(weather.description, settingCopy.weatherFix.description)
   assert.match(weather.description, /turn it off for the hurricane mission.*stop progressing/i)
-  assert.equal(settingCopy.rain_fix.label, 'Rain fix override (F10)')
+  assert.equal(settingCopy.rain_fix.label, 'Rain fix override')
   assert.match(settingCopy.sync_interval.description, /limit is off/)
   assert.match(settingCopy.sprintMode.description, /controller layout/)
 })
@@ -785,10 +789,10 @@ test('setting announcements include just the label and value while the visible d
   }
   runInNewContext(launcherScript(fn.getText().replace(/^export /, '')), s)
   const row = { dataset: { rowKey: 'rain_fix' }, classList: { add() {}, contains: () => false },
-    querySelector: selector => selector === '.setting-label' ? { textContent: 'Rain fix override (F10)' } : null,
+    querySelector: selector => selector === '.setting-label' ? { textContent: 'Rain fix override' } : null,
     querySelectorAll: () => [] }
   s.showRow(row)
-  assert.equal(live.textContent, 'Rain fix override (F10) · Off')
+  assert.equal(live.textContent, 'Rain fix override · Off')
   assert.match(info.innerHTML, /Override active/)
   assert.equal(inspector.scrollTop, 0)
   inspector.scrollTop = 50
@@ -911,7 +915,7 @@ test('settings redraw stays at the top and keeps the selected row in place once 
     el: id => id === 'settings-content' ? host : {}, searchTerms: () => [], settingsSections: () => [],
     document: { createDocumentFragment: () => ({ childElementCount: 1 }) },
     currentFit: () => ({}), replaceSettingsRows: () => next, syncSettingsCounts() {}, showRow() {},
-    drawGraphicsTop() {}, showPreset() {}, drawVramCard() {},
+    drawGraphicsTop() {}, showPreset() {}, drawVramCard() {}, drawSectionJump() {},
     renderInspectorNotes: () => '', focusRow() {}, updateSyncPill() {}, updateChrome() {}, watchPadLook() {},
   }
   runHandlers(s, 'drawSettingsTabContent')
@@ -970,4 +974,36 @@ test('only zero keyboard gas rise displays Off', () => {
   for (const ms of [1, 100, 150, 300, 400]) assert.equal(nearestGasRamp(ms), '300')
   assert.equal(nearestGasRamp(401), '500')
   assert.equal(nearestGasRamp(5000), '1500')
+})
+
+test('Graphics places every Neural Rendering and Path Tracing control once, under Experimental', () => {
+  const display = groups.graphics
+  const rendered = display.flatMap(([, keys]) => keys)
+  assert.equal(new Set(rendered).size, rendered.length)
+  for (const key of groups.display.flatMap(([, keys]) => keys)) assert.ok(!rendered.includes(key), key)
+  for (const pair of [['upscaler', 'upscaler_mode'], ['frame_generation', 'frame_generator'], ['ray_reconstruction', 'rrPreset']]) {
+    assert.ok(display.some(([, keys]) => pair.every(key => keys.includes(key))), pair.join(', '))
+  }
+  for (const key of ['pathTracing', ...controls.neuralRenderingFields]) {
+    const locations = display.filter(([, keys]) => keys.includes(key)).map(([label]) => label)
+    assert.deepEqual(locations, ['Experimental'], key)
+  }
+})
+
+test('Adaptive NR automatic target is base cap multiplied by supported FG, with a separate manual value', () => {
+  assert.equal(controls.adaptiveTargetFps('30', '3x'), 90)
+  assert.equal(controls.adaptiveTargetFps('60', '2x'), 120)
+  assert.equal(controls.adaptiveTargetFps('default', 'off'), 60)
+  assert.equal(controls.adaptiveTargetFps('120', '4x'), 480)
+  assert.equal(controls.adaptiveTargetFps('30', '4x', true), 60)
+  const choices = controls.segmentedTitleControls.neural_rendering_fps
+  assert.deepEqual(choices[0].matches, ['default', 'auto'])
+  assert.equal(choices.find(x => x.value === '40').label, '40')
+})
+
+test('common shortcuts find their settings even with no native description', () => {
+  for (const [query, key] of [['fps cap', 'frame_rate'], ['wallpaper', 'theme'], ['FG', 'frame_generation'],
+    ['PT', 'pathTracing'], ['adaptive NR', 'neural_rendering_adaptive']]) {
+    assert.ok(matchesTerms(searchAliases(key), searchTerms(query)), query)
+  }
 })

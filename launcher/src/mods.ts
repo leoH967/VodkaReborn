@@ -31,19 +31,21 @@ export type ModChange =
 export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean,
   { checks, progress }: { checks?: ModChecks; progress?: string } = {}) {
   const refresh = `<button type="button" class="btn" id="mods-refresh" data-action="mods-refresh">${icons.refresh}${esc(t('Refresh'))}</button>`
-  if (!list) return refresh
-  const openButton = (kind: string, label: string, style = '') =>
-    `<button type="button" class="btn ${style}" data-action="mods-open" data-folder="${kind}" id="mods-open-${kind}">${icons.folder}${esc(label)}</button>`
+  const browse = `<button type="button" class="btn lens mod-browse" data-rb="browse"><span>${esc(t('Browse mods'))}</span>${icons.arrowRight}</button>`
+  if (!list) return `<div class="mods-page"><div class="mod-buttons rb-actions">${refresh}${browse}</div></div>`
+  const openButton = (kind: string, label: string) =>
+    `<button type="button" class="btn" data-action="mods-open" data-folder="${kind}" id="mods-open-${kind}">${icons.folder}${esc(label)}</button>`
   function folder(kind: string, path: string, title: string) {
-    return `<div class="mod-folder">
+    return `<div class="mod-folder${kind === 'plugins' || kind === 'scripts' ? ' frost' : ''}">
       <div><strong>${esc(title)}</strong><bdi class="mod-path" dir="ltr">${esc(path)}</bdi></div>
-      ${openButton(kind, t('Open folder'), 'ghost')}
+      ${openButton(kind, t('Open folder'))}
     </div>`
   }
   function row(label: string, change: ModChange, checked: boolean, note = '', locked = false) {
     const key = encodeURIComponent(JSON.stringify(change))
     const path = change.kind === 'file' ? change.path : ''
-    return `<label class="mod-row"${path ? ` title="${esc(path)}"` : ''}><span><bdi>${esc(label)}</bdi>${note ? `<small>${esc(note)}</small>` : ''}</span>
+    const panel = change.kind === 'vise' || (change.kind === 'plugin' && change.name.toLowerCase() === 'reborn-settings.asi')
+    return `<label class="mod-row${panel ? ' frost' : ''}"${path ? ` title="${esc(path)}"` : ''}><span><bdi>${esc(label)}</bdi>${note ? `<small>${esc(note)}</small>` : ''}</span>
       ${renderSwitch('mod', key, label, checked, busy || locked)}</label>`
   }
   const disabled = nativeOff || list.noMods
@@ -51,7 +53,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
   const linked = Object.values(sources).some(Boolean)
   function entry(file: ModFile, toggle: string) {
     const path = file.path
-    const remove = `<button type="button" class="btn sm ghost rb-uninstall" data-action="mods-uninstall" data-path="${esc(path)}" data-name="${esc(file.name)}" ${busy || file.conflict ? 'disabled' : ''}>Uninstall</button>`
+    const remove = `<button type="button" class="btn sm ghost rb-uninstall" data-action="mods-uninstall" data-path="${esc(path)}" data-name="${esc(file.name)}" aria-label="Uninstall ${esc(file.name)}" ${busy || file.conflict ? 'disabled' : ''}>Uninstall</button>`
     if (!path) return toggle
     if (!Object.hasOwn(sources, path)) return `<div class="mod-entry">${toggle}${remove}</div>`
     const source = sources[path]
@@ -94,41 +96,51 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
         : entry(file, row(file.name, { kind, name: file.name }, file.enabled, file.conflict ? conflict : inactive ? paused : '', file.conflict)),
     ).join('')
   }
+  const viseNotice = vise ? `
+      <div class="rb-vise-notice" role="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" aria-hidden="true"><path d="M10.3 3.7a2 2 0 0 1 3.4 0l9 15a2 2 0 0 1-1.7 3H3a2 2 0 0 1-1.7-3zM12 9v5m0 3v.1"/></svg>
+        <div>
+        <strong>${vise.plugins.some(f => f.name.toLowerCase() === 'reborn-settings.asi') ? 'VISE included with Vodka Reborn' : 'VISE already installed'}</strong>
+        <p>Skip the VISE installer. Replacing the loader can break the pause menu. Add .asi mods to Plugins below.</p>
+        ${!vise.enabled ? '<p>Enable VISE below to load plugins.</p>' : ''}
+        </div>
+      </div>` : ''
   const visePanel = vise ? `
-    <section class="mod-group">
-      ${row('VISE', { kind: 'vise' }, vise.enabled, vise.canToggle ? '' : t('Check the VISE installation.'), !vise.canToggle)}
+    <section class="mod-group mod-loader">
+      ${row('VISE', { kind: 'vise' }, vise.enabled, vise.canToggle ? 'Plugin and script loader' : t('Check the VISE installation.'), !vise.canToggle)}
       ${group('plugin', vise.pluginsDir, vise.plugins)}
       ${group('script', vise.scriptsDir, vise.scripts)}
       ${vise.scripts.length ? `<p class="mod-note">${esc(t('Scripts require vise-luau.asi.'))} ${vise.watch ? '' : esc(t('Live reload is off.'))}</p>` : ''}
     </section>` : ''
   const on = list.mods.filter(file => file.enabled && !file.conflict && !file.shadowed).length
+  const summary = !list.mods.length ? t('No native mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length)
   return `<div class="mods-page">
-    ${vise ? `<div class="rb-vise-notice" role="note"><strong>${vise.plugins.some(f => f.name.toLowerCase() === 'reborn-settings.asi') ? 'VISE included with Vodka Reborn' : 'VISE already installed'}</strong>
-      <p>Skip the VISE installer. Replacing the loader can break the pause menu. Add .asi mods to the Plugins folder below.</p>
-      ${!vise.enabled ? '<p>Enable VISE below to load plugins.</p>' : ''}
-    </div>` : ''}
-
-    <div class="page-head">
-      <div><h2>Installed mods</h2><p>${esc(!list.mods.length ? t('No native mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length))}</p></div>
-      ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? 'LARP_NO_MODS=1' : '', list.noMods)}
-    </div>
+    <div class="mod-layout">
     <div class="mod-list">
+    ${browse}
+    ${viseNotice}
     ${busy ? `<p class="callout" role="status">${esc(progress || t('Stop the current operation before changing mods.'))}</p>` : ''}
     ${list.warnings.length ? `<details class="mod-warning"><summary>${esc(t('Check your mod folders.'))}</summary>
       ${list.warnings.map(warning => `<bdi class="mod-path">${esc(t(warning))}</bdi>`).join('')}</details>` : ''}
-    <section class="mod-group${disabled ? ' is-off' : ''}">
-      ${!list.mods.length && list.folders.length ? '<p class="mod-note">Browse mods to install your first mod. Use the switches here to choose what loads next time you play.</p>' : ''}
+    <section class="mod-group mod-native frost${disabled ? ' is-off' : ''}">
+      <div class="mod-head">
+      <h2>Installed mods</h2>
+      ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? summary + ' · LARP_NO_MODS=1' : summary, list.noMods)}
+      </div>
+      ${!list.mods.length && list.folders.length ? `<p class="mod-note">${icons.folder} Browse mods to install your first mod. Use switches to choose what loads next time you play.</p>` : ''}
       ${list.folders.length ? native : `<p class="mod-note">${esc(t('Check the game folder and Vodka Reborn core in Settings → Launcher → Folders.'))}</p>`}
     </section>
     ${visePanel}
-    <div class="mod-buttons rb-actions">
-      ${list.folders.some(dir => dir.default) ? openButton('default', t('Open mods folder')) : ''}
-      ${refresh}
     </div>
+    <aside class="mod-tools lens"><div class="mod-sidebar">
     ${profileBar(list.profiles, busy)}
-    <details class="rb-advanced" ${extra ? 'open' : ''}><summary>${esc(t('Extra mods folder'))}</summary>
+    <div class="mod-maintenance">
+    <h2>Directories &amp; tools</h2>
+    ${list.folders.some(dir => dir.default) ? openButton('default', t('Open mods folder')) : ''}
+    ${refresh}
+    <details class="rb-advanced" ${extra ? 'open' : ''}><summary class="btn">${icons.chevron}${icons.folder}${esc(t('Extra mods folder'))}</summary>
     <div class="mod-folder extra-folder">
-      <div><strong>${esc(t('Extra mods folder'))}</strong>
+      <div>
         <p>${esc(t('Optional. Mods here load first.'))}</p>
         ${extra && !list.folders.some(f => f.path === extra) ? `<bdi class="mod-path" dir="ltr">${esc(extra)}</bdi>` : ''}
       </div>
@@ -137,18 +149,20 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
         <button type="button" id="mods-browse" class="btn" data-action="mods-browse" ${busy ? 'disabled' : ''}>${esc(t('Browse'))}</button>
       </div>
     </div>
-    </details><div class="mod-folder"><p>${esc(t('Check Logs for mods that failed to load.'))}</p>
-      <button type="button" class="btn" data-tab="Logs">${esc(t('Logs'))}</button></div>
-    <details class="rb-advanced" ${linked ? 'open' : ''}><summary>${esc(t('Mod updates'))}</summary>
-    <aside class="side-card">
-
-      <button type="button" class="btn" data-action="mods-check" id="mods-check" ${busy || !linked ? 'disabled' : ''}>${icons.refresh}${esc(t('Check for updates'))}</button>
+    </details>
+    <section class="mod-updates"${Object.keys(sources).length ? '' : ' hidden'}>
+      <h2>${esc(t('Mod updates'))}</h2>
       ${linked ? '' : `<p>${esc(t('Link a public repository to check for stable releases.'))}</p>`}
-
-      <details class="mod-manual"><summary>${esc(t('Add a mod'))}</summary>
-        <p>${esc(t('Only add mods you trust. Copy .dll or .asi files directly into the mods folder.'))}</p>
-      </details>
-    </aside></details></div>
+      <button type="button" class="btn" data-action="mods-check" id="mods-check" ${busy || !linked ? 'disabled' : ''}>${icons.refresh}${esc(t('Check for updates'))}</button>
+    </section>
+    <details class="rb-advanced mod-manual"><summary>${icons.chevron}${esc(t('Add a mod'))}</summary>
+      <p>${esc(t('Only add mods you trust. Copy .dll or .asi files directly into the mods folder.'))}</p>
+    <div class="mod-folder"><p>${esc(t('Check Logs for mods that failed to load.'))}</p>
+      <button type="button" class="btn sm" data-tab="Logs">${esc(t('Logs'))}</button></div>
+    </details>
+    </div>
+    </div>
+    </aside></div>
   </div>`
 }
 
@@ -173,8 +187,11 @@ function profileBar(profiles: ModProfiles | null | undefined, busy: boolean) {
   return `<div class="mod-profiles">
     <h1 id="mod-profile-title">${esc(t('Mod profiles'))}</h1>
     <div class="mod-profile-buttons" role="group" aria-labelledby="mod-profile-title">
-      ${buttons.join('')}
-      <button type="button" class="btn" id="mods-new" data-action="mods-new" ${disabled}>+ ${esc(t('New profile'))}</button>${manage}
+      <details class="profile-choice"><summary class="btn"><span>Profile:</span> <bdi>${esc(active === 'Default' ? t('Default') : active)}</bdi>${icons.chevron}</summary>
+        ${buttons.join('')}
+      </details>
+      ${active === 'Default' ? `<button type="button" class="btn" data-action="mods-new" aria-label="${esc(t('New profile'))}" ${disabled}>+</button>` : ''}
+      <button type="button" class="btn" id="mods-new" data-action="mods-new" ${disabled}><span aria-hidden="true">+</span> ${esc(t('New profile'))}</button>${manage}
     </div>
     <p>${esc(t('Toggles save to this profile automatically. Changes apply next launch.'))}</p>
   </div>`

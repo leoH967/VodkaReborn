@@ -32,7 +32,7 @@ const display = (number, id, name, width = 2560, height = 1440) =>
   ({ id, device: String.raw`\\.\DISPLAY` + number, name, width, height, primary: number === 1, number })
 const twins = [display(1, LEFT, 'DELL U2720Q'), display(2, RIGHT, 'DELL U2720Q')]
 let redraws = 0
-connectViews({ refreshSettingsViewPreservingFocus() { redraws++ }, refreshProfileControls() {}, updateChrome() {} })
+connectViews({ updateQuickGraphics() {}, refreshSettingsViewPreservingFocus() { redraws++ }, refreshProfileControls() {}, updateChrome() {} })
 
 function setup(gameDisplay, displays, gameDisplayName = '') {
   const launch = { console: 'series-x', resolution: 'default', ultrawide: false }
@@ -54,7 +54,7 @@ test('the list names each display once and tells identical monitors apart', () =
   ])
   assert.equal(new Set(gameDisplayOptions().map(([value]) => value)).size, 5)
   assert.deepEqual(selected(renderFieldByKey('gameDisplay')), [['last', 'Last used']])
-  assert.deepEqual(settingsSections([]).find(s => s.id === 'display').keys.slice(0, 2), ['display_mode', 'gameDisplay'])
+  assert.deepEqual(settingsSections([]).find(s => s.id === 'display').keys.slice(0, 4), ['gameDisplay', 'display_mode', 'resolution', 'aspectRatio'])
 })
 
 test('a disconnected choice stays selected and is marked only once the displays are known', () => {

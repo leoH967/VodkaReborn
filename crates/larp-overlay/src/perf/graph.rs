@@ -21,7 +21,7 @@ fn spike_color(t: &Theme) -> Rgb {
     [t.danger, t.warn].into_iter().find(|&c| distinct(c, t.accent) && distinct(c, t.panel)).unwrap_or(t.fg)
 }
 
-fn trace(frames: &[f32], width: f32) -> (Vec<f32>, f32) {
+pub(super) fn trace(frames: &[f32], width: f32) -> (Vec<f32>, f32) {
     let mut samples: Vec<_> = frames.iter().copied().filter(|v| v.is_finite() && *v >= 0.0).collect();
     let n = samples.len();
     if n == 0 {
@@ -88,7 +88,7 @@ fn cap(points: &[Point], spike: &Spike, base: f32) -> Vec<Point> {
 
 fn caption(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
     let y = r.y + CAPTION - ROW / 2.0;
-    let label = if view.frame_generation.is_some() { "Real frame time" } else { "Frame time" };
+    let label = if view.frame_generation.is_some() { "Base frame time" } else { "Frame time" };
     let start = left(c, r.x + PAD, y, label, LABEL, t.muted);
     let mut end = r.right() - PAD;
     if view.full.is_none() {
@@ -106,6 +106,7 @@ fn caption(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
 
 pub(super) fn draw(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
     c.surface(r, 0.0, t.panel);
+    c.frost(Rect { height: CAPTION, ..r }, 0.0, t.surface, t.panel);
     caption(c, t, r, view);
     let axis = if view.full.is_some() { AXIS } else { 0.0 };
     let plot = Rect::new(r.x + axis, r.y + CAPTION, r.width - axis, r.height - CAPTION);
@@ -113,7 +114,9 @@ pub(super) fn draw(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
     let longest = samples.iter().copied().fold(0.0, f32::max);
     // Keep ordinary frames readable even when a loading stall hits the ceiling.
     let top = (f64::from(longest) * 1.1).clamp(46.0, 100.0);
-    let y = |v: f32| (plot.bottom() - (f64::from(v) / top) as f32 * plot.height).clamp(plot.y, plot.bottom());
+    // A very fast frame can otherwise disappear under the compact panel rim.
+    let floor = if view.full.is_none() { plot.bottom() - 4.0 } else { plot.bottom() };
+    let y = |v: f32| (floor - (f64::from(v) / top) as f32 * (floor - plot.y)).clamp(plot.y, plot.bottom());
     if view.full.is_some() {
         let mut previous = plot.bottom() - 11.0;
         right(c, plot.x - 6.0, previous, "ms", STYLE, t.muted);
@@ -185,16 +188,26 @@ mod tests {
         let mut view = PerfView { frames_ms: vec![16.0; 480], ..Default::default() };
         view.frames_ms[0] = 41.7;
         view.frames_ms[479] = 41.7;
-        for axis in [0, AXIS as usize] {
+        for (axis, end, min_rows) in [(257, 422, 1), (AXIS as usize, 316, 5)] {
             let picture = view.draw(&Theme::EMBER, 1.0);
             let width = picture.width as usize;
-            for range in [axis..axis + 4, width - 4..width] {
+            for range in [axis..axis + 4, end - 4..end] {
                 let colored_rows = picture.pixels.chunks_exact(width)
                     .filter(|row| row[range.clone()].contains(&Theme::EMBER.danger.0)).count();
-                assert!(colored_rows >= 5, "only {colored_rows} rows at {range:?}");
+                assert!(colored_rows >= min_rows, "only {colored_rows} rows at {range:?}");
             }
             view.full = Some(Box::default());
         }
+    }
+
+    #[test]
+    fn fast_frames_clear_the_bottom_edge_of_the_compact_graph() {
+        let v = PerfView { frames_ms: vec![1.0; 120], ..Default::default() };
+        let p = v.draw(&Theme::EMBER, 1.0);
+        let width = p.width as usize;
+        let centre = 339;
+        let rows = p.pixels.chunks_exact(width).skip(105).take(5);
+        assert!(rows.into_iter().any(|row| row[centre][0] > 150));
     }
 
     #[test]
@@ -252,9 +265,12 @@ mod tests {
         let mut plot = picture.pixels.chunks_exact(281).skip(CAPTION as usize);
         // Above the 16 ms trace only the narrow spike should disturb the panel.
         assert!(plot.next().unwrap()[132..149].contains(&theme.danger.0));
-        for row in plot.take(81) {
+        // The compact graph reserves four rows for its rounded bottom edge.
+        // A 16 ms sample on the 100 ms scale is at 96 * 0.84 = 80.64.
+        for row in plot.take(78) {
             assert!(row[..130].iter().chain(&row[151..]).all(|&pixel| pixel == theme.panel.0));
         }
+        assert_eq!(picture.pixels[(CAPTION as usize + 80) * 281 + 20], theme.accent.0);
         assert_eq!(picture.pixels[(CAPTION as usize + 86) * 281 + 20], theme.panel.mix(theme.accent, 0.2).0);
     }
 }

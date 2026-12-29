@@ -34,6 +34,7 @@ pub(super) struct Layout<'a> {
 }
 
 pub(super) enum Block<'a> {
+    Capsule(&'a PerfView),
     Header(&'a str),
     Rate { displayed: f32, real: Option<f32> },
     Resolution(Option<([u32; 2], [u32; 2])>, Option<&'a FrameGeneration>),
@@ -49,37 +50,22 @@ pub(super) enum Block<'a> {
 impl<'a> Layout<'a> {
     pub fn new(view: &'a PerfView) -> Self {
         let full = view.full.as_deref();
-        let width = if full.is_some() { 316.0 } else { 280.0 };
+        let width = if full.is_some() { 316.0 } else { 444.0 };
         let mut layout = Self { size: Size::new(width, 0.0), blocks: Vec::with_capacity(20) };
-        layout.push(12.0, ROW, Block::Header(&view.version));
-        let fg = view.frame_generation.as_ref();
-        if let Some(displayed) = fg.map(|f| f.fps).or(view.fps) {
-            layout.push(8.0, 40.0, Block::Rate { displayed, real: fg.and(view.fps) });
-        }
-        if view.render.is_some() || fg.is_some() {
-            layout.push(9.0, ROW, Block::Resolution(view.render, fg));
-        }
-        if let Some(resolution) = &view.neural_resolution {
-            layout.line(4.0, "NR resolution", resolution.clone(), resolution == "Waiting");
-        }
         if full.is_some() {
-            if !view.frames_ms.is_empty() {
-                layout.push(10.0, CAPTION + 80.0, Block::Graph(view));
-            }
-            if let Some(lows) = view.lows {
-                layout.push(9.0, ROW * 2.0, Block::Lows(lows));
-            }
+            layout.details(view);
+        } else {
+            layout.push(0.0, 243.0, Block::Capsule(view));
         }
         if let Some(limit) = &view.limiter {
             let width = width - 2.0 * PAD;
-            // The compact panel has no memory meters to explain a warning.
             let headline = limit.figure.as_ref().filter(|_| full.is_none())
                 .map(|figure| format!("{}, {figure}", limit.headline));
             let heading = text::wrap(headline.as_deref().unwrap_or(&limit.headline), TITLE, width, 2);
             let tip = limit.tip.as_deref().filter(|s| !s.is_empty())
                 .map(|s| wrap_tip(s, width)).unwrap_or_default();
             let height = 9.0 + ROW * (heading.len() + tip.len()) as f32 + 10.0;
-            layout.push(10.0, height, Block::Limiter { heading, tip, urgent: limit.urgent });
+            layout.push(if full.is_some() { 10.0 } else { 0.0 }, height, Block::Limiter { heading, tip, urgent: limit.urgent });
         }
         if let Some(full) = full {
             layout.resources(full);
@@ -88,13 +74,36 @@ impl<'a> Layout<'a> {
             }
             layout.pipelines(full.pipelines);
             layout.size.height += 14.0;
-        } else if view.frames_ms.is_empty() {
-            layout.size.height += 12.0;
-        } else {
-            let gap = if view.limiter.is_some() { 0.0 } else { 10.0 };
-            layout.push(gap, CAPTION + 38.0, Block::Graph(view));
+        } else if view.limiter.is_some() {
+            layout.size.height += 10.0;
         }
         layout
+    }
+
+    fn details(&mut self, view: &'a PerfView) {
+        self.push(12.0, ROW, Block::Header(&view.version));
+        let fg = view.frame_generation.as_ref();
+        if let Some(displayed) = fg.map(|f| f.fps).or(view.fps) {
+            self.push(8.0, 40.0, Block::Rate { displayed, real: fg.and(view.fps) });
+        }
+        if view.render.is_some() || fg.is_some() {
+            self.push(9.0, ROW, Block::Resolution(view.render, fg));
+        }
+        if let Some(resolution) = &view.neural_resolution {
+            self.line(4.0, "NR resolution", resolution.clone(), resolution == "Waiting");
+        }
+        if let Some(name) = view.telemetry.upscaler {
+            self.line(4.0, "Upscaler", super::capsule::upscaler(view, name), false);
+        }
+        if let Some(mode) = view.telemetry.tracing {
+            self.line(4.0, "Path tracing", mode.into(), false);
+        }
+        if !view.frames_ms.is_empty() {
+            self.push(10.0, CAPTION + 80.0, Block::Graph(view));
+        }
+        if let Some(lows) = view.lows {
+            self.push(9.0, ROW * 2.0, Block::Lows(lows));
+        }
     }
 
     fn push(&mut self, gap: f32, height: f32, block: Block<'a>) {

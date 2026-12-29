@@ -27,6 +27,7 @@ use save_layout::linked;
 use serde::{Deserialize, Serialize};
 
 mod backup;
+mod mission_art;
 pub(crate) mod commands;
 pub(crate) use backup::before_update;
 
@@ -88,6 +89,7 @@ struct Story {
     newest: Option<u64>,
     label: Option<String>,
     version: Option<PathBuf>,
+    data_blob: Option<PathBuf>,
 }
 
 /// Use the runtime's readable version and display name, without migration or cleanup.
@@ -112,6 +114,8 @@ fn story(slot: &fs::DirEntry) -> Option<Story> {
             }
         }
         let contents = save_layout::legacy_contents(&slot.path()).ok()?;
+        let data_blob = contents.blobs.iter()
+            .find(|(name, _, _)| name == "Save Game Data").map(|(_, path, _)| path.clone());
         let newest = contents
             .blobs
             .into_iter()
@@ -123,15 +127,19 @@ fn story(slot: &fs::DirEntry) -> Option<Story> {
             newest,
             label: contents.display,
             version: None,
+            data_blob,
         });
     }
 
     let (path, manifest) = current_version(&slot.path()).ok()??;
+    let data_blob = manifest.blobs.iter().position(|name| name == "Save Game Data")
+        .map(|i| path.join(i.to_string()));
     (!manifest.blobs.is_empty() && data_file(&path.join("0"))).then(|| Story {
         name: manifest.name,
         newest: modified_seconds(&path.join(save_layout::MANIFEST)),
         label: Some(manifest.display),
         version: Some(path),
+        data_blob,
     })
 }
 
@@ -176,6 +184,7 @@ struct Inventory {
     slots: BTreeMap<Slot, SlotStorage>,
     newest: Option<u64>,
     label: Option<String>,
+    latest_data: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -207,9 +216,11 @@ fn add_slots(title: &Path, result: &mut Inventory) {
         if story.newest > result.newest {
             result.newest = story.newest;
             result.label = story.label.filter(|s| !s.trim().is_empty());
+            result.latest_data = story.data_blob;
         } else if story.newest == result.newest {
             // Don't guess which of two equally recent slots to label.
             result.label = None;
+            result.latest_data = None;
         }
         result.slots.insert(
             Slot {
@@ -261,15 +272,22 @@ pub struct CurrentSaves {
     other_profiles: usize,
     newest: Option<u64>,
     label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    art: Option<String>,
 }
 
 fn current_saves(data_dir: &Path) -> Result<CurrentSaves> {
+    current_saves_with_art(data_dir, None)
+}
+
+fn current_saves_with_art(data_dir: &Path, game_dir: Option<&Path>) -> Result<CurrentSaves> {
     let data_dir = crate::config::data_dir(data_dir)?;
     let path = data_dir.join(TITLE).join("saves");
     if regular_directory(&path)? {
         fs::read_dir(&path).with_context(|| format!("Reading {}", path.display()))?;
     }
     let found = playable(&path);
+    let art = game_dir.zip(found.latest_data.as_deref()).and_then(|(game, data)| mission_art::preview(game, data));
     Ok(CurrentSaves {
         data_dir,
         slots: found.slots.len(),
@@ -277,6 +295,7 @@ fn current_saves(data_dir: &Path) -> Result<CurrentSaves> {
         path,
         newest: found.newest,
         label: found.label,
+        art,
     })
 }
 

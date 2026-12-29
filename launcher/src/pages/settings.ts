@@ -4,8 +4,8 @@ import { profileLabel, renderProfileControls } from '../profiles'
 import { settingCopy } from './settings/copy'
 import { pinKeys } from '../runner-settings'
 import { int8Advice, presetAdvice, suggestInt8 } from '../budget'
-import { fitBadges, icons, launchFields, resolutionChoices, resolutionForAspect, settingsTabs } from '../controls'
-import { currentFit, renderFitBar } from '../vram-fit'
+import { fitBadges, icons, launchFields, outputSize, resolutionChoices, resolutionForAspect, settingsTabs } from '../controls'
+import { currentFit, renderFitBar, renderHardwarePanel } from '../vram-fit'
 import { chosenDisplay, gameDisplayOptions, refreshDisplays } from '../displays'
 import { setNotice, updateSyncPill } from '../feedback'
 import { t } from '../i18n'
@@ -30,6 +30,14 @@ export { resetActiveSettingsTab, resetSetting } from './settings/defaults'
 
 export { flushPendingWrites } from '../flush'
 
+function nrPixels(key: string, readout: HTMLElement): void {
+  if (key !== 'neural_rendering_min' && key !== 'neural_rendering_max') return
+  const { console, resolution, ultrawide } = state.config.launch
+  const height = Number(outputSize(console, resolution, state.hardware, ultrawide).split('x')[1])
+  const percentage = Number.parseInt(readout.textContent || '', 10)
+  if (height && Number.isFinite(percentage)) readout.textContent = `≈ ${Math.round(height * percentage / 100)}p (${readout.textContent})`
+}
+
 function syncSliderInPlace(key: string): void {
   const current = settingValue(key)
   const slider = document.querySelector<HTMLInputElement>(`input[data-slider="${CSS.escape(key)}"]`)
@@ -45,6 +53,7 @@ function syncSliderInPlace(key: string): void {
   const readout = el('slider-readout-' + key)
   if (readout) {
     readout.textContent = sl.text
+    if (key.startsWith('neural_rendering_')) nrPixels(key, readout)
     readout.classList.toggle('is-default', sl.isDefault)
   }
   syncSettingsCounts()
@@ -123,47 +132,76 @@ function handleLaunchInput(target: HTMLInputElement | HTMLSelectElement, key: ke
   setLaunchOptionValue(key, value)
 }
 
+function categoryIcon(id: string): string {
+  const paths: Record<string, string> = {
+    neural_rendering: 'M5 5h14v14H5zM9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3',
+    asyncCompute: 'M4.5 20a10 10 0 1 1 15 0M12 14l5-6M12 4v2M4 12h2m12 0h2M6 6l1.4 1.4M11 14a1 1 0 1 1 2 0a1 1 0 1 1-2 0',
+    controller_speaker: 'M2 9h4l6-5v16l-6-5H2zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
+    graphics: 'M12 22A10 10 0 1 1 22 12c0 5-7 1-9 4-1.8 2.1 3 6-1 6ZM7 11a.8.8 0 1 1-1.6 0 .8.8 0 0 1 1.6 0M10 7a.8.8 0 1 1-1.6 0 .8.8 0 0 1 1.6 0M15 6.5a.8.8 0 1 1-1.6 0 .8.8 0 0 1 1.6 0M19 10a.8.8 0 1 1-1.6 0 .8.8 0 0 1 1.6 0',
+    display: 'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 18v3m-4 0h8',
+    controls: 'M8 6h8c3 0 4 2 5 7l.6 3c.7 4-2 5-4.3 2l-1.9-2.5H8.6L6.7 18c-2.3 3-5 2-4.3-2l.6-3C4 8 5 6 8 6Zm-2 5h4m-2-2v4m7-1h.1m2-2h.1',
+    game: 'M4 5q0-2 2-2h12q2 0 2 2v14q0 2-2 2H6q-2 0-2-2zM10 8l5 4-5 4z',
+    launcher: 'M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2zM3 9h18M9 9v12',
+    advanced: 'M3 6h9m4 0h5M3 12h3m4 0h11M3 18h11m4 0h3M12 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0m4 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`
+}
+
 function renderSettings(): string {
+  const tab = (id: SettingsTab, caption?: string) => {
+    const item = settingsTabs.find(tab => tab.id === id)
+    return item ? `<button type="button" role="tab" class="tab" id="category-${id}"
+      aria-controls="settings-content" data-settings-tab="${id}">${categoryIcon(id)}<span>${tx(caption || item.label)}</span></button>` : ''
+  }
   return `<div class="settings-shell">
-    <div class="tabs">
-      <div class="tab-track" role="tablist" aria-label="${tx('Settings categories')}">
-        <span class="ul"></span>
-        ${settingsTabs.map(({ id, label }) => `<button type="button" role="tab" class="tab" id="category-${id}"
-          aria-controls="settings-content" data-settings-tab="${id}">${tx(label)}</button>`).join('')}
+    <div class="tabs lens">
+      <div class="tab-track" role="tablist" aria-orientation="vertical" aria-label="${tx('Settings categories')}">
+        ${tab('display')}${tab('graphics')}
+        ${tab('controls')}
+        ${tab('game')}${tab('advanced')}${tab('launcher', 'Appearance')}
       </div>
       <div class="grow"></div>
-      <div class="search-wrap">
-        <span class="search-icon">${icons.search}</span>
-        <input type="text" class="input" id="setting-search" value="${esc(state.search)}"
-          placeholder="${tx('Find a setting')}" autocomplete="off" spellcheck="false"
-          aria-label="${tx('Search settings')}" aria-keyshortcuts="/ Control+k Control+f">
-        <button type="button" class="search-clear" id="search-clear" data-action="clear-search" aria-label="${tx('Clear search')}">${icons.close}</button>
-      </div>
+      <button type="button" class="btn sm" id="changed-filter" data-action="changed-filter" aria-pressed="${state.changedOnly}">
+        ${tx('Show changed')} <b id="changed-count"></b>
+      </button>
       <button class="pf" popovertarget="settings-profile-bar" aria-label="${tx('Manage profiles')}" title="${tx('Settings profile')}">
-        <bdi id="profile-caption">${esc(profileLabel(state.config.activeProfile))}</bdi>${icons.chevron}
+        ${icons.profile}<bdi id="profile-caption">${esc(profileLabel(state.config.activeProfile))}</bdi>${icons.chevron}
       </button>
       <div popover id="settings-profile-bar">${renderProfileControls()}</div>
     </div>
-    <div class="settings-scroll" id="settings-scroll">
-    <div id="breadcrumb"></div>
-    <div id="topbar-meta" class="settings-note"></div>
-    <div id="graphics-top" hidden></div>
-    <div class="settings-layout">
-      <div class="settings-content" id="settings-content"></div>
-      <aside class="inspector">
+    <div class="settings-workspace lens">
+      <header class="settings-heading">
+        <h1 id="settings-title"></h1>
+        <div class="search-wrap">
+          <span class="search-icon">${icons.search}</span>
+          <input type="text" class="input" id="setting-search" value="${esc(state.search)}"
+            placeholder="${tx('Search settings')}…" autocomplete="off" spellcheck="false"
+            aria-label="${tx('Search settings')}" aria-keyshortcuts="/ Control+k Control+f">
+          <button type="button" class="search-clear" id="search-clear" data-action="clear-search" aria-label="${tx('Clear search')}">${icons.close}</button>
+        </div>
+        <div id="section-jump" class="select-wrap" hidden></div>
         <div id="vram-card" hidden></div>
-        <div id="row-info"></div>
-        <div id="inspector-notes"></div>
+      </header>
+      <div class="settings-layout">
+        <div class="settings-scroll" id="settings-scroll">
+          <div id="breadcrumb"></div>
+          <div id="topbar-meta" class="settings-note"></div>
+          <div class="settings-content" id="settings-content"></div>
+        </div>
+        <aside class="inspector">
+        <div class="frost setting-details">
+          <div id="row-info"></div>
+        </div>
         <span id="row-announcement" class="spoken-value" aria-live="polite" aria-atomic="true"></span>
         <p id="next-launch" hidden>${tx('Applies on next launch')}</p>
         <div class="settings-tools">
-          <button type="button" class="btn sm" id="changed-filter" data-action="changed-filter" aria-pressed="${state.changedOnly}">
-            ${tx('Show changed')} <b id="changed-count"></b>
-          </button>
           <button type="button" class="btn sm ghost" id="reset-tab-btn" data-action="reset-tab">${tx('Reset section')}</button>
           <button type="button" class="btn sm ghost" id="reload-ini" data-action="reload-settings" hidden>${tx('Reload INI')}</button>
           <span class="sync-pill" id="settings-sync-pill" role="status"></span>
         </div>
+        <div id="hardware-info"></div>
+        <div id="graphics-top" hidden></div>
+        <div id="inspector-notes"></div>
       </aside>
     </div>
     </div>
@@ -209,20 +247,58 @@ export function syncSettingsCounts(): void {
 
 let vramOpen = false
 
+// Index the rendered sections, so unavailable groups and filtered rows never
+// become dead links. The menu is a navigation action, not a saved setting.
+function drawSectionJump(): void {
+  const host = el('section-jump')
+  const list = el('settings-content')
+  if (!host || !list) return
+  const headings = [...list.querySelectorAll<HTMLElement>('.adv-section-title')]
+    .filter(h => h.parentElement?.querySelector('.setting-row'))
+  host.hidden = !!state.search.trim() || state.changedOnly || headings.length < 2
+  if (host.hidden) return
+  const label = tx('Jump to section')
+  replaceContent(host, `<select class="select-native" id="settings-jump" aria-label="${label}">
+    <option hidden selected>${label}</option>
+    ${headings.map(h => `<option>${esc(h.textContent ?? '')}</option>`).join('')}
+  </select>`)
+  const menu = el<HTMLSelectElement>('settings-jump')!
+  menu.onchange = () => {
+    const heading = headings[menu.selectedIndex - 1]
+    menu.selectedIndex = 0
+    if (!heading) return
+    heading.scrollIntoView({ block: 'start' })
+    heading.parentElement?.querySelector<HTMLElement>('.setting-row')?.focus({ preventScroll: true })
+  }
+}
+
 function drawVramCard(): void {
   const host = el('vram-card')
   if (!host) return
   const filtering = !!state.search.trim() || state.changedOnly
   const tab = parents[state.settingsTab] ?? state.settingsTab
-  const html = filtering || ['graphics', 'display', 'advanced'].includes(tab) ? renderFitBar(currentFit(), vramOpen) : ''
+  const title = el('settings-title')
+  if (title) title.textContent = filtering ? t('Settings') : tab === 'launcher' ? t('Appearance')
+    : t(settingsTabs.find(item => item.id === tab)?.label ?? 'Settings')
+  const fit = currentFit()
+  const html = renderFitBar(fit, vramOpen)
   host.hidden = !html
   replaceContent(host, html)
-  host.closest('.inspector')?.classList.toggle('vram-open', !!html && vramOpen)
+  const info = el('hardware-info')
+  if (info) {
+    replaceContent(info, renderHardwarePanel(fit))
+    const uses = el('vram-uses')
+    if (uses) el('allocation')?.append(uses)
+    info.querySelector('.allocation-summary')?.setAttribute('aria-expanded', String(vramOpen))
+    info.onpointermove = focusRow
+    info.addEventListener('focusin', focusRow)
+  }
 }
 
 export function toggleVramDetails(): void {
   vramOpen = !vramOpen
   drawVramCard()
+  if (vramOpen) el('allocation')?.scrollIntoView({ block: 'nearest' })
 }
 
 /** Open the setting behind a VRAM contributor, even from another tab or a filtered list. */
@@ -246,6 +322,13 @@ function decorateRow(row: HTMLElement, key: string): void {
   const label = row.querySelector<HTMLElement>('.setting-label')!
   const cell = row.querySelector<HTMLElement>('.setting-control-cell')
   if (!cell || ['aspectRatio', 'palette', 'version', 'desktopShortcut', 'playtime', 'keybinds', 'buttons', 'experimental', 'driverProfile', 'preset'].includes(key)) return
+  const readout = cell.querySelector<HTMLElement>('.slider-readout')
+  if (readout) nrPixels(key, readout)
+  const toggle = cell.querySelector<HTMLElement>('.switch:not([hidden])')
+  if (toggle) {
+    toggle.dataset.on = t('On')
+    toggle.dataset.off = t('Off')
+  }
   const existing = cell.querySelector<HTMLButtonElement>('.revert-btn')
   if (existing) {
     // A locked model is still the saved fallback, including for the R shortcut.
@@ -369,6 +452,7 @@ function drawSettingsTabContent(): void {
       decorateRow(row, key)
     }
     if (filtering) {
+      if (!block.querySelector('#row-theme')) block.querySelector('#wallpaper-controls')?.remove()
       if (!block.querySelector('.setting-row')) continue
       block.querySelector('.kb-toolbar')?.remove()
       for (const group of block.querySelectorAll('.adv-section, details, .flat-rows')) {
@@ -397,10 +481,9 @@ function drawSettingsTabContent(): void {
   const top = !filtering && state.settingsTab === 'graphics'
   drawGraphicsTop(fit, top)
   const selected = replaceSettingsRows(host, fragment, fallback)
+  drawSectionJump()
   syncSettingsCounts()
-  // Start on the current mix and follow keyboard focus through preset changes.
-  if (top && !prevRow) showPreset(document.activeElement?.closest<HTMLElement>('.look')?.dataset.profile)
-  else showRow(selected)
+  showRow(selected)
   drawVramCard()
   const notes = el('inspector-notes')
   if (notes) notes.innerHTML = renderInspectorNotes(filtering, host)
@@ -458,7 +541,21 @@ export function handleSettingsShortcut(event: KeyboardEvent): boolean {
 }
 
 const settingsPage: Page = {
-  render: renderSettings, mounted: drawSettingsTabContent,
+  render: renderSettings,
+  mounted() {
+    drawSettingsTabContent()
+    for (const button of document.querySelectorAll<HTMLButtonElement>('.settings-shell [data-reveal]')) {
+      button.onclick = () => {
+        if (state.updateInstalling) return
+        state.search = ''
+        state.changedOnly = false
+        const key = button.dataset.reveal!
+        state.settingsTab = key === 'asyncCompute' ? 'advanced' : key === 'controller_speaker' ? 'controls' : 'graphics'
+        drawSettingsTabContent()
+        revealSetting(key)
+      }
+    }
+  },
 }
 
 export {

@@ -1,7 +1,7 @@
 //! What shows at the top of the picture: a warning, the limiter bar and the
 //! shaders' progress.
 
-use crate::canvas::{Canvas, Picture, SLANT};
+use crate::canvas::{Canvas, Picture};
 use crate::geometry::{Point, Rect, Size};
 use crate::text::{self, Face, TextStyle};
 use crate::theme::Theme;
@@ -30,17 +30,23 @@ impl Notice {
 
     pub fn draw_with_opacity(&self, theme: &Theme, scale: f32, most: f32, opacity: u32) -> Picture {
         let layout = self.layout(most);
-        let Size { width, height } = layout.size;
-        let mut canvas = Canvas::panel(layout.size, scale, theme.bg, opacity);
-        canvas.outline(Rect::new(0.0, 0.0, width, height), 10.0, 1.0, theme.line);
-        if matches!(self, Self::Warning { .. }) {
-            warning_icon(&mut canvas, theme, height);
+        let mut canvas = widgets::panel(layout.size, scale, theme, opacity);
+        match self {
+            Self::Warning { .. } => warning_icon(&mut canvas, theme, layout.size.height),
+            Self::Limiter(limiter) => {
+                let center = Point::new(18.0, layout.size.height / 2.0);
+                let ink = if limiter.urgent { theme.warn } else { theme.accent };
+                canvas.circle(center, 7.0, theme.surface.mix(ink, 0.22));
+                canvas.circle(center, 3.5, ink);
+            }
+            Self::Progress { .. } => {}
         }
         for line in layout.lines {
             let colour = match line.tone {
                 Tone::Normal => theme.fg,
                 Tone::Muted => theme.muted,
                 Tone::Warning => theme.warn,
+                Tone::Accent => theme.accent_ink(theme.surface),
             };
             canvas.text(line.at, &line.text, line.style, colour);
         }
@@ -50,7 +56,7 @@ impl Notice {
         if let Some((rect, fraction)) = layout.meter {
             widgets::meter(&mut canvas, theme, rect, fraction, true);
         }
-        canvas.finish(10.0)
+        widgets::finish(canvas, theme, layout.size, 21.0)
     }
 
     fn layout(&self, most: f32) -> Layout<'_> {
@@ -69,6 +75,7 @@ impl Notice {
 enum Tone {
     Normal,
     Muted,
+    Accent,
     Warning,
 }
 
@@ -99,23 +106,19 @@ const BODY: TextStyle = TextStyle::new(Face::Regular, 14.5);
 
 fn warning_icon(canvas: &mut Canvas, theme: &Theme, height: f32) {
     let middle = height / 2.0;
-    // On taller, wrapped notices keep the tip clear of the headline.
-    let lean = (middle * SLANT).min(10.0);
-    canvas.polygon(&[
-        Point::new(0.0, 0.0), Point::new(ICON_WIDTH + lean, 0.0),
-        Point::new(ICON_WIDTH - lean, height), Point::new(0.0, height),
-    ], theme.warn);
-
-    let unit = 28.0 / 24.0;
-    let point = |x: f32, y: f32| Point::new(ICON_WIDTH / 2.0 + (x - 12.0) * unit, middle + (y - 12.0) * unit);
-    let top = point(12.0, 4.0);
-    canvas.line(&[top, point(2.8, 20.0), point(21.2, 20.0), top], 2.6 * unit, theme.on_warn);
-    canvas.line(&[point(12.0, 10.5), point(12.0, 14.5)], 2.6 * unit, theme.on_warn);
-    canvas.circle(point(12.0, 17.25), 1.3 * unit, theme.on_warn);
+    let center = Point::new(36.0, middle);
+    let disc = Rect::new(center.x - 20.0, middle - 20.0, 40.0, 40.0);
+    canvas.gloss(disc, 20.0, theme.warn.mix(theme.fg, 0.25), theme.warn);
+    canvas.rim(disc, 20.0, theme.warn.mix(theme.fg, 0.63), theme.warn);
+    let point = |x, y| Point::new(center.x + x, middle + y);
+    let top = point(0.0, -10.0);
+    canvas.line(&[top, point(-11.0, 8.0), point(11.0, 8.0), top], 2.0, theme.on_warn);
+    canvas.line(&[point(0.0, -3.0), point(0.0, 1.0)], 2.3, theme.on_warn);
+    canvas.circle(point(0.0, 4.5), 1.2, theme.on_warn);
 }
 
 fn warning<'a>(headline: &str, detail: &str, keys: &'a [KeyHint], most: f32) -> Layout<'a> {
-    const TITLE: TextStyle = TextStyle::new(Face::Heading, 18.0);
+    const TITLE: TextStyle = TextStyle::new(Face::Bold, 18.0);
     const LEFT: f32 = ICON_WIDTH + 15.0;
     const GAP: f32 = 15.0;
     let mut layout = Layout::default();
@@ -154,7 +157,7 @@ fn warning<'a>(headline: &str, detail: &str, keys: &'a [KeyHint], most: f32) -> 
 
 fn limiter(limit: &Limiter, most: f32) -> Layout<'_> {
     let mut layout = Layout::default();
-    let mut x = 16.0;
+    let mut x = 32.0;
     let title = if limit.urgent { Tone::Warning } else { Tone::Normal };
     for (part, style, tone) in [
         (Some(limit.headline.as_str()), TextStyle::new(Face::Bold, 14.5), title),
@@ -179,7 +182,7 @@ fn limiter(limit: &Limiter, most: f32) -> Layout<'_> {
 }
 
 fn progress(headline: &str, detail: Option<&str>, done: Option<(u64, u64)>, warning: Option<&str>) -> Layout<'static> {
-    const TITLE: TextStyle = TextStyle::new(Face::Heading, 17.0);
+    const TITLE: TextStyle = TextStyle::new(Face::Bold, 17.0);
     const SMALL: TextStyle = TextStyle::new(Face::Regular, 14.0);
     const PAD: f32 = 18.0;
     const WIDTH: f32 = 400.0 - 2.0 * PAD;
@@ -200,7 +203,7 @@ fn progress(headline: &str, detail: Option<&str>, done: Option<(u64, u64)>, warn
         let percent = format!("{}%", u128::from(ready) * 100 / u128::from(total));
         let x = PAD + WIDTH - text::measure(&percent, TITLE);
         title_width = x - PAD - 10.0;
-        layout.line(x, 25.0, percent, TITLE, Tone::Normal);
+        layout.line(x, 25.0, percent, TITLE, Tone::Accent);
         let counts = format!("{} of {} pipelines ready", count(ready), count(total));
         paragraph(&mut layout, &counts, Tone::Muted, &mut y);
         layout.meter = Some((Rect::new(PAD, y + 10.0, WIDTH, 6.0), ready as f32 / total as f32));
@@ -234,7 +237,7 @@ mod tests {
             headline: "VRAM nearly full".into(),
             detail: "FPS drops, stutters and blurry textures are likely. Lower the texture quality.".into(),
             keys: vec![
-                KeyHint { keys: vec!["F10".into()], action: "Settings".into() },
+                KeyHint { keys: vec!["F9".into()], action: "Performance".into() },
                 KeyHint { keys: vec!["F11".into()], action: "Dismiss".into() },
             ],
         };

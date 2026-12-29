@@ -3027,6 +3027,7 @@ pub(super) mod tests {
             hash: hash.to_owned(),
             cull: false,
             container: Vec::new(),
+            renodx: None,
             builder_spilled: OnceLock::new(),
             compile_started: Default::default(),
             translated: OnceLock::new(),

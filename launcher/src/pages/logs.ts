@@ -182,7 +182,7 @@ function showProcessResult(status: DiagnosticStatus): void {
     setNotice(refined.text, true, refined.actions)
     if (status.kind === 'shaders' && state.shaderResult) state.shaderResult.notice = state.notice
   } else {
-    setNotice(status.message, status.failed)
+    setNotice(status.message, status.failed, undefined, status.kind === 'play' && status.cancelled && !status.failed)
   }
 }
 

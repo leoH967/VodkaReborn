@@ -5,40 +5,41 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
 
-static TARGET: AtomicU32 = AtomicU32::new(40);
-static MINIMUM: AtomicU32 = AtomicU32::new(25);
-static MAXIMUM: AtomicU32 = AtomicU32::new(100);
+// Zero is the automatic target. Positive values are saved manual overrides.
+static TARGET: AtomicU32 = AtomicU32::new(0);
+static MINIMUM: AtomicU32 = AtomicU32::new(40);
+static MAXIMUM: AtomicU32 = AtomicU32::new(85);
 static CURRENT: AtomicU32 = AtomicU32::new(0);
 static CONTROLLER: Mutex<Controller> = Mutex::new(Controller::new());
 
 pub fn ask_adaptive(on: Option<bool>) {
     let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
     *controller = Controller::new();
-    ENABLED.store(on.unwrap_or(false), Relaxed);
+    ENABLED.store(on.unwrap_or(true), Relaxed);
     CURRENT.store(0, Relaxed);
 }
 
 /// The queue clock helps distinguish GPU load from a CPU stall.
 pub(crate) fn needs_card_clock() -> bool {
-    ENABLED.load(Relaxed)
+    ENABLED.load(Relaxed) && super::asked()
 }
 
-static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 fn percent(value: f32) -> u32 {
     (value.clamp(SCALE_MIN, SCALE_MAX) * 100.0).round() as u32
 }
 
 pub fn ask_min_scale(value: Option<f32>) {
-    MINIMUM.store(percent(value.unwrap_or(0.25)), Relaxed);
+    MINIMUM.store(percent(value.unwrap_or(0.40)), Relaxed);
 }
 
 pub fn ask_max_scale(value: Option<f32>) {
-    MAXIMUM.store(percent(value.unwrap_or(1.0)), Relaxed);
+    MAXIMUM.store(percent(value.unwrap_or(0.85)), Relaxed);
 }
 
 pub fn ask_target_fps(value: Option<u32>) {
-    TARGET.store(value.unwrap_or(40).clamp(15, 240), Relaxed);
+    TARGET.store(value.filter(|v| *v > 0).map_or(0, |v| v.clamp(15, 240)), Relaxed);
 }
 
 pub(super) fn working_scale() -> f32 {
@@ -173,10 +174,12 @@ fn delivered_fps(base: f64, shown: f64, multiplier: f64) -> f64 {
 }
 
 fn target_fps(requested: u32, interval_us: u32, multiplier: f64) -> f64 {
-    if interval_us == 0 {
-        return f64::from(requested);
+    let cap = if interval_us == 0 { 60.0 } else { (1e6 / f64::from(interval_us)).round() };
+    if requested == 0 {
+        return cap * multiplier.max(1.0);
     }
-    f64::from(requested).min(1e6 * multiplier / f64::from(interval_us))
+    if interval_us == 0 { return f64::from(requested); }
+    f64::from(requested).min(cap * multiplier.max(1.0))
 }
 
 pub(crate) fn observe_performance(fps: f64, busy: f64, elapsed: Duration) {
@@ -243,6 +246,10 @@ mod tests {
     #[test]
     fn displayed_target_tracks_caps_and_partial_generation() {
         assert_eq!(target_fps(60, 50_000, 2.0), 40.0);
+        assert_eq!(target_fps(0, 33_333, 3.0), 90.0);
+        assert_eq!(target_fps(0, 16_667, 2.0), 120.0);
+        assert_eq!(target_fps(0, 0, 1.0), 60.0);
+        assert_eq!(target_fps(70, 16_667, 3.0), 70.0);
         assert_eq!(target_fps(40, 0, 3.0), 40.0);
         assert_eq!(target_fps(40, 50_000, 1.0), 20.0);
         assert_eq!(delivered_fps(20.0, 39.0, 2.0), 39.0);

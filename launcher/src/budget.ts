@@ -48,6 +48,8 @@ function signatureFields(hw: Hardware | undefined, launch: LaunchOptions, v: Val
     frameGenerator: v.frame_generator ?? 'default', textureDetail: v.texture_detail ?? 'default',
     frameWarp: v.frame_warp ?? 'default', neuralRendering: v.neural_rendering ?? 'default',
     neuralRenderingScale: v.neural_rendering_scale ?? 'default',
+    neuralRenderingAdaptive: v.neural_rendering_adaptive ?? 'default',
+    neuralRenderingMin: v.neural_rendering_min ?? 'default', neuralRenderingMax: v.neural_rendering_max ?? 'default',
     neuralRenderingPasses: v.neural_rendering_passes === '2x' || v.neural_rendering_passes === '3x'
       ? v.neural_rendering_passes : '1x',
     bvhQuality: v.bvh_quality ?? 'default', vehicleMaxTextureQuality: v.vehicle_max_texture_quality ?? 'default',
@@ -145,8 +147,15 @@ function measure(hw: Hardware | undefined, launch: LaunchOptions, values: Values
   if (rr) add('ray_reconstruction', 'Ray Reconstruction',
     m.rr[tier] - (s.dlssInt8 !== 'off' ? m.int8_discount : 0) + extra, 'experimental')
   if (nvidia && enabled && s.neuralRendering === 'on' && !linux) {
-    const parsed = Number.parseInt(s.neuralRenderingScale, 10)
-    const nr = Number.isFinite(parsed) ? Math.min(1, Math.max(0.25, parsed / 100)) : 1
+    const ratio = (value: string, fallback: number) => {
+      const parsed = Number.parseInt(value, 10)
+      return Number.isFinite(parsed) ? clamp(parsed / 100, .25, 1) : fallback
+    }
+    // Estimate at the middle of the active adaptive range, not the dormant fixed setting.
+    const nrMin = ratio(s.neuralRenderingMin, .40)
+    const nrMax = Math.max(nrMin, ratio(s.neuralRenderingMax, .85))
+    const nr = s.neuralRenderingAdaptive === 'off' ? ratio(s.neuralRenderingScale, 1)
+      : (nrMin + nrMax) / 2
     const work = pixels * nr * nr
     const passes = (hw?.vramBytes ?? 0) > 8 * 2 ** 30 ? parseInt(s.neuralRenderingPasses) : 1
     const ping = passes > 1 ? Math.ceil(work * 4 / 2 ** 20) : 0
@@ -201,6 +210,7 @@ export function evaluateConfigFit(hw: Hardware | undefined, config: Config, sett
   if ((!launch.pathTracing || launch.pathTracing === 'off') && observed && Object.entries(signatureFields(hw, launch, values)).every(([key, value]) => {
     if (key === 'neuralRenderingPasses') return (observed.neuralRenderingPasses ?? '1x') === value
     if (key === 'rrPreset') return (observed.rrPreset ?? 'auto') === value
+    if (['neuralRenderingAdaptive', 'neuralRenderingMin', 'neuralRenderingMax'].includes(key) && values.neural_rendering !== 'on') return true
     return observed[key as keyof VramObserved] === value
   })) fit.observed = observed
   let current = fit

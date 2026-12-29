@@ -298,3 +298,12 @@ test('interrupted switches offer recovery instead of overwriting either profile'
   const deleted = renderMods({ ...fixture(), profiles: { active: 'Default', saved: [] } }, '', false, false)
   assert.doesNotMatch(deleted, /Patrol|data-action="mods-delete"/)
 })
+
+test('installed Mods uses one wide browse action before the VISE notice', () => {
+  const html = renderMods(fixture(), '', false, false)
+  assert.doesNotMatch(html, /<h1>Mods<\/h1>/)
+  assert.match(html, /<div class="mod-list">\s*<button[^>]*data-rb="browse"[^>]*>.*?<\/button>\s*<div class="rb-vise-notice"/s)
+  assert.doesNotMatch(html, /<div class="mod-sidebar">\s*<button[^>]*data-rb="browse"/)
+  assert.equal((html.match(/data-rb="browse"/g) ?? []).length, 1)
+  assert.match(renderMods(undefined, '', false, false), /data-rb="browse"/)
+})

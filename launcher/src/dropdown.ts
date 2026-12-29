@@ -35,7 +35,7 @@ function openPopover(trigger: HTMLElement): Element | null {
 }
 
 function labelValue(value: HTMLElement, option: HTMLOptionElement | undefined, fallback = ''): void {
-  const text = option?.label ?? fallback
+  const text = option?.dataset?.compact ?? option?.label ?? fallback
   value.dir = option?.dir || (/^\d+\s*[×x]\s*\d+$/.test(text) ? 'ltr' : 'auto')
   if (value.textContent !== text) value.textContent = text
 }

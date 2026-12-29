@@ -1,8 +1,8 @@
-import { graphicsPresets, matchesPreset } from './graphics-presets'
-import { gameFileWarning, graphicsSummary } from './pages/play'
+import { gameFileWarning } from './pages/play'
+import { homeSummary } from './pages/home'
 import { icons, pathsReady } from './controls'
 import { firstRunPlayHint, firstRunReady } from './pages/first-run'
-import { listSeparator, t } from './i18n'
+import { t } from './i18n'
 import { updateShaderDrawer } from './pages/play'
 import { playWhenDone, shadersReady } from './preparation'
 import { el, formatDuration, tx } from './render'
@@ -12,11 +12,11 @@ import { updateMenu } from './updates'
 
 function actionbar(): string {
   return `<footer class="actionbar">
-    ${updateMenu()}
     <button type="button" class="foot-status" id="foot-status" data-action="rail-status" title="${tx('Show details')}" hidden>
       <strong id="rail-status-text"></strong>
       <span id="rail-status-detail"></span>
     </button>
+    ${updateMenu()}
     <div class="shader-progress" id="shader-progress" hidden>
       <div><span id="shader-pct" class="shader-pct">…</span><span id="shader-eta"></span></div>
       <div class="progress-track indeterminate" id="shader-track" role="progressbar" aria-label="${tx('Shader preparation progress')}">
@@ -27,7 +27,7 @@ function actionbar(): string {
       <input type="checkbox" id="play-after">${tx('Play when done')}
     </label>
     <div class="key-hints" id="key-hints"></div>
-    <div class="launch-group">
+    <div class="launch-group lens">
       <button type="button" class="btn primary btn-launch" id="topbar-launch" data-action="topbar-launch" disabled>
         ${icons.play}<span>${tx('Play')}</span>
       </button>
@@ -50,8 +50,7 @@ function statusText(): [string, string] {
   if (!firstRunReady()) return [firstRunPlayHint(), '']
   const warning = gameFileWarning()
   if (warning) return [warning, [t('System'), t('Health')].join(' → ')]
-  const preset = graphicsPresets().find(matchesPreset)
-  return [t('Ready to play'), [preset ? t(preset.label) : t('Custom'), graphicsSummary()].join(listSeparator())]
+  return [t('Ready to play'), homeSummary()]
 }
 
 function activityText(): string {
@@ -82,6 +81,7 @@ function updateTopbarLiveChip(): void {
   if (!status) return
   const [title, detail] = statusText()
   status.hidden = false
+  status.classList.toggle('is-ready', title === t('Ready to play'))
   status.title = detail || title
   el('rail-status-text')!.textContent = title
   el('rail-status-detail')!.textContent = detail.replace(/\d+×\d+/g, size => '⁦' + size + '⁩')

@@ -238,13 +238,6 @@ fn rewrite(text: &str, changes: &Values) -> Result<String> {
         ensure!(valid_choice(def, value), "Invalid value for {}", def.label);
     }
 
-    if changes.contains_key("menu_key") || changes.contains_key("panel_key") {
-        let mut values = parse(text);
-        values.extend(changes.clone());
-        if let Some(menu) = values.get("menu_key").filter(|v| v.as_str() != DEFAULT) {
-            ensure!(values.get("panel_key") != Some(menu), "That key is already in use.");
-        }
-    }
     let source = text.trim_start_matches('\u{feff}');
     let bom = &text[..text.len() - source.len()];
     let newline = if source.contains("\r\n") || source.is_empty() {
@@ -534,14 +527,8 @@ mod tests {
     }
 
     #[test]
-    fn shortcuts_refuse_both_collision_directions_and_an_empty_menu() {
-        for (key, value, before) in [
-            ("menu_key", "f1", "panel_key = F1"),
-            ("panel_key", "f1", "menu_key = F1"),
-            ("menu_key", "off", ""),
-        ] {
-            assert!(rewrite(before, &Values::from([(key.into(), value.into())])).is_err());
-        }
+    fn retired_menu_key_does_not_reserve_panel_bindings() {
+        assert!(rewrite("menu_key = F1", &Values::from([("panel_key".into(), "f1".into())])).is_ok());
         let values = Values::from([
             ("menu_key".into(), "f1".into()), ("panel_key".into(), "f2".into()),
             ("first_person_key".into(), "off".into()),
@@ -591,7 +578,15 @@ mod tests {
     fn neural_tuning_choices_round_trip_without_changing_other_preferences() {
         let defs = definitions();
         let controls: Vec<_> = defs.iter().filter(|d| d.key.starts_with("neural_rendering_")).collect();
-        assert_eq!(controls.len(), 9);
+        let mut keys: Vec<_> = controls.iter().map(|d| d.key).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, [
+            "neural_rendering_adaptive", "neural_rendering_auto_mask", "neural_rendering_detail",
+            "neural_rendering_fps", "neural_rendering_local_tone", "neural_rendering_max",
+            "neural_rendering_min", "neural_rendering_passes", "neural_rendering_preset",
+            "neural_rendering_scale", "neural_rendering_skin_detail", "neural_rendering_strength",
+            "neural_rendering_style",
+        ]);
         let existing = "[picture]\nframe_rate = 120\n; keep\n";
         for def in controls {
             assert!(!def.advanced && !def.launch_only);
@@ -781,6 +776,7 @@ mod tests {
         let edits = Values::from([
             ("depth_of_field".into(), "off".into()),
             ("color_filter".into(), "75%".into()),
+            ("hdr_tonemap".into(), "renodx".into()),
             ("vignette".into(), "off".into()),
             ("aim_vignette".into(), "off".into()),
             ("dark_edges".into(), "off".into()),
@@ -794,7 +790,7 @@ mod tests {
             .unwrap();
         assert_eq!(filter.default_detail, Some("0%"));
         assert!(
-            rewrite("", &Values::from([("color_filter".into(), "80%".into())])).is_err()
+            rewrite("", &Values::from([("color_filter".into(), "83%".into())])).is_err()
         );
         assert!(
             rewrite("", &Values::from([("resolution".into(), "1920x1080".into())])).is_err()

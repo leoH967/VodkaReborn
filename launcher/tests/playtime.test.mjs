@@ -29,9 +29,9 @@ test('Saves hides partial minutes and formats whole hours and minutes in every l
     if (code === 'auto') continue
     app.getLanguage = () => code
     const fmt = (n, unit) => new Intl.NumberFormat(code, { style: 'unit', unit, unitDisplay: 'short' }).format(n)
-    assert.equal(app.playtimeLabel(60), 'Total playtime: ' + fmt(1, 'minute'))
-    assert.equal(app.playtimeLabel(3600), 'Total playtime: ' + fmt(1, 'hour'))
-    assert.equal(app.playtimeLabel(52379), `Total playtime: ${fmt(14, 'hour')} ${fmt(32, 'minute')}`)
+    assert.equal(app.playtimeLabel(60), fmt(1, 'minute'))
+    assert.equal(app.playtimeLabel(3600), fmt(1, 'hour'))
+    assert.equal(app.playtimeLabel(52379), `${fmt(14, 'hour')} ${fmt(32, 'minute')}`)
     if (code === 'en') continue
     const catalog = (await import('../src/locales/' + code + '.ts')).default
     for (const key of ['Total playtime: {0}', 'Total playtime', 'Reset total playtime?', 'Could not reset playtime.',

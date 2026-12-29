@@ -5,6 +5,7 @@ use crate::geometry::Size;
 use crate::theme::Theme;
 use crate::{Limiter, Vram};
 
+mod capsule;
 mod draw;
 mod graph;
 mod layout;
@@ -26,11 +27,26 @@ pub struct PerfView {
     pub render: Option<([u32; 2], [u32; 2])>,
     /// The live Neural Rendering model resolution, when it is on.
     pub neural_resolution: Option<String>,
+    pub telemetry: Telemetry,
     pub lows: Option<Lows>,
     /// In the compact panel only memory problems are handed over.
     pub limiter: Option<Limiter>,
     /// Everything else; `None` draws the compact panel.
     pub full: Option<Box<Full>>,
+}
+
+/// Cheap, live readings for the compact panel. The expanded panel adds
+/// thread and allocator details. All memory quantities here are bytes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Telemetry {
+    pub panel_key: Option<String>,
+    pub gpu_percent: Option<f32>,
+    pub cpu_percent: Option<f32>,
+    pub ram: Option<(u64, u64)>,
+    pub vram: Option<(u64, u64)>,
+    pub adaptive: bool,
+    pub upscaler: Option<&'static str>,
+    pub tracing: Option<&'static str>,
 }
 
 /// The last minute's slowest frames, as frame times.
@@ -142,23 +158,22 @@ mod tests {
             lows: Some(Lows { one_percent_ms: 19.6, tenth_percent_ms: 26.3, longest_ms: 41.7 }),
             ..PerfView::default()
         };
-        assert_eq!(v.size(), Size::new(280.0, 119.0));
+        assert_eq!(v.size(), Size::new(444.0, 243.0));
         check_size(&v, 1.23);
         v.frame_generation = Some(FrameGeneration { backend: "DLSS".into(), ratio: 2.0, fps: 124.0 });
-        assert_eq!(v.size(), Size::new(280.0, 119.0));
+        assert_eq!(v.size(), Size::new(444.0, 243.0));
         v.limiter = Some(Limiter {
             headline: "VRAM nearly full".into(), figure: None, tip: Some("Lower texture quality".into()), urgent: true,
         });
-        assert!(v.size().height > 119.0);
+        assert!(v.size().height > 243.0);
         check_size(&v, 0.82);
         v.neural_resolution = Some("37%".into());
+        v.full = Some(Box::default());
         let with_nr = Layout::new(&v);
         assert!(with_nr.blocks.iter().any(|(_, b)| matches!(
             b, Block::Line { label: "NR resolution", value, .. } if value == "37%"
         )));
-        assert!(v.size().height > 119.0);
         v.neural_resolution = None;
-        v.full = Some(Box::default());
         let sparse = Layout::new(&v);
         assert_eq!(sparse.size.width, 316.0);
         assert!(!sparse.blocks.iter().any(|(_, b)| matches!(b, Block::Graph(_) | Block::Memory(_))));
@@ -178,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn compact_graph_ends_at_the_corners_and_joins_the_warning() {
+    fn compact_geometry_is_stable_across_samples_modes_and_themes() {
         let mut v = PerfView {
             fps: Some(62.0), frame_ms: Some(16.1), render: Some(([1280, 720], [1920, 1080])),
             ..Default::default()
@@ -190,10 +205,13 @@ mod tests {
                     backend: "DLSS".into(), ratio, fps: 62.0 * ratio,
                 });
                 let layout = Layout::new(&v);
-                assert_eq!(layout.size, Size::new(280.0, 180.0));
-                let (r, Block::Graph(_)) = layout.blocks.last().unwrap() else { panic!() };
-                assert_eq!((r.x, r.y, r.width, r.height), (0.0, 117.0, 280.0, 63.0));
-                let picture = v.draw(&Theme::EMBER, 1.0);
+                assert_eq!(layout.size, Size::new(444.0, 243.0));
+                let picture = v.draw_with_opacity(&Theme::EMBER, 1.36, 80);
+                let smoked = v.draw_with_opacity(&Theme::OBSIDIAN, 1.36, 80);
+                assert_eq!((picture.width, picture.height, picture.corner), (604, 330, 35));
+                assert_eq!((smoked.width, smoked.height, smoked.corner), (604, 330, 35));
+                assert_ne!(picture.pixels, smoked.pixels);
+                assert!(picture.alpha.contains(&crate::Canvas::glass_alpha(90)));
                 assert!(!picture.span(picture.height - 1).contains(&0));
             }
         }
@@ -201,12 +219,11 @@ mod tests {
             headline: "VRAM nearly full".into(), figure: None, tip: None, urgent: true,
         });
         let layout = Layout::new(&v);
-        let [.., (strip, Block::Limiter { .. }), (graph, Block::Graph(_))] = layout.blocks.as_slice() else { panic!() };
-        assert_eq!(strip.bottom(), graph.y);
-        assert_eq!(graph.bottom(), layout.size.height);
-        let without_graph = strip.bottom() + 12.0;
+        let [(capsule, Block::Capsule(_)), (strip, Block::Limiter { .. })] = layout.blocks.as_slice() else { panic!() };
+        assert_eq!(capsule.bottom(), strip.y);
+        let measured = layout.size;
         v.frames_ms.clear();
-        assert_eq!(v.size().height, without_graph);
+        assert_eq!(v.size(), measured);
     }
 
     #[test]
@@ -216,16 +233,12 @@ mod tests {
             frame_generation: Some(FrameGeneration { backend: String::new(), ratio: 4.0, fps: 1248.0 }),
             ..Default::default()
         };
-        let layout = Layout::new(&v);
-        assert!(matches!(layout.blocks.as_slice(), [
-            (_, Block::Header(_)), (_, Block::Rate { displayed: 1248.0, real: Some(312.0) }),
-            (_, Block::Resolution(None, Some(_))), (_, Block::Graph(_)),
-        ]));
+        let generated = v.draw(&Theme::EMBER, 1.0);
         check_size(&v, 11.0 / 13.5);
         v.frame_generation = None;
-        assert!(matches!(Layout::new(&v).blocks.as_slice(), [
-            (_, Block::Header(_)), (_, Block::Rate { displayed: 312.0, real: None }), (_, Block::Graph(_)),
-        ]));
+        let plain = v.draw(&Theme::EMBER, 1.0);
+        assert_ne!(generated.pixels[70*444..110*444], plain.pixels[70*444..110*444]);
+        assert_ne!(generated.pixels[200*444..225*444], plain.pixels[200*444..225*444]);
         v.full = Some(Box::default());
         let full = Layout::new(&v);
         assert!(matches!(&full.blocks[2], (r, Block::Graph(_)) if r.height == 105.0 && r.y == 89.0));
@@ -241,6 +254,7 @@ mod tests {
             frame_generation: Some(FrameGeneration { backend: long.clone(), ratio: 4.0, fps: 9999.0 }),
             render: Some(([u32::MAX; 2], [u32::MAX; 2])),
             neural_resolution: Some(long.clone()),
+            telemetry: Telemetry::default(),
             lows: Some(Lows { one_percent_ms: 0.0, tenth_percent_ms: f32::NAN, longest_ms: f32::MAX }),
             limiter: Some(Limiter { headline: long.clone(), figure: None, tip: Some(long.clone()), urgent: true }),
             frames_ms: vec![5.0, 5.0, f32::MAX, 500.0, f32::NAN, -1.0, f32::INFINITY],

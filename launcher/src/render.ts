@@ -7,6 +7,7 @@ import {
   defaultUpscalerMode,
   fovSlider,
   hdrSliderFields,
+  adaptiveTargetFps,
   percentageChoices,
   percentageKeys,
   percentageSlider,
@@ -35,6 +36,8 @@ import { type Definition, type LaunchOptions, type Paths, type SetupCheck, type 
 import { esc, renderChoices, renderSwitch } from './ui'
 
 const TITLE_CASE: Values = {
+  renodx: 'RenoDX HDR',
+  filmic: 'Filmic (Hable)',
   default: 'Auto',
   pageup: 'Page Up',
   pagedown: 'Page Down',
@@ -363,10 +366,10 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
     }
     if (isNrChild && !enabled) return { disabled: true, offHint: t('Turn on {0} first.', t('Neural Rendering')) }
     if (['neural_rendering_min', 'neural_rendering_max', 'neural_rendering_fps'].includes(key)
-      && settingValue('neural_rendering_adaptive') !== 'on') {
+      && settingValue('neural_rendering_adaptive') === 'off') {
       return { disabled: true, offHint: t('Turn on {0} first.', t('Adaptive Neural Rendering')) }
     }
-    if (key === 'neural_rendering_scale' && settingValue('neural_rendering_adaptive') === 'on') {
+    if (key === 'neural_rendering_scale' && settingValue('neural_rendering_adaptive') !== 'off') {
       return { disabled: true, offHint: t('Only when Adaptive Neural Rendering is off.') }
     }
   }
@@ -413,7 +416,7 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
     if (gen === 'fsr' || gen === 'xess') return { disabled: true, offHint: t('Only used with DLSS Frame Generation.') }
     return { disabled: true }
   }
-  if (hdrSliderFields.includes(key) && settingValue('hdr') !== 'on') {
+  if ((hdrSliderFields.includes(key) || key === 'hdr_tonemap') && settingValue('hdr') !== 'on') {
     return { disabled: true, offHint: t('Turn on HDR10 above to adjust this.') }
   }
   return { disabled: false }
@@ -464,6 +467,17 @@ function formatSliderReadout(
   key: string,
   val: string,
 ): { text: string; isDefault: boolean; index: number; min: number; max: number; pct: number } {
+  if (key === 'neural_rendering_fps') {
+    const def = state.definitions.get(key)
+    const choices = percentageChoices(def?.choices ?? [])
+    const auto = val === 'default' || val === 'auto'
+    const sl = percentageSlider(choices, auto ? 'default' : val, 'auto')
+    if (!auto) return sl
+    const fg = settingValue('frame_generation')
+    const limited = frameGenerationOptions().some(opt => opt.value === fg && opt.disabled)
+    const target = adaptiveTargetFps(settingValue('frame_rate'), fg, limited)
+    return { ...sl, text: t('Auto ({0})', target), isDefault: true }
+  }
   if (percentageKeys.has(key)) {
     const def = state.definitions.get(key)
     return percentageSlider(percentageChoices(def?.choices ?? []), val, def?.defaultDetail ?? '100%')

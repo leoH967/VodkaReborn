@@ -45,11 +45,7 @@ export function prepareRow(row: HTMLElement, key: string): void {
   }
   const items = choices(row)
   relabel(row, key, items)
-  // These show every choice at once. Anything else is a switch or a stepper.
-  if (key === 'console') {
-    for (const item of items) item.innerHTML = `<span>${esc(item.textContent ?? '')}</span>`
-  }
-  if (key === 'console' || key === 'theme' || key === 'preset') return
+  if (key === 'theme') return
   const group = row.querySelector<HTMLElement>('.segmented')
   const toggle = row.querySelector<HTMLInputElement>('.switch input')
   if (toggle && !wordedSwitches.includes(key)) return
@@ -202,7 +198,7 @@ function defaultText(row: HTMLElement, key: string): string {
   if (typeof value === 'boolean') return switchLabels(key)[Number(value)]
   if (key === 'rememberWindowState') return t('On')
   if (key.startsWith('pad:')) return remapDefaultName(key)
-  if (key === 'theme') return t('Vodka Reborn')
+  if (key === 'theme') return t('Obsidian')
   if (key === 'preset') return t('Balanced')
   if (row.querySelector('[data-slider]')) return formatSliderReadout(key, 'default').text
   if (row.querySelector('[data-title-switch]')) return t('Off')
@@ -347,6 +343,9 @@ export function rowShortcut(event: KeyboardEvent): boolean {
   const target = event.target as HTMLElement
   if (target.closest('input:not([type=range],[type=checkbox]), textarea, :is([contenteditable], :popover-open)'))
     return false
+  // Arrow keys belong to the category list while it has focus.
+  if (target.closest('#section-jump')) return false
+  if (target.closest('[aria-orientation="vertical"][role="tablist"]')) return false
   const key = event.key
   const rows = [...document.querySelectorAll<HTMLElement>('#settings-content .setting-row')].filter(
     (r) => r.getClientRects().length,

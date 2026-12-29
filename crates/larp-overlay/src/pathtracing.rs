@@ -1,31 +1,14 @@
 //! The F1 menu of the path tracing: whether it runs, what it costs, its
-//! profiles, and the pictures the game can be started again with. Flat cards in
-//! its own cool colours, so nobody takes it for VODKA's own settings (F10).
+//! profiles, and the pictures the game can be started again with.
 
 use crate::canvas::{Canvas, Picture};
 use crate::geometry::{Point, Rect};
 use crate::settings::SIZE;
 use crate::text::{self, Face, TextStyle};
-use crate::theme::{Rgb, Theme};
+use crate::theme::Theme;
 use crate::{Vram, widgets};
 
-const COLOURS: Theme = Theme {
-    bg: Rgb::hex(0x14171b),
-    panel: Rgb::hex(0x1d2126),
-    surface: Rgb::hex(0x272c33),
-    hover: Rgb::hex(0x313842),
-    line: Rgb::hex(0x2b3138),
-    line_strong: Rgb::hex(0x47505b),
-    fg: Rgb::hex(0xeef1f4),
-    muted: Rgb::hex(0xa3adb8),
-    subtle: Rgb::hex(0x78828d),
-    accent: Rgb::hex(0x2f81f7),
-    on_accent: Rgb::hex(0xffffff),
-    ok: Rgb::hex(0x3fb950),
-    warn: Rgb::hex(0xe3b341),
-    on_warn: Rgb::hex(0x1a1200),
-    danger: Rgb::hex(0xf85149),
-};
+const COLOURS: Theme = Theme::EMBER;
 
 /// Something to pick: its name and a line about it.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -87,7 +70,7 @@ const LEFT: f32 = 24.0;
 const LEFT_WIDTH: f32 = 316.0;
 const RIGHT: f32 = 360.0;
 const RIGHT_WIDTH: f32 = 676.0;
-const RADIUS: f32 = 6.0;
+const RADIUS: f32 = 15.0;
 const GAP: f32 = 10.0;
 
 const fn text(size: f32) -> TextStyle {
@@ -108,7 +91,7 @@ const FIGURES: Rect = Rect::new(LEFT, 234.0, LEFT_WIDTH, 338.0);
 const CLOSE: Rect = Rect::new(1004.0, 12.0, 32.0, 32.0);
 const PROFILES_Y: f32 = 98.0;
 const PICTURES_Y: f32 = 226.0;
-const LOST: &str = "What you did not save is lost. Press again to go.";
+const LOST: &str = "Unsaved progress will be lost. Confirm to restart.";
 const RELAUNCH: Rect = Rect::new(RIGHT + RIGHT_WIDTH - 168.0, 320.0, 168.0, 32.0);
 
 fn look(i: usize) -> Rect {
@@ -166,8 +149,7 @@ impl PathTracingView {
     }
 
     pub fn draw(&self, scale: f32, opacity: u32) -> Picture {
-        // It is read, not looked through.
-        let mut canvas = Canvas::panel(SIZE, scale, COLOURS.bg, opacity.max(88));
+        let mut canvas = widgets::panel(SIZE, scale, &COLOURS, opacity);
         let c = &mut canvas;
         self.header(c);
         self.power(c);
@@ -181,20 +163,20 @@ impl PathTracingView {
                 c.outline(Rect::new(rect.x - 2.0, rect.y - 2.0, rect.width + 4.0, rect.height + 4.0), RADIUS + 2.0, 2.0, COLOURS.fg);
             }
         }
-        canvas.finish(10.0)
+        widgets::finish(canvas, &COLOURS, SIZE, 26.0)
     }
 
     fn plate(&self, c: &mut Canvas, target: Target, rect: Rect, on: bool) {
-        let colour = match (on, self.hover == Some(target)) {
-            (true, _) => COLOURS.accent,
-            (false, true) => COLOURS.hover,
-            (false, false) => COLOURS.surface,
-        };
-        c.rounded(rect, RADIUS, colour);
+        if on {
+            widgets::accent(c, &COLOURS, rect, RADIUS);
+        } else {
+            let colour = if self.hover == Some(target) { COLOURS.hover } else { COLOURS.surface };
+            widgets::card(c, &COLOURS, rect, RADIUS, colour);
+        }
     }
 
     fn header(&self, c: &mut Canvas) {
-        c.fill(Rect::new(0.0, 0.0, SIZE.width, 56.0), COLOURS.panel);
+        c.fill(Rect::new(LEFT, 56.0, SIZE.width - 2.0 * LEFT, 1.0), COLOURS.line);
         let style = TextStyle::new(Face::Bold, 20.0);
         let width = c.text(Point::new(LEFT, text::baseline(28.0, style)), "Path tracing", style, COLOURS.fg);
         c.text(Point::new(LEFT + width + 14.0, text::baseline(29.0, text(13.0))), &self.version, text(13.0), COLOURS.subtle);
@@ -209,7 +191,7 @@ impl PathTracingView {
 
     fn power(&self, c: &mut Canvas) {
         let plate = |target| if self.hover == Some(target) { COLOURS.hover } else { COLOURS.panel };
-        c.rounded(POWER, RADIUS, plate(Target::Power));
+        widgets::card(c, &COLOURS, POWER, RADIUS, plate(Target::Power));
         let (state, colour) = match (self.on, self.running) {
             (true, _) if self.hindered.is_some() => ("Paused", COLOURS.warn),
             (true, true) => ("On", COLOURS.ok),
@@ -228,7 +210,7 @@ impl PathTracingView {
         };
         c.text(Point::new(x, POWER.y + 76.0), &text::fit(line, text(13.0), POWER.width - 36.0), text(13.0), COLOURS.muted);
 
-        c.rounded(SPLIT, RADIUS, plate(Target::Split));
+        widgets::card(c, &COLOURS, SPLIT, RADIUS, plate(Target::Split));
         let y = text::baseline(SPLIT.center().y, strong(14.0));
         c.text(Point::new(x, y), "Side by side", strong(14.0), COLOURS.fg);
         c.text(Point::new(x + 96.0, y), "left: without", text(12.0), COLOURS.subtle);
@@ -236,7 +218,7 @@ impl PathTracingView {
     }
 
     fn figures(&self, c: &mut Canvas) {
-        c.rounded(FIGURES, RADIUS, COLOURS.panel);
+        widgets::card(c, &COLOURS, FIGURES, RADIUS, COLOURS.panel);
         let (x, right) = (FIGURES.x + 18.0, FIGURES.right() - 18.0);
         let big = TextStyle::new(Face::Bold, 40.0);
         let fps = self.fps.filter(|v| v.is_finite() && *v > 0.0);
@@ -287,7 +269,7 @@ impl PathTracingView {
     }
 
     fn choices(&self, c: &mut Canvas) {
-        self.title(c, 88.0, "Profile", "changes at once, no restart");
+        self.title(c, 88.0, "Profile", "Applies immediately");
         for (i, what) in self.profiles.iter().enumerate() {
             self.choice(c, Target::Profile(i), card(i, self.profiles.len(), PROFILES_Y), what, self.profile == Some(i), None);
         }
@@ -296,7 +278,7 @@ impl PathTracingView {
             let width = c.text(Point::new(RIGHT, 216.0), "Picture", strong(15.0), COLOURS.fg);
             c.text(Point::new(RIGHT + width + 12.0, 216.0), LOST, text(13.0), COLOURS.warn);
         } else {
-            self.title(c, 216.0, "Picture", if choice { "the game has to start again: save first" } else { "the game has to start again" });
+            self.title(c, 216.0, "Picture", if choice { "Restart required. Save first." } else { "Restart required" });
         }
         for (i, what) in self.pictures.iter().enumerate() {
             let note = (self.picture == Some(i)).then_some("now");
@@ -313,7 +295,7 @@ impl PathTracingView {
         };
         let most = if self.launcher { RIGHT_WIDTH - RELAUNCH.width - 16.0 } else { RIGHT_WIDTH };
         if choice {
-            c.text(Point::new(RIGHT, text::baseline(middle, strong(13.0))), "VODKA settings", strong(13.0), COLOURS.fg);
+            c.text(Point::new(RIGHT, text::baseline(middle, strong(13.0))), "Reborn settings", strong(13.0), COLOURS.fg);
             c.text(Point::new(RIGHT, 369.0), &text::fit(&self.about, text(13.0), RIGHT_WIDTH), text(13.0), COLOURS.muted);
             for (i, name) in self.looks.iter().enumerate() {
                 let (rect, on) = (look(i), self.look == i);
@@ -330,7 +312,7 @@ impl PathTracingView {
                 (_, true) => (COLOURS.hover, COLOURS.fg),
                 _ => (COLOURS.surface, COLOURS.fg),
             };
-            c.rounded(RELAUNCH, RADIUS, fill);
+            c.gloss(RELAUNCH, RADIUS, fill.mix(COLOURS.fg, 0.08), fill);
             let label = if self.sure { "Close and restart" } else { "Restart the game" };
             let x = RELAUNCH.center().x - text::measure(label, strong(14.0)) / 2.0;
             c.text(Point::new(x, text::baseline(middle, strong(14.0))), label, strong(14.0), ink);
@@ -339,7 +321,7 @@ impl PathTracingView {
 
     fn keys(&self, c: &mut Canvas) {
         let area = Rect::new(RIGHT, 379.0, RIGHT_WIDTH, 84.0);
-        c.rounded(area, RADIUS, COLOURS.panel);
+        widgets::card(c, &COLOURS, area, RADIUS, COLOURS.panel);
         let column = (area.width - 12.0) / 3.0;
         for (i, (key, what)) in self.keys.iter().take(9).enumerate() {
             let at = Point::new(area.x + 14.0 + column * (i / 3) as f32, area.y + 17.0 + 25.0 * (i % 3) as f32);
@@ -352,10 +334,10 @@ impl PathTracingView {
     }
 
     fn takes(&self, c: &mut Canvas) {
-        let note = if self.on { "each one, with its reason: F10, Path tracing" } else { "none while it is off: yours count" };
-        self.title(c, 484.0, "VODKA settings it takes over", note);
+        let note = if self.on { "Controlled by path tracing" } else { "Your choices apply while path tracing is off" };
+        self.title(c, 484.0, "Managed settings", note);
         let area = Rect::new(RIGHT, 494.0, RIGHT_WIDTH, 78.0);
-        c.rounded(area, RADIUS, COLOURS.panel);
+        widgets::card(c, &COLOURS, area, RADIUS, COLOURS.panel);
         for (i, (how, which)) in self.takes.iter().take(4).enumerate() {
             let y = text::baseline(area.y + 12.0 + 18.0 * i as f32, text(12.5));
             c.text(Point::new(area.x + 14.0, y), how, strong(12.5), if self.on { COLOURS.fg } else { COLOURS.subtle });

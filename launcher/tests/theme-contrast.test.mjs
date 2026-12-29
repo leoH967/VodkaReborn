@@ -25,10 +25,9 @@ function readable(label, foreground, background) {
   assert.ok(contrast >= 4.5, label + ' contrast ' + contrast.toFixed(2))
 }
 
-test('both pickers offer six named presets that need no saved overrides', () => {
+test('both pickers offer two named materials that need no saved overrides', () => {
   assert.deepEqual(PALETTE_PRESETS.map(({ id, name }) => [id, name]), [
-    ['ember', 'Vodka Reborn'], ['obsidian', 'Obsidian'], ['paper', 'Paper'],
-    ['vice', 'Vice'], ['ocean', 'Ocean'], ['leonida', 'Leonida'],
+    ['ember', 'Tidal'], ['obsidian', 'Obsidian'],
   ])
   for (const { id, tokens, scheme } of PALETTE_PRESETS) {
     const theme = buildThemeForPreset(id)
@@ -120,7 +119,7 @@ test('theme readout sees the new pressed chip on each transition to and from Cus
     config: { theme: { preset: 'ember', custom: true } },
     detectActivePreset: theme => theme.preset, hasCustomTokenOverrides: theme => theme.custom,
     getPreset() {}, resolveEffectiveTokens() {}, el() {}, document: { querySelectorAll: () => chips },
-    syncSettingsCounts() { captions.push(chips.find(chip => chip.pressed)?.dataset.preset ?? 'Custom') },
+    updateAppearance() {}, syncSettingsCounts() { captions.push(chips.find(chip => chip.pressed)?.dataset.preset ?? 'Custom') },
   }
   runInNewContext(launcherScript(handler.getText()), app)
   app.updatePaletteTrigger()

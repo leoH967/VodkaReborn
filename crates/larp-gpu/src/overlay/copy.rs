@@ -42,6 +42,8 @@ struct Buffer {
 pub(super) struct Pool {
     size: (u32, u32),
     free: Vec<Buffer>,
+    // Cache failure too, so low-memory fallback doesn't retry each frame.
+    glass: Option<(DXGI_FORMAT, Option<Arc<blend::Backdrop<'static>>>)>,
 }
 
 impl Buffer {
@@ -100,6 +102,8 @@ pub(super) struct Prepared {
     footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
     upload: Upload,
     fit: Fit,
+    corner: u32,
+    translucent: bool,
 }
 
 impl Drop for Prepared {
@@ -137,6 +141,10 @@ pub(super) fn prepare(
         if pool.size != size {
             pool.size = size;
             pool.free.clear();
+            pool.glass = None;
+        }
+        if output.opacity == 100 {
+            pool.glass = None;
         }
         pool.free.pop()
     };
@@ -152,10 +160,29 @@ pub(super) fn prepare(
     };
     Some(Arc::new(Prepared {
         buffer: Some(buffer), pool: Arc::downgrade(pool), footprint, upload: Upload::default(), fit,
+        corner: picture.corner.min(size.0 / 2).min(size.1 / 2), translucent: output.opacity < 100,
     }))
 }
 
 impl Prepared {
+    fn backdrop(&self, pass: &'static blend::Pass, host: &Host, format: DXGI_FORMAT) -> Option<Arc<blend::Backdrop<'static>>> {
+        if !self.translucent || self.corner == 0 {
+            return None;
+        }
+        let pool = self.pool.upgrade()?;
+        let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
+        let f = self.footprint.Footprint;
+        if pool.size != (f.Width, f.Height) {
+            return None;
+        }
+        if let Some((cached, backdrop)) = &pool.glass && *cached == format {
+            return backdrop.clone();
+        }
+        let backdrop = blend::Backdrop::new(pass, &host.device, pool.size, format).map(Arc::new);
+        pool.glass = Some((format, backdrop.clone()));
+        backdrop
+    }
+
     fn intersects(&self, other: &Self) -> bool {
         let a = self.footprint.Footprint;
         let b = other.footprint.Footprint;
@@ -193,6 +220,7 @@ impl Prepared {
 #[derive(Default)]
 pub(crate) struct Batch {
     panels: Vec<(Arc<Prepared>, bool)>,
+    backdrops: Vec<Arc<blend::Backdrop<'static>>>,
     menu: Option<Arc<Job>>,
 }
 
@@ -220,8 +248,8 @@ impl Drop for Batch {
     }
 }
 
-/// Back is a render target throughout. Keep the submitted batch until
-/// the list retires. Unsupported targets or a refused PSO skip the overlay.
+/// Back enters and leaves as a render target. Keep the submitted batch until
+/// the list retires. Failure to create glass falls back to ordinary blending.
 pub(crate) fn record(
     host: &Host, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource,
     format: DXGI_FORMAT, width: u32, height: u32,
@@ -232,7 +260,7 @@ pub(crate) fn record(
         return None;
     }
     let pass = blend::pass(&host.device)?;
-    let pipeline = pass.pipeline(&host.device, format)?;
+    let pipeline = pass.pipeline(&host.device, format, blend::Layer::Ink)?;
     let white = if format == DXGI_FORMAT_R10G10B10A2_UNORM && crate::hdr::hdr_active() {
         crate::hdr::paper_white()
     } else { 0.0 };
@@ -260,14 +288,21 @@ pub(crate) fn record(
             continue;
         }
         let Some(first) = panel.upload.begin() else { continue };
-        if batch.panels.is_empty() {
-            pass.begin(list, host.rtv(0, Some(back), None), &pipeline);
-        }
         if first {
             panel.copy(list);
         }
         let f = panel.footprint.Footprint;
-        panel.buffer.as_ref().unwrap().view.draw(list, panel.fit, (f.Width, f.Height), format, white);
+        let view = &panel.buffer.as_ref().unwrap().view;
+        let target = host.rtv(0, Some(back), None);
+        if matches!(place, Place::Middle | Place::Corner)
+            && let Some(scene) = panel.backdrop(pass, host, format)
+        {
+            scene.draw(list, back, target, view, panel.fit, panel.corner, white);
+            batch.backdrops.push(scene);
+        } else {
+            pass.begin(list, target, &pipeline);
+            view.draw(list, panel.fit, (f.Width, f.Height), format, white, None);
+        }
         match place {
             Place::Corner => room.reserve(output.position, panel.fit, f.Width, f.Height),
             Place::Top => room.top_bottom = panel.fit.y + f.Height,
@@ -287,7 +322,7 @@ mod tests {
         let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
         footprint.Footprint.Width = width;
         footprint.Footprint.Height = height;
-        Prepared { buffer: None, pool: Weak::new(), footprint, upload: Upload::default(), fit }
+        Prepared { buffer: None, pool: Weak::new(), footprint, upload: Upload::default(), fit, corner: 0, translucent: false }
     }
 
     #[test]
@@ -311,7 +346,8 @@ mod tests {
             let hud = |size, zoom| raster(size, fit::corner(screen, size, zoom, position).unwrap());
             assert!(hud(full, 100).intersects(&large));
             assert!(!hud(full, 100).intersects(&small));
-            assert!(!hud(compact, 75).intersects(&large));
+            assert!(hud(compact, 75).intersects(&large));
+            assert!(!hud(compact, 75).intersects(&small));
         }
         assert_eq!(PLACES.last(), Some(&Place::Middle));
     }
@@ -333,6 +369,7 @@ mod tests {
         let panel = Arc::new(prepared(Fit { x: 0, y: 0, scale: 1.0, most: 1.0 }, 1, 1));
         let record = || Batch {
             panels: vec![(panel.clone(), panel.upload.begin().unwrap())],
+            backdrops: Vec::new(),
             menu: None,
         };
         let discarded = record();
