@@ -5,10 +5,10 @@
 Experimental Native renderer preview alongside the established Classic renderer.
 
 - Fixed Native pause-menu settings: changing a setting updates its selected value immediately and persists when reopening the menu.
-- Existing Native DLSS Super Resolution Performance, Balanced and Quality presets and experimental FSR 2x in Performance were validated on a prepared local installation.
+- Existing Native DLSS Super Resolution Performance, Balanced and Quality presets and experimental FSR 2x in Performance were validated on the exact R4 renderer and local provider using previously prepared legacy stock data. Fresh installs use the neutral stock runtime, then the same exact R4 renderer/menu/provider after each user's own converted-store verification and current GPU capability checks.
 - Existing redesigned launcher, Trophies and Installed Mods pages remain included.
 - Vendor runtimes must be acquired separately through the launcher; no proprietary SDKs or game files are included.
-- Native is highly experimental. Fresh Native conversion and first-time runtime install have not been validated; keep Classic available. Native MFG, RR, NR, Adaptive NR and Native mod support are not included.
+- Native is highly experimental. The complete fresh neutral-stock conversion/title run and first-time licensed provider setup have not been validated locally; keep Classic available. Fresh and legacy packages retain separate exact stock-bound receipts, and the launcher refuses activation unless the user's own prepared data passes real verification. Native MFG, RR, NR, Adaptive NR and Native mod support are not included.
 
 ## 1.1.0 - The UI Overhaul
 

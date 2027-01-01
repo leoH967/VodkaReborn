@@ -135,7 +135,7 @@ impl<'a> ProductProviderEvidence<'a> {
         Ok(Self{prepared,probes,adapter_key:first.adapter_key()})
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct ProfileProof {
     quality: ProductQuality,
     // Independent actual normal product title proof at this exact output
@@ -152,6 +152,10 @@ struct ProductRuntimePin {
     source_tree: &'static str,
     host_sha: &'static str,
     package_receipt_sha: &'static str,
+    // Explicit actual title evidence provenance. A distinct stock-bound
+    // package may use the same runtime evidence only through the exact
+    // component/contract equivalence check below, never a fake title run.
+    title_evidence_package_receipt_sha: &'static str,
     setup_recipe_sha: &'static str,
     license_sha: &'static str,
     wrapper_sha: &'static str,
@@ -169,7 +173,18 @@ struct ProductRuntimePin {
 /// private schema4 host can populate this production table.
 const APPROVED_PRODUCT_RUNTIME_PROFILES: &[ProductRuntimePin] = &[
 ProductRuntimePin{
-        source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
+        source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",title_evidence_package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
+        setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
+        effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
+        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
+        menu_files:&[("VISE/reborn-native-menu-attestation.txt",214,"6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("VISE/vise_core.dll",3357696,"e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("VISE/vise_kelvaroq_hook.dll",40960,"ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("VISE/vise.ini",364,"5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d"),("VISE/licenses/VISE.txt",1065,"7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("VISE/plugins/reborn-settings.asi",177664,"c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("VISE/profiles/1.0.2.1.json",16761,"d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("VISE/profiles/natives.1.0.2.1.json",876489,"3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("VISE/reborn-native-menu.manifest",699,"1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f")],profiles:&[
+ProfileProof{quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969705d508605216328ca302942fc21aacb77350e46f7b29cb012aa",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None}
+],
+    },
+ProductRuntimePin{
+        source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"f4f207978c5d79651d5ec73705dcc80440c63d8368b0fdfef8a0db32970af506",title_evidence_package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
         setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
         effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
         probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
@@ -553,6 +568,30 @@ pub(super) fn verified_own_menu(p:&Paths,selected:&super::SelectedNativeRuntime,
     Ok(Some(menu))
 }
 
+// Both packages are independently stock/receipt-qualified. Only the
+// immutable runtime components and exact reviewed conversion contract
+// permit sharing actual title evidence from the legacy prepared stock.
+fn same_r4_runtime_after_verified_stock(current:ApprovedNativeVariant,tested:ApprovedNativeVariant)->bool{
+    let (Some(c),Some(t))=(current.managed,tested.managed)else{return false;};
+    current.activation_scheme==super::variant_revision::Scheme::Package3
+        &&tested.activation_scheme==super::variant_revision::Scheme::Package3
+        &&current.commit==tested.commit&&current.source_tree==tested.source_tree
+        &&current.sha256==tested.sha256&&current.native_profile==tested.native_profile
+        &&current.build_marker==tested.build_marker&&current.vendor_manifest_sha256==tested.vendor_manifest_sha256
+        &&current.vendor_files==tested.vendor_files
+        &&current.package_receipt_sha256!=tested.package_receipt_sha256
+        &&current.build_receipt_sha256!=tested.build_receipt_sha256
+        &&current.managed_latest&&tested.managed_latest
+        &&c.stock_sha256==super::BASE_HOST_SHA&&t.stock_sha256==super::LEGACY_BASE_HOST_SHA
+        &&c.archive_sha256!=t.archive_sha256&&c.tag==t.tag
+        &&c.delivery==super::native_update::PackageDelivery::LocalStockVendorsV1&&t.delivery==c.delivery
+        &&c.conversion_contract==super::native_update::CONVERSION_CONTRACT&&t.conversion_contract==c.conversion_contract
+        &&c.piece_rules_line==t.piece_rules_line
+        &&c.reuse_verify_only_v1&&t.reuse_verify_only_v1
+        &&!c.prewarm_reuse_existing_v1&&!t.prewarm_reuse_existing_v1
+        &&c.prewarm_full_known_v1.is_none()&&t.prewarm_full_known_v1.is_none()
+}
+
 impl ProductRuntimePin {
     fn family(self)->ProviderFamily{
         if self.setup_recipe_sha.eq_ignore_ascii_case(EXTENDED_MANIFEST_SHA){ProviderFamily::Extended}else{ProviderFamily::Base}
@@ -602,7 +641,30 @@ impl ProductRuntimePin {
                 .iter().all(|sha|valid_review_sha(sha))
             && provider.probes.iter().all(|proof| valid_review_sha(proof.receipt_sha()))
     }
+    fn title_evidence_valid(self)->bool{
+        if !valid_review_sha(self.title_evidence_package_receipt_sha){return false;}
+        if self.title_evidence_package_receipt_sha==self.package_receipt_sha{return true;}
+        // The only reviewed cross-package equivalence is this exact C478
+        // target to the exact C0 title-evidence package. No chains, arbitrary
+        // substitutions or inherited title claim for fresh C478 conversion.
+        if self.package_receipt_sha!="f4f207978c5d79651d5ec73705dcc80440c63d8368b0fdfef8a0db32970af506"
+            ||self.title_evidence_package_receipt_sha!="15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7"{return false;}
+        let mut source=APPROVED_PRODUCT_RUNTIME_PROFILES.iter().copied()
+            .filter(|p|p.package_receipt_sha==self.title_evidence_package_receipt_sha);
+        let Some(tested)=source.next()else{return false;};
+        if source.next().is_some()||tested.title_evidence_package_receipt_sha!=tested.package_receipt_sha{return false;}
+        if self.source_commit!=tested.source_commit||self.source_tree!=tested.source_tree||self.host_sha!=tested.host_sha
+            ||self.setup_recipe_sha!=tested.setup_recipe_sha||self.license_sha!=tested.license_sha
+            ||self.wrapper_sha!=tested.wrapper_sha||self.effect_sha!=tested.effect_sha||self.model_sha!=tested.model_sha
+            ||self.provider_id!=tested.provider_id||self.probe_sha256!=tested.probe_sha256||self.probe_bytes!=tested.probe_bytes
+            ||self.own_menu()!=tested.own_menu()||self.profiles!=tested.profiles{return false;}
+        let mut fresh=super::APPROVED_NATIVE_VARIANTS.iter().copied().filter(|v|self.runtime_matches(*v));
+        let mut legacy=super::APPROVED_NATIVE_VARIANTS.iter().copied().filter(|v|tested.runtime_matches(*v));
+        let (Some(a),Some(b))=(fresh.next(),legacy.next())else{return false;};
+        fresh.next().is_none()&&legacy.next().is_none()&&same_r4_runtime_after_verified_stock(a,b)
+    }
     fn profiles(self) -> Vec<ProductGraphicsProfile> {
+        if !self.title_evidence_valid(){return Vec::new();}
         let mut out = Vec::new();
         for proof in self.profiles {
             if proof.quality.family()!=self.family()||!valid_review_sha(proof.off_title_receipt_sha)
@@ -1186,7 +1248,7 @@ mod tests {
             "upscaler":"dlss-sr","quality":"quality","frameGeneration":"fsr3-sdk-default-2x"})).is_ok());
         assert!(serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
             "upscaler":"fsr4","quality":"quality","frameGeneration":"off"})).is_err());
-        assert_eq!(APPROVED_PRODUCT_RUNTIME_PROFILES.len(),1);
+        assert_eq!(APPROVED_PRODUCT_RUNTIME_PROFILES.len(),2);
         assert!(reviewed_product_profiles(None,None).is_empty());
     }
 }
@@ -1200,8 +1262,8 @@ mod r4_c64_ordinary_exact_review_contract {
     #[test]
     fn exact_legacy_r4_review_modes_only_and_private_tables_empty(){
         let pins=APPROVED_PRODUCT_RUNTIME_PROFILES;
-        assert_eq!(pins.len(),1);
-        assert_eq!(super::super::APPROVED_NATIVE_VARIANTS.len(),1);
+        assert_eq!(pins.len(),2);
+        assert_eq!(super::super::APPROVED_NATIVE_VARIANTS.len(),2);
         assert!(CANDIDATE_TEST_PRODUCT_PROFILES.is_empty());
         assert!(super::super::CANDIDATE_TEST_NATIVE_VARIANTS.is_empty());
         assert!(super::super::CANDIDATE_TEST_DATA_PINS.is_empty());
@@ -1222,6 +1284,30 @@ mod r4_c64_ordinary_exact_review_contract {
         assert!(profiles[1..].iter().all(|p|p.frame_generation_modes==vec![ProductFrameGeneration::Off]));
         assert!(pin.profiles.iter().all(|p|p.sdk_default_ready_off_title_receipt_sha.is_none()));
         assert!(reviewed_product_profiles(Some(variant),None).is_empty());
+        // C478 has a distinct package/stock receipt but exactly the same
+        // executable/menu/probe/provider and actual C0 title evidence.
+        let fresh=pins[1];
+        let fresh_variant=super::super::APPROVED_NATIVE_VARIANTS[1];
+        assert_eq!(pin.title_evidence_package_receipt_sha,pin.package_receipt_sha);
+        assert_eq!(fresh.title_evidence_package_receipt_sha,pin.package_receipt_sha);
+        assert_ne!(fresh.package_receipt_sha,pin.package_receipt_sha);
+        assert!(fresh.runtime_matches(fresh_variant)&&!fresh.runtime_matches(variant));
+        assert!(pin.title_evidence_valid()&&fresh.title_evidence_valid());
+        assert_eq!(fresh.profiles(),profiles);
+        assert!(reviewed_product_profiles(Some(fresh_variant),None).is_empty());
+        let mut bad=fresh;bad.wrapper_sha="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        assert!(bad.profiles().is_empty());
+        let mut bad=fresh;bad.title_evidence_package_receipt_sha="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        assert!(bad.profiles().is_empty());
+        let mut bad=fresh;bad.menu_manifest_blake3="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        assert!(bad.profiles().is_empty());
+        let mut bad=fresh_variant;bad.vendor_manifest_sha256="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+        assert!(!same_r4_runtime_after_verified_stock(bad,variant));
+        let mut bad=fresh_variant;bad.managed.as_mut().unwrap().conversion_contract="different-contract";
+        assert!(!same_r4_runtime_after_verified_stock(bad,variant));
+        assert_eq!(super::super::native_update::target(super::super::APPROVED_NATIVE_VARIANTS,super::super::BASE_HOST_SHA).unwrap(),Some(fresh_variant));
+        assert_eq!(super::super::native_update::target(super::super::APPROVED_NATIVE_VARIANTS,super::super::LEGACY_BASE_HOST_SHA).unwrap(),Some(variant));
+
     }
     #[test]
     fn ordinary_admission_note_redacts_and_does_not_claim_evaluation(){

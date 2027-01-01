@@ -231,6 +231,10 @@ pub(crate) fn install(app: &AppHandle, base: &Path, launcher: &Path, c: &crate::
     if p.runtime.is_dir() && check_package(&p).is_ok() {
         return Ok(Some(Outcome { root, already_installed: true }));
     }
+    // A fresh prerequisite install must have an exact ordinary managed
+    // target before asking the user to prepare the very large title cache.
+    ensure!(super::native_update::target(super::APPROVED_NATIVE_VARIANTS,BASE_HOST_SHA)?.is_some(),
+        "No compatible managed Reborn Native update is available for fresh stock; do not prepare the full cache yet.");
     empty_root(&p.root)?;
     #[cfg(not(reborn_embedded_base))]
     let source = bundle_source(launcher_dir)?;
