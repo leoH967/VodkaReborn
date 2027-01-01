@@ -61,6 +61,7 @@ impl Target{
             #[cfg(all(windows,feature="native-menu-private-review"))] private_proof:None})
     }
     fn verified(&self)->bool{self.proof_identity.is_some()}
+    fn owner_tested(&self)->bool{self.proof_identity.as_deref().is_some_and(|p|p.starts_with("owner-tested:"))}
 }
 // Empty until both renderer IPC and live input parity have been validated.
 // No frontend flag, file marker or stock version number may bypass this.
@@ -178,6 +179,19 @@ fn product_runtime_sha(exe:&Path)->Result<String>{
     loop{let n=f.read(&mut buf)?;if n==0{break}seen+=n as u64;ensure!(seen<=m.len(),"Product Native runtime changed");h.update(&buf[..n]);}
     ensure!(seen==m.len(),"Product Native runtime changed");Ok(format!("{:x}",h.finalize()))
 }
+// Owner-tested packaging compatibility, distinct from independent input parity.
+fn owner_classic_runtime(exe:&Path)->Result<Option<String>>{
+    if !cfg!(windows)||cfg!(feature="native-menu-private-review"){return Ok(None)}
+    let Some(pin)=option_env!("VODKA_OWNER_TESTED_CLASSIC_HOTKEY_SHA256") else{return Ok(None)};
+    let build=env!("VODKA_BUILD_ID");let source=env!("VODKA_SOURCE_COMMIT");
+    if !hotkey_digest(pin,64)||!hotkey_digest(source,40)||build.len()!=27||build.get(..12)!=source.get(..12)||!exe.is_file(){return Ok(None)}
+    if !product_runtime_sha(exe)?.eq_ignore_ascii_case(pin)||crate::updater::installed_build_id(exe).as_deref()!=Some(build){return Ok(None)}
+    Ok(Some(format!("owner-tested:classic:{}:{}",source,pin.to_ascii_lowercase())))
+}
+fn owner_native_matches(scope:&ProductHotkeyScope,host:Option<&str>,packages:Option<&str>)->bool{
+    !scope.candidate_test&&host.is_some_and(|h|hotkey_digest(h,64)&&h.eq_ignore_ascii_case(&scope.runtime_sha256))&&
+    packages.is_some_and(|p|p.split(',').all(|h|hotkey_digest(h,64))&&p.split(',').any(|h|h.eq_ignore_ascii_case(&scope.package_receipt_sha256)))
+}
 fn product_scope_fields(s:&ProductHotkeyScope)->[&str;10]{
     [&s.runtime_sha256,&s.package_receipt_sha256,&s.provider_recipe_sha256,&s.provider_license_sha256,
      &s.provider_wrapper_sha256,&s.provider_effect_sha256,&s.provider_model_sha256,
@@ -207,7 +221,13 @@ fn product_proof(scope:&ProductHotkeyScope,exe:&Path)->Result<Option<String>>{
     let mut matches=APPROVED_PRODUCT_NATIVE_HOTKEY_RUNTIMES.iter()
         .filter(|p|p.source_commit==scope.source_commit&&p.source_tree==scope.source_tree&&
           product_pin_fields(p).iter().zip(fields).all(|(a,b)|a.eq_ignore_ascii_case(b))&&hotkey_digest(p.review_sha256,64));
-    let Some(pin)=matches.next()else{return Ok(None)};
+    let Some(pin)=matches.next()else{
+        if cfg!(windows)&&!cfg!(feature="native-menu-private-review")&&owner_native_matches(scope,
+            option_env!("VODKA_OWNER_TESTED_NATIVE_HOTKEY_HOST_SHA256"),option_env!("VODKA_OWNER_TESTED_NATIVE_HOTKEY_PACKAGES_SHA256")){
+            return Ok(Some(format!("owner-tested:product-native:{}:{}:{}",scope.source_commit,scope.source_tree,scope_id)))
+        }
+        return Ok(None)
+    };
     ensure!(matches.next().is_none(),"Ambiguous independently reviewed product Native hotkey scope");
     Ok(Some(format!("product-native-reviewed:{}:{}:{}:{}",scope.source_commit,scope.source_tree,scope_id,pin.review_sha256)))
 }
@@ -221,9 +241,10 @@ fn product_target(settings:PathBuf,legacy:Map,known:Option<Vec<Key>>,locked:Vec<
     }
     let proof=product_proof(&scope,exe)?;
     let mut t=Target::trusted(settings,legacy,known,locked,proof)?;
-    t.product_scope=Some(if scope.candidate_test{"candidate-test"}else if t.verified(){"reviewed"}else{"unreviewed"});
+    let owner=t.owner_tested();
+    t.product_scope=Some(if scope.candidate_test{"candidate-test"}else if owner{"owner-tested"}else if t.verified(){"reviewed"}else{"unreviewed"});
     t.private_unverified=Action::ALL.into_iter().filter(|a|a.supported(Renderer::Native)&&
-        (!t.verified()||!product_test_action(*a))).collect();
+        (if owner{*a==Action::SettingsMenu}else{!t.verified()||!product_test_action(*a)})).collect();
     if t.verified(){ensure!(t.private_unverified.iter().all(|a|t.legacy.key(*a)==a.default_key(Renderer::Native)),
         "Untested product Native legacy action differs from exact reviewed default; profile remains read-only");}
     Ok(t)
@@ -314,8 +335,9 @@ fn current(target:&Target)->Result<Current>{
         map=target.legacy.clone();
         warning=Some("Hotkey profile changes an action not independently tested on this runtime; legacy retained".into());
     }
-    if warning.is_none()&&target.product_scope==Some("candidate-test")&&
-        [Action::Panel,Action::FrameLog].iter().any(|a|map.key(*a).is_some_and(|k|!target_choices(target,*a).contains(&k.name()))){
+    if warning.is_none()&&(target.product_scope==Some("candidate-test")||target.product_scope==Some("owner-tested"))&&
+        Action::ALL.iter().filter(|a|a.supported(Renderer::Native)&&!target.private_unverified.contains(a))
+            .any(|a|map.key(*a).is_some_and(|k|!target_choices(target,*a).contains(&k.name()))){
         map=target.legacy.clone();
         warning=Some("Product Native candidate profile assigns a reserved or unsupported hotkey; legacy retained".into());
     }
@@ -357,6 +379,7 @@ pub(crate) struct Snapshot{
     #[serde(skip_serializing_if="Option::is_none")] private_scope:Option<&'static str>,
     #[serde(skip_serializing_if="Option::is_none")] product_hotkey_scope:Option<&'static str>,
     #[serde(skip_serializing_if="not_true")] classic_hotkey_test_scope:bool,
+    #[serde(skip_serializing_if="not_true")] owner_tested_compatibility:bool,
 }
 fn choices(a:Action)->Vec<String>{
     (0u8..=255).filter_map(Key::from_vk)
@@ -369,7 +392,7 @@ fn target_choices(target:&Target,a:Action)->Vec<String>{
     // by the fixed hidden development menu mapping in product profiles; actual
     // duplicates/known game-binding overlaps remain independently checked.
     let mut keys=choices(a);
-    if target.product_scope.is_some()&&product_test_action(a){keys.retain(|k|k!="F10");}
+    if target.product_scope.is_some()&&(product_test_action(a)||target.owner_tested()){keys.retain(|k|k!="F10");}
     keys
 }
 pub(crate) fn load(target:&Target)->Result<Snapshot>{
@@ -390,9 +413,9 @@ fn snapshot(target:&Target,c:Current)->Snapshot{
             would_free:key.is_some_and(Key::free_function_set)}
     }).collect();
     Snapshot{renderer:renderer.name(),revision:c.revision,rows,warning:c.warning.clone(),
-        writable:c.warning.is_none()&&target.verified(),runtime_verified:target.verified()&&target.product_scope!=Some("candidate-test")&&!target.classic_candidate_test,
+        writable:c.warning.is_none()&&target.verified(),runtime_verified:target.verified()&&!target.owner_tested()&&target.product_scope!=Some("candidate-test")&&!target.classic_candidate_test,
         applies_next_launch:true,profile_active:c.profile_active,
-        known_title_keys:target.known_game_keys.as_ref().map(|keys|keys.iter().map(|k|k.name()).collect()),private_scope:target.private_scope,product_hotkey_scope:target.product_scope,classic_hotkey_test_scope:target.classic_candidate_test}
+        known_title_keys:target.known_game_keys.as_ref().map(|keys|keys.iter().map(|k|k.name()).collect()),private_scope:target.private_scope,product_hotkey_scope:target.product_scope,classic_hotkey_test_scope:target.classic_candidate_test,owner_tested_compatibility:target.owner_tested()}
 }
 #[derive(Clone,Copy,Deserialize)]
 #[serde(rename_all="lowercase")]
@@ -500,8 +523,8 @@ pub(crate) fn resolve(base:&Path,renderer:ChoiceRenderer,native_options:Option<&
             return product_target(settings,legacy,known,locked,&exe,scope);
         }
     }
-    // Ordinary runtime gate remains exactly as before.
-    let proof_identity=verified_runtime(renderer.model(),&exe)?;
+    let mut proof_identity=verified_runtime(renderer.model(),&exe)?;
+    if proof_identity.is_none()&&matches!(renderer,ChoiceRenderer::Classic){proof_identity=owner_classic_runtime(&exe)?;}
     Target::trusted(settings,legacy,known,locked,proof_identity)
 }
 #[derive(Deserialize)]
@@ -535,7 +558,7 @@ fn transaction(target:&Target,current:&Map,change:Change,confirm_game_conflicts:
     for &(a,k) in &all_edits {
         ensure!(!target.locked.contains(&a)||k==current.key(a),"{} is fixed by a launch override",a.id());
         ensure!(!target.private_unverified.contains(&a)||k==current.key(a),"{} is not independently verified for this renderer scope",a.id());
-        if target.product_scope.is_some()&&product_test_action(a)&&k!=current.key(a){
+        if target.product_scope.is_some()&&(product_test_action(a)||target.owner_tested())&&k!=current.key(a){
             ensure!(k.is_none()||k.is_some_and(|key|target_choices(target,a).contains(&key.name())),
                 "Unsupported product Native hotkey choice for this scope");
         }
@@ -823,6 +846,19 @@ mod tests{
         let mut external=t.legacy.clone();external.update(&[(Action::SettingsMenu,None),(Action::Panel,Key::function(10))],&[],false).unwrap();
         fs::write(&t.sidecar,external.render()).unwrap();let refused=load(&t).unwrap();
         assert!(!refused.writable&&!refused.runtime_verified&&!refused.profile_active);
+    }
+    #[test]fn owner_compatibility_is_writable_without_claiming_independent_input_proof(){
+        let d=tempfile::tempdir().unwrap();let mut classic=scoped(d.path(),Some(vec![]),vec![],true).unwrap();
+        classic.proof_identity=Some("owner-tested:classic:fixture".into());
+        let c=load(&classic).unwrap();assert!(c.writable&&c.owner_tested_compatibility&&!c.runtime_verified);
+        let data=d.path().join("data");fs::create_dir_all(&data).unwrap();
+        let mut t=Target::trusted(data.join("enginehook-settings.ini"),Map::defaults(Renderer::Native),Some(vec![]),vec![],Some("owner-tested:product-native:fixture".into())).unwrap();
+        t.product_scope=Some("owner-tested");t.private_unverified=vec![Action::SettingsMenu];
+        let c=load(&t).unwrap();assert!(c.writable&&c.owner_tested_compatibility&&!c.runtime_verified);
+        let edit=|id:&str,key:Option<&str>|Change::Edit{edits:vec![Edit{id:id.into(),key:key.map(str::to_owned)}]};
+        assert!(transaction(&t,&t.legacy,edit("fullscreen_key",Some("F12")),false).is_ok());
+        assert!(transaction(&t,&t.legacy,edit("fullscreen_key",Some("F10")),true).is_err());
+        assert!(transaction(&t,&t.legacy,edit("menu_key",None),false).is_err());
     }
     #[test]fn no_assignment_when_bindings_unknown_or_key_locked(){
         let d=tempfile::tempdir().unwrap();let t=scoped(d.path(),None,vec![Action::Panel],true).unwrap();

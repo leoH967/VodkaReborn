@@ -12,7 +12,7 @@ type Renderer = 'classic' | 'native'
 type Row = { id: string; configuredKey: string | null; defaultKey: string | null; supported: boolean;
   available: boolean | null; locked: boolean; privateUnverified?: boolean; conflicts: string[]; knownTitleBindingOverlap: boolean | null; choices: string[] }
 type Snapshot = { renderer: Renderer; revision: string; rows: Row[]; warning: string | null; writable: boolean;
-  runtimeVerified: boolean; appliesNextLaunch: boolean; profileActive: boolean; knownTitleKeys: string[] | null; privateScope?: 'fg-on' | 'fg-off'; productHotkeyScope?: 'candidate-test'|'reviewed'|'unreviewed'; classicHotkeyTestScope?: boolean }
+  runtimeVerified: boolean; appliesNextLaunch: boolean; profileActive: boolean; knownTitleKeys: string[] | null; privateScope?: 'fg-on' | 'fg-off'; productHotkeyScope?: 'candidate-test'|'reviewed'|'unreviewed'|'owner-tested'; classicHotkeyTestScope?: boolean; ownerTestedCompatibility?: boolean }
 type Draft = { snapshot: Snapshot | null; edits: Map<string, string | null>; loading: boolean; pending: boolean; notice: string }
 let renderer: Renderer = 'classic'
 let fixedRenderer: Renderer | null = null
@@ -158,7 +158,8 @@ function paint(focus?: string): void {
     (d.loading ? '<p role="status">' + tx('Reading renderer hotkeys...') + '</p>' : '') +
     (!s && !d.loading ? '<p class="hk-warning" role="status">' + tx('Unable to read hotkeys. Refresh to retry.') + '</p>' : '') +
     (s?.productHotkeyScope==='candidate-test'||s?.classicHotkeyTestScope ? '<p class="hk-warning" role="status">'+tx('Test-only copied hotkey profile. Not release approved.')+'</p>' : '') +
-    (s && !s.runtimeVerified && !((s.productHotkeyScope==='candidate-test'||s.classicHotkeyTestScope)&&s.writable) ? '<p class="hk-warning" role="status">' + tx('Read-only preview. Hotkey changes require a verified compatible renderer build.') + '</p>' : '') +
+    (s?.ownerTestedCompatibility&&s.writable ? '<p class="setting-desc" role="status">'+tx('Owner-tested compatibility; independent live input parity is not verified.')+'</p>' : '') +
+    (s && !s.runtimeVerified && !((s.productHotkeyScope==='candidate-test'||s.classicHotkeyTestScope||s.ownerTestedCompatibility)&&s.writable) ? '<p class="hk-warning" role="status">' + tx('Read-only preview. Hotkey changes require a verified compatible renderer build.') + '</p>' : '') +
     (s?.warning ? '<p class="hk-warning" role="alert">' + h(s.warning) + '</p>' : '') +
     (s && s.revision === '' ? '<p class="setting-desc">' + tx('Showing reference defaults only. No active profile could be read.') + '</p>' : '') +
     (s?.knownTitleKeys === null && s.writable ? '<p class="hk-warning">' + tx('Game bindings could not be read. Disabling keys is allowed; new assignments require a conflict check.') + '</p>' : '') +

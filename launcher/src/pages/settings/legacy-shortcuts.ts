@@ -3,7 +3,7 @@ import { state } from '../../state'
 import { bindingKeyId } from './bindings'
 
 export type LegacyShortcutState = 'checking' | 'legacy' | 'managed' | 'unavailable'
-type ClassicSnapshot = { renderer: string; revision: string; runtimeVerified: boolean; profileActive: boolean; warning: string | null; writable?: boolean; classicHotkeyTestScope?: boolean;
+type ClassicSnapshot = { renderer: string; revision: string; runtimeVerified: boolean; profileActive: boolean; warning: string | null; writable?: boolean; classicHotkeyTestScope?: boolean; ownerTestedCompatibility?: boolean;
   rows?: { supported: boolean; configuredKey: string | null }[] }
 let classicCache: { scope: string; status: LegacyShortcutState } | null = null
 let classicPending: { scope: string; request: number; promise: Promise<LegacyShortcutState> } | null = null
@@ -23,7 +23,7 @@ export function legacyShortcutState(key: string): LegacyShortcutState {
 }
 function classicSnapshotStatus(snapshot: ClassicSnapshot): LegacyShortcutState {
   if (snapshot.renderer !== 'classic' || !snapshot.revision) return 'unavailable'
-  return (snapshot.runtimeVerified || snapshot.classicHotkeyTestScope===true&&snapshot.writable===true) && snapshot.profileActive && !snapshot.warning ? 'managed' : 'legacy'
+  return (snapshot.runtimeVerified || (snapshot.classicHotkeyTestScope===true||snapshot.ownerTestedCompatibility===true)&&snapshot.writable===true) && snapshot.profileActive && !snapshot.warning ? 'managed' : 'legacy'
 }
 // A fresh successful hotkey read/save supersedes an older in-flight Display
 // check. An old executable's inactive sidecar must never hide the legacy UI.

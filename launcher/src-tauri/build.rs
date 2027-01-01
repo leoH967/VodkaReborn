@@ -192,6 +192,9 @@ fn main() {
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.png");
     // Release identity checked by scripts/build-release.ps1 (see apps/larp/build.rs).
+    for name in ["VODKA_OWNER_TESTED_CLASSIC_HOTKEY_SHA256","VODKA_OWNER_TESTED_NATIVE_HOTKEY_HOST_SHA256","VODKA_OWNER_TESTED_NATIVE_HOTKEY_PACKAGES_SHA256"] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
