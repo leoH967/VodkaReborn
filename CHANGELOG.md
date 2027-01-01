@@ -4,7 +4,7 @@
 
 - Repair Classic save discovery for compatible Native installations and preserve renderer-specific data.
 - Restore editable graphics options, Performance, Ultra Quality and DLAA where supported, with explicit provider switching and clearer local runtime preparation.
-- Improve experimental FSR frame generation with DLSS quality and output-resolution changes, including a different desktop resolution. Current hardware/provider checks still apply.
+- Expand experimental FSR frame generation and DLSS quality options at supported output sizes. For FG, match the desktop and game resolution; mixed-resolution borderless presentation is a known limitation. Current hardware/provider checks still apply.
 - Native remains experimental; first-time shader compilation can take time. This is not an EngineHook 3.4 feature port.
 
 ## 1.2.1 - Native provider setup update
