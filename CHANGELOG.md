@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 - Native settings hotfix
+
+- Repair Classic save discovery for compatible Native installations and preserve renderer-specific data.
+- Restore editable graphics options, Performance, Ultra Quality and DLAA where supported, with explicit provider switching and clearer local runtime preparation.
+- Improve experimental FSR frame generation with DLSS quality and output-resolution changes, including a different desktop resolution. Current hardware/provider checks still apply.
+- Native remains experimental; first-time shader compilation can take time. This is not an EngineHook 3.4 feature port.
+
 ## 1.2.1 - Native provider setup update
 
 - Packaging-only update for the same Native renderer, menu and previously verified DLSS SR/FSR modes as 1.2.0.

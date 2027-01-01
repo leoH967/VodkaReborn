@@ -273,7 +273,8 @@ fn verify_installed_for_local_build(p:&Paths,family:ProviderFamily)->Result<Opti
     // Only the existing validated workspace and new fixed relative layout.
     // A private path, old AMD-named loader or arbitrary external directory
     // can never be selected by a receipt.
-    #[cfg(feature="native-v121-hotfix-review")]
+    // The public optional source-only setup installs this exact recipe.
+    // Product pin and current capability probe still bind host/package/provider.
     if family==ProviderFamily::Extended {
         if let Some(prepared)=verify_extended_dynamic(p)?{
             return Ok(Some(prepared));
@@ -413,6 +414,23 @@ mod tests {
         assert_eq!(base.nvidia_license_sha256,ext.nvidia_license_sha256);
         assert_eq!(base.sr_effect.sha256,ext.sr_effect.sha256);
         assert_eq!(base.model.sha256,ext.model.sha256);
+    }
+    #[test]fn public_extended_dynamic_recipe_is_exact_and_requires_its_own_consent(){
+        let old=loaded_manifest_for(ProviderFamily::Extended).unwrap();
+        let m=parse_manifest(EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA,EXTENDED_DYNAMIC_DIR).unwrap();
+        assert_eq!(m.reviewed_wrapper.sha256,"D19541C941797723A2856A983301732A400BA6C94D7450FE1A9C31144FE8DE58");
+        assert_eq!(m.reviewed_wrapper.blake3.as_deref(),Some("51df0c0772208774b7f0f387573f56ff1e745f2c28d6697016f3603f9691df51"));
+        assert_eq!(m.reviewed_wrapper.bytes,120320);
+        assert_ne!(old.recipe_id,m.recipe_id);
+        assert_ne!(old.reviewed_wrapper.sha256,m.reviewed_wrapper.sha256);
+        assert_eq!(old.sr_effect.sha256,m.sr_effect.sha256);
+        assert_eq!(old.model.sha256,m.model.sha256);
+        let consent=Consent{schema_version:1,recipe_sha256:EXTENDED_MANIFEST_SHA.into(),recipe_id:old.recipe_id.clone(),
+            nvidia_commit:old.nvidia_commit.clone(),amd_commit:old.amd_commit.clone(),nvidia_license_sha256:old.nvidia_license_sha256.clone(),
+            nvidia_license_url:old.nvidia_license_url.clone(),amd_license_url:old.amd_license_url.clone(),
+            user_attested:true,local_use_only:true,may_redistribute:false};
+        assert!(verify_consent(&old,&consent,EXTENDED_MANIFEST_SHA).is_ok());
+        assert!(verify_consent(&m,&consent,EXTENDED_DYNAMIC_MANIFEST_SHA).is_err());
     }
     #[test]fn old_private_receipts_and_forged_product_approval_are_not_accepted(){
         assert!(serde_json::from_value::<Receipt>(serde_json::json!({

@@ -148,12 +148,10 @@ pub(crate) fn core_mismatch(selected: &Path) -> Option<CoreMismatch> {
 }
 
 fn compare_cores(selected: &Path, sibling: &Path, launcher_build: &'static str) -> Option<CoreMismatch> {
-    use crate::updater::installed_build_id;
-
     // An unstamped custom runner isn't evidence of a different release.
     let resolved = selected.canonicalize().ok()?;
     let SelectedRuntime::Unpaired(Some(selected_build)) =
-        SelectedRuntime::of(installed_build_id(&resolved), launcher_build)
+        SelectedRuntime::from_path(&resolved, launcher_build)
     else {
         return None;
     };
@@ -162,9 +160,19 @@ fn compare_cores(selected: &Path, sibling: &Path, launcher_build: &'static str) 
     let bundled = sibling.canonicalize().ok().filter(|candidate| {
         candidate != &resolved
             && crate::config::validate_path("larpExe", sibling).is_ok()
-            && installed_build_id(candidate).as_deref() == Some(launcher_build)
+            && SelectedRuntime::from_path(candidate, launcher_build) == SelectedRuntime::Paired
     }).map(|_| sibling.to_owned());
     Some(CoreMismatch { launcher_build, selected_build, selected: selected.to_owned(), bundled })
+}
+
+fn compatible_121_classic_core(path: &Path) -> bool {
+    use sha2::{Digest, Sha256};
+    let Ok(mut file) = fs::File::open(path) else { return false; };
+    let Ok(meta) = file.metadata() else { return false; };
+    if !meta.is_file() || meta.len() != 53_402_112 { return false; }
+    let mut sha = Sha256::new();
+    if std::io::copy(&mut file, &mut sha).ok() != Some(meta.len()) { return false; }
+    format!("{:x}", sha.finalize()) == "3c689484ac77067d4f7866e083ee8caefd060bd74888d0fe6c774b1a72087319"
 }
 
 /// Runtimes whose release is known, to name them when they are selected
@@ -192,8 +200,23 @@ impl SelectedRuntime {
         }
     }
 
+    // 1.2.2 is a launcher/Native hotfix retaining the exact 1.2.1 Classic
+    // executable and matching shader assets. Recognize only that byte-exact
+    // release core, not arbitrary older or user-modified builds.
+    fn from_path(path: &Path, launcher: &str) -> Self {
+        let runtime = crate::updater::installed_build_id(path);
+        if env!("CARGO_PKG_VERSION") == "1.2.2"
+            && launcher != "dev"
+            && runtime.as_deref() == Some("5ed7ca05c626-20270101102426")
+            && compatible_121_classic_core(path)
+        {
+            return Self::Paired;
+        }
+        Self::of(runtime, launcher)
+    }
+
     fn selected(config: &Config) -> Self {
-        Self::of(crate::updater::installed_build_id(&config.paths.larp_exe), env!("VODKA_BUILD_ID"))
+        Self::from_path(&config.paths.larp_exe, env!("VODKA_BUILD_ID"))
     }
 
     fn describe(&self) -> String {
@@ -381,7 +404,7 @@ fn bundled_shader_issue(config: &Config, dir: &Path, launcher_build: &str) -> Op
         if crate::platform::WRAPPED || !exe.is_file() {
             return None;
         }
-        Some(SelectedRuntime::of(crate::updater::installed_build_id(exe), launcher_build))
+        Some(SelectedRuntime::from_path(exe, launcher_build))
     })
 }
 
@@ -390,8 +413,7 @@ fn bundled_shader_issue(config: &Config, dir: &Path, launcher_build: &str) -> Op
 /// and builds without a stamp.
 fn old_custom_shaders(config: &Config, root: &Path, launcher_build: &str) -> Option<Check> {
     let check = shaders::check_old_custom_folder(config, root)?;
-    let runtime = crate::updater::installed_build_id(&config.paths.larp_exe);
-    (!matches!(SelectedRuntime::of(runtime, launcher_build), SelectedRuntime::Unpaired(Some(_)))).then_some(check)
+    (!matches!(SelectedRuntime::from_path(&config.paths.larp_exe, launcher_build), SelectedRuntime::Unpaired(Some(_)))).then_some(check)
 }
 
 /// Read-only preflight for Play and Prepare Shaders. Health also checks

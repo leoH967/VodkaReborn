@@ -1004,7 +1004,7 @@ fn known_family_alias(root:&std::path::Path,family:ProviderFamily,current:&str)-
             ||matches(super::product_provider::HISTORICAL_BASE_DIR)
             ||matches(super::product_provider::prebuilt::ID)
             ||(cfg!(feature="native-v121-hotfix-review")&&matches("distinct-sr-v1-r4-deterministic-review")),
-        ProviderFamily::Extended=>matches(ProviderFamily::Extended.dir())||(cfg!(feature="native-v121-hotfix-review")&&matches(super::product_provider::EXTENDED_DYNAMIC_DIR)),
+        ProviderFamily::Extended=>matches(ProviderFamily::Extended.dir())||matches(super::product_provider::EXTENDED_DYNAMIC_DIR),
     }
 }
 fn configured_family_alias_matches(p:&Paths,family:ProviderFamily,current:&str)->bool{
@@ -1385,6 +1385,10 @@ mod tests {
         assert!(!known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/foo/sr\""));
         assert!(!known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v2-extended/sr\""));
         assert!(known_family_alias(root,ProviderFamily::Extended,"\"D:/Native/local-providers/distinct-sr-v2-extended/sr\""));
+        assert!(known_family_alias(root,ProviderFamily::Extended,"\"D:/Native/local-providers/distinct-sr-v2-extended-dynamic-d19541/sr\""));
+        assert!(!known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v2-extended-dynamic-d19541/sr\""));
+        assert!(!known_family_alias(root,ProviderFamily::Extended,"\"D:/Other/local-providers/distinct-sr-v2-extended-dynamic-d19541/sr\""));
+        assert!(!known_family_alias(root,ProviderFamily::Extended,"\"D:/Native/local-providers/distinct-sr-v2-extended-dynamic-unknown/sr\""));
         assert_eq!(known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v1-r4-deterministic-review/sr\""),cfg!(feature="native-v121-hotfix-review"));
     }
     #[test]
