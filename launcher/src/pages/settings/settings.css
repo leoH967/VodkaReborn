@@ -70,3 +70,33 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Native Main Settings is the same real quick-control surface, segmented by
+   category. Display:none excludes inactive controls from keyboard/AT access.
+   Do not apply Classic profile, estimate or reset/filter presentation here. */
+.settings-renderer-choice { min-width: 0; margin: 8px 0; }
+.settings-renderer-choice .setting-desc { margin: 0 0 6px; }
+.settings-renderer-choice .renderer-choice { display: flex; flex-wrap: wrap; width: 100%; }
+.settings-renderer-choice .renderer-choice button { flex: 1 1 auto; min-width: 0; }
+.native-main-settings .settings-layout { grid-template-columns: minmax(0,1fr) !important; }
+.native-main-settings .settings-heading .experimental-warning { margin: 6px 0; }
+.native-main-settings .native-workspace { min-width: 0; width: 100%; }
+.native-main-settings .enginehook-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 20rem),1fr)); }
+.native-main-settings [data-native-section="display"] [data-native-card]:not([data-native-card="graphics"]),
+.native-main-settings [data-native-section="graphics"] [data-native-card]:not([data-native-card="graphics"]):not([data-native-card="title-graphics"]),
+.native-main-settings [data-native-section="advanced"] [data-native-card="graphics"],
+.native-main-settings [data-native-section="advanced"] [data-native-card="title-graphics"],
+.native-main-settings [data-native-section="display"] [data-native-setting="graphics"],
+.native-main-settings [data-native-section="graphics"] [data-native-setting="display"],
+.native-main-settings [data-native-section="display"] [data-native-card="graphics"] > header,
+.native-main-settings [data-native-section="graphics"] [data-native-card="graphics"] > header { display: none !important; }
+body:has(.native-main-settings) #key-hints { display: none !important; }
+
+.native-main-settings .native-title-catalog[hidden] { display: none !important; }
+.native-main-settings .native-title-catalog { grid-column: 1 / -1; min-width: 0; }
+.native-title-group { border-top: 1px solid var(--line, rgba(255,255,255,.12)); padding: .7rem 0; }
+.native-title-group > summary { cursor: pointer; font-weight: 600; }
+.native-title-count { margin-inline-start: .4rem; opacity: .65; font-size: .8em; font-weight: 400; }
+.native-title-group .native-title-row { margin: .65rem 0 0; align-items: center; }
+.native-title-row > span { min-width: 0; }
+.native-title-about,.native-title-risk { display: block; opacity: .75; font-size: .75rem; font-weight: 400; margin-top: .2rem; max-width: 42rem; }

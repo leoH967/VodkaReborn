@@ -2,8 +2,7 @@
 use super::*;
 use std::path::PathBuf;
 
-/// Of the path tracing, as its pack is named.
-pub(super) const VERSION: &str = "0.3.4";
+
 /// The pictures the launcher can start the game with: its word for each, a name,
 /// a line, and from which part of the shown size on it is that one.
 pub(super) const PICTURES: [(&str, &str, &str, f32); 4] = [

@@ -2,6 +2,8 @@ import { renderRunnerSetup, setupReport } from '../runner-settings'
 import { backendText } from '../backend-text'
 import { icons } from '../controls'
 import { setNotice } from '../feedback'
+import { flushPendingWrites } from '../flush'
+import { nativeBaseSetupAllowed, nativeBaseSetupRoot, nativeBaseInstalled } from './enginehook'
 import { applyPresetSettings, consoleProfileEdit } from '../graphics-presets'
 import { t } from '../i18n'
 import { saveConfig } from '../persistence'
@@ -79,6 +81,119 @@ function renderRuntimeRow(pkg: Package): string {
     </article>`
 }
 
+
+type NativeSrPrivateStatus = { reviewEnabled: boolean; phase: string; detail: string; managedProviderApproved: boolean }
+let nativeSrPrivate: NativeSrPrivateStatus | undefined
+let nativeSrChecking = false
+function renderNativeSrPrivate(): string {
+  const info = nativeSrPrivate
+  const busy = info?.phase === 'preparing' || state.setupBusy === 'native-sr-private'
+  const available = !!info?.reviewEnabled && !!state.config.paths.larpExe
+  const blocked = !available || busy || isBusyProcess() || state.runtimeBusy || state.runtimeLoading ||
+    !!state.runtimeAuto?.active || !!state.setupBusy || state.updateInstalling || state.starting
+  const label = info?.phase === 'prepared' ? 'Local build prepared, not game-tested' :
+    info?.phase === 'cancelled' ? 'Cancelled' : info?.phase === 'failed' ? 'Not prepared' :
+      busy ? 'Private setup in progress' : info === undefined ? 'Checking' :
+        available ? 'Not prepared' : 'Review only'
+  return '<section aria-labelledby="native-sr-private-heading">' +
+    '<div class="card-head"><h2 class="card-title" id="native-sr-private-heading">' + tx('Native DLSS SR (experimental)') + '</h2>' +
+    '<span class="component-status" role="status">' + tx(label) + '</span></div>' +
+    '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Private local setup') + '</h3>' +
+    '<p class="runtime-detail">' + esc(info?.detail ?? t('Checking private setup support.')) + '</p>' +
+    '<p class="runtime-files-note">' + tx('SDK 9981c635, FidelityFX 2.4.0. Requires VS 2022 x64 C++ Build Tools, Windows SDK, CMake 3.22+, RTX and at least 1 GiB free local space.') + '</p>' +
+    '<p class="runtime-files-note">' + tx('No SDK, model or prebuilt provider is bundled. Review both official licences and personally accept the exact NVIDIA terms. Adult or authorized guardian/representative only. No redistribution or managed activation.') + '</p></div>' +
+    '<div class="runtime-actions" role="group" aria-labelledby="native-sr-private-heading">' +
+    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-nvidia-license">' + tx('NVIDIA licence') + '</button>' +
+    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-amd-license">' + tx('AMD licence') + '</button>' +
+    '<button type="button" class="btn sm primary" data-action="prepare-native-sr-private" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' +
+      icons.download + tx('Review and prepare privately') + '</button></div></article></section>'
+}
+async function refreshNativeSrPrivate(): Promise<void> {
+  if (nativeSrChecking) return
+  nativeSrChecking = true
+  try {
+    nativeSrPrivate = await invoke<NativeSrPrivateStatus>('native_sr_private_status')
+  } catch {
+    nativeSrPrivate = { reviewEnabled: false, phase: 'review', detail: 'Private setup status is not available in this build.', managedProviderApproved: false }
+  } finally {
+    nativeSrChecking = false
+    if (state.tab === 'System' && state.subTab === 'Runtimes') views.renderPane()
+  }
+}
+async function prepareNativeSrPrivate(): Promise<void> {
+  if (!nativeSrPrivate?.reviewEnabled || !state.config.paths.larpExe || isBusyProcess() ||
+      state.runtimeBusy || state.runtimeAuto?.active || state.setupBusy || state.updateInstalling || state.starting) return
+  // No acceptance value or arbitrary path is submitted from the webview.
+  state.setupBusy = 'native-sr-private'
+  nativeSrPrivate = { reviewEnabled: true, phase: 'preparing', detail: 'Follow the visible console. Close it to cancel. Native is not enabled.', managedProviderApproved: false }
+  views.updateChrome()
+  if (state.tab === 'System') views.renderPane()
+  try {
+    nativeSrPrivate = await invoke<NativeSrPrivateStatus>('prepare_native_sr_private', { larpExe: state.config.paths.larpExe })
+    setNotice(t(nativeSrPrivate.detail), nativeSrPrivate.phase === 'failed')
+  } catch (error) {
+    setNotice(error, true)
+    await refreshNativeSrPrivate()
+  } finally {
+    state.setupBusy = null
+    if (state.tab === 'System') views.renderPane()
+    views.updateChrome()
+  }
+}
+
+function renderNativeBaseInstall(): string {
+  if (state.config.linux) return ''
+  const available = !!state.config.paths.gameDir && !!state.config.paths.larpExe && nativeBaseSetupAllowed()
+  const installing = state.setupBusy === 'native-base'
+  const blocked = !available || installing || isBusyProcess() || state.runtimeBusy || state.runtimeLoading ||
+    !!state.runtimeAuto?.active || !!state.setupBusy || state.updateInstalling || state.starting
+  return '<section aria-labelledby="native-base-heading">' +
+    '<div class="card-head"><h2 class="card-title" id="native-base-heading">' + tx('Native prerequisites') + '</h2></div>' +
+    '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Native base runtime') + '</h3>' +
+    '<p class="runtime-detail">' + tx('Choose a new or empty fixed local workspace. Installs only the exact verified EngineHook base and official Microsoft/AMD runtime files; existing exact files are reused. No game conversion or Reborn feature activation.') + '</p>' +
+    '<p class="runtime-files-note">' + tx('Native Prepare then requires about 190 GiB plus a 30 GiB reserve. After preparing, install the verified Reborn managed renderer when offered.') + '</p>' +
+    '<p class="runtime-files-note" id="native-base-progress" role="status">' + (installing ? tx('Installing prerequisites.') : '') + '</p></div>' +
+    '<div class="runtime-actions" role="group" aria-labelledby="native-base-heading">' +
+    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-base-agility-license">' + tx('Agility SDK licence') + '</button>' +
+    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-base-storage-license">' + tx('DirectStorage licence') + '</button>' +
+    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-amd-license">' + tx('AMD licence') + '</button>' +
+    '<button type="button" class="btn sm primary" data-action="install-native-base" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' +
+      icons.download + tx('Install Native prerequisites') + '</button></div></article></section>'
+}
+
+async function installNativeBase(): Promise<void> {
+  if (!state.config.paths.gameDir || !state.config.paths.larpExe || !nativeBaseSetupAllowed() ||
+      isBusyProcess() || state.runtimeBusy || state.runtimeLoading || state.runtimeAuto?.active ||
+      state.setupBusy || state.updateInstalling || state.starting) return
+  state.setupBusy = 'native-base'
+  views.updateChrome()
+  if (state.tab === 'System') views.renderPane()
+  try {
+    const root = await open({ title: t('Choose Native workspace'), directory: true, multiple: false,
+      defaultPath: nativeBaseSetupRoot() || undefined })
+    if (typeof root !== 'string' || !root) return
+    await flushPendingWrites()
+    if (!nativeBaseSetupAllowed() || state.process?.active || state.starting || state.updateInstalling) return
+    state.runtimeProgress = { id: 'native-base', message: t('Preparing.'), bytes: 0, total: null }
+    // The actual license consent is the backend OS dialog. No webview
+    // acceptance boolean, executable path, source URL or approval is sent.
+    const outcome = await invoke<{ root: string; alreadyInstalled: boolean } | null>('install_native_base', { root })
+    if (!outcome) { setNotice(t('Cancelled')); return }
+    if (outcome.root !== root) throw new Error(t('Native workspace changed. Review the selected folder.'))
+    nativeBaseInstalled(outcome.root)
+    setNotice(t(outcome.alreadyInstalled ? 'Native base files already verified. No files changed.' :
+      'Native prerequisites installed. Prepare Native data and install the verified Reborn renderer next.'))
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    state.setupBusy = null
+    if (state.runtimeProgress?.id === 'native-base') state.runtimeProgress = undefined
+    state.runtimeAuto?.settled()
+    if (state.tab === 'System') views.renderPane()
+    views.updateChrome()
+  }
+}
+
 function renderRuntimes(): string {
   const root = larpRootDir()
   const { recommended, optional, pending, verified } = selectedRuntimes()
@@ -100,6 +215,8 @@ function renderRuntimes(): string {
       <div class="card-head"><h2 class="card-title" id="optional-heading">${tx('Optional')}</h2></div>
       ${optional.map(renderRuntimeRow).join('')}
     </section>` : ''}
+    ${renderNativeBaseInstall()}
+    ${renderNativeSrPrivate()}
     ${!state.packages.length ? `<div class="empty-state">${state.runtimeLoading ? tx('Verifying local runtime SHA-256 digests…')
       : root ? tx('No components found. Recheck all to try again.') : tx('Check the Vodka Reborn core in Settings → Launcher → Folders first.')}</div>` : ''}
     ${root ? `<div class="runtimes-dir">
@@ -144,6 +261,9 @@ function drawRuntimeProgress(): void {
     }
     return
   }
+  const nativeProgress = el('native-base-progress')
+  if (nativeProgress && state.runtimeProgress?.id === 'native-base') nativeProgress.textContent =
+    backendText(state.runtimeProgress.message) + (state.runtimeProgress.bytes ? ' · ' + formatBytes(state.runtimeProgress.bytes) : '')
   const verify = el<HTMLButtonElement>('verify-runtimes')
   if (verify) verify.disabled = state.runtimeBusy || !!state.runtimeAuto?.active || state.runtimeLoading || !larpRootDir()
   for (const pkg of state.packages) {
@@ -628,12 +748,19 @@ const systemPage: Page = {
     }
     wireComponentMenus()
     drawRuntimeProgress()
+    if (state.subTab === 'Runtimes' && nativeSrPrivate === undefined && !nativeSrChecking) void refreshNativeSrPrivate()
   },
 }
 
 async function runSetupAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
   if (state.setupBusy || state.updateInstalling || state.runtimeBusy || state.starting) return
   switch (name) {
+    case 'install-native-base':
+      await installNativeBase()
+      break
+    case 'prepare-native-sr-private':
+      await prepareNativeSrPrivate()
+      break
     case 'setup-recheck':
       if (state.setupLoading || state.runtimeLoading || state.runtimeBusy) return
       for (const check of state.setupChecks) delete state.setupResults[check.id]

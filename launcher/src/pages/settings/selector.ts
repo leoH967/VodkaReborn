@@ -10,6 +10,7 @@ import { esc } from '../../ui'
 import { bindingDefaults, defaultKeys } from './bindings'
 import { currentFit } from '../../vram-fit'
 import { settingCopy, type SettingCopy } from './copy'
+import { legacyShortcutState } from './legacy-shortcuts'
 import { remapDefaultName } from '../remap'
 
 const radioSelector = '[role=radio], .theme-chip'
@@ -289,7 +290,9 @@ export function showRow(row?: HTMLElement): void {
   const platformHint =
     (key === 'gameDir' && state.config.linux) || (key === 'dsInput' && state.config.launch.dsInput === 'sdl')
   const description =
-    !platformHint && copy?.description
+    key === 'first_person' && legacyShortcutState('first_person_key') === 'managed'
+      ? t('Switches views using the shortcut configured in Controls > Hotkeys.')
+    : !platformHint && copy?.description
       ? t(copy.description)
       : state.definitions.get(key)?.advanced
         ? t(settingCopy.experimental.description!)

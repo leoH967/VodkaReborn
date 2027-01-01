@@ -266,3 +266,13 @@
   border-radius: 20px;
   box-shadow: var(--sheen);
 }
+
+/* Void's diagnostic surfaces use the same neutral smoked glass as the rest
+   of the theme, instead of inheriting the blue-gray Tidal-friendly tint. */
+[data-material=void] #canvas :is(.system-hardware,.system-page .side-card,.system-page .page-main > section,
+#play-facts,#runtime-section > section,.bench-page .card,.guided-setup .setup-steps,.guided-setup .rb-sharing,
+.guided-setup .setup-pc-note,.bench-status) {
+  background:linear-gradient(150deg,#ffffff0b,transparent),#070707b8;
+  backdrop-filter:blur(12px) saturate(0%);
+}
+

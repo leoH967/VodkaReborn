@@ -5137,7 +5137,16 @@ fn copy_off_lock() -> bool {
 pub(crate) fn trim_uploads(finished: u64, now: u64) {
     crate::directslab::reclaim();
     let released = match OWNED_SENDS.try_lock() {
-        Ok(mut sends) => sends.staging.trim(finished, now),
+        Ok(mut sends) => {
+            let mut released = sends.staging.trim(finished, now);
+            if crate::ram::giving() && crate::staging::pressure_trim_enabled()
+                && let Some(cold) = sends.staging.trim_current_if_idle(finished, now)
+            {
+                tracing::info!("buffer objects: pressure released a dormant 16 MiB current upload arena");
+                released.push(cold);
+            }
+            released
+        }
         Err(_) => return,
     };
     if !released.is_empty() {

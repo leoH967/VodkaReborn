@@ -181,7 +181,7 @@ function wireEvents(): void {
         state.capturingRemap = null
         selectTab(button.dataset.tab, button.getAttribute('role') !== 'tab')
       } else if (button.dataset.onboard) {
-        await runFirstRunAction(button, pickPath, launchProcess)
+        await runFirstRunAction(button, pickPath, (kind, playAfter = false) => launchProcess(kind, playAfter, false))
       } else if (button.dataset.shortcut) {
         await editShortcut(button.dataset.shortcut, flushPendingWrites)
       } else if (button.dataset.action) {
@@ -198,7 +198,7 @@ function wireEvents(): void {
       } else if (button.dataset.clearPath) {
         await changePath(button.dataset.clearPath as keyof Paths | 'mfgUnlocker', '')
       } else if (button.dataset.process) {
-        await launchProcess(button.dataset.process as ProcessKind)
+        await launchProcess(button.dataset.process as ProcessKind, false, !!button.closest('#launch-menu'))
       } else if (button.dataset.runtime) {
         await runRuntimeAction(button.dataset.runtime, button.dataset.package)
       } else if (button.dataset.openRuntimeFolder !== undefined) {

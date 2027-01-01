@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { nativeSelected } from './enginehook'
 import {
   benchmarkHistory, deleteBenchmarkRun, openBenchmarkRun, saveBenchmarkReport, startBenchmark, stopBenchmark,
   type BenchmarkOverview, type BenchmarkRun, type BenchmarkVariant,
@@ -13,7 +14,7 @@ import { shadersReady } from '../preparation'
 import { state } from '../state'
 import { esc } from '../ui'
 import { type Page, views } from '../views'
-import virageIcon from '../assets/virage-icon.png'
+import benchmarkIcon from '../assets/benchmark-neutral.svg'
 import { renderReport, type Measured } from './benchmark/report'
 import './benchmark.css'
 
@@ -117,6 +118,7 @@ function active(): boolean {
 const SHADERS_FIRST = 'Prepare shaders before benchmarking: otherwise VIrage measures shader compilation, not the game.'
 
 function blocked(): string {
+  if(nativeSelected())return t('VIrage currently benchmarks Classic. Select Classic in the Native tab to run VIrage.')
   if (!state.config.paths.gameDir || !state.config.paths.larpExe || !state.config.paths.dataDir) {
     return t('Choose the game, Vodka Reborn and data folders in Settings first.')
   }
@@ -127,8 +129,8 @@ function blocked(): string {
   return ''
 }
 
-function number(value: number): string {
-  return value.toLocaleString(getLanguage(), { maximumFractionDigits: 2 })
+function number(value: number | null): string {
+  return value !== null && Number.isFinite(value) ? value.toLocaleString(getLanguage(), { maximumFractionDigits: 2 }) : '—'
 }
 
 function date(seconds: number): string {
@@ -179,7 +181,7 @@ function variantName(index: number): string {
 }
 
 function comparable(run: BenchmarkRun): run is Measured {
-  return run.status === 'complete' && !run.warmup && !!run.trackHash && run.summary !== null
+  return run.status === 'complete' && !run.warmup && !!run.trackHash && run.summary !== null && Number.isFinite(run.summary.fps_mean) && run.summary.fps_mean > 0
 }
 
 function selectedRuns(): BenchmarkRun[] {
@@ -189,12 +191,13 @@ function selectedRuns(): BenchmarkRun[] {
 function selectable(run: BenchmarkRun): boolean {
   const first = selectedRuns()[0]
   return page.selected.includes(run.id) ||
-    (comparable(run) && page.selected.length < MAX_SELECTION && (!first || first.trackHash === run.trackHash))
+    (comparable(run) && page.selected.length < MAX_SELECTION && (!first || (first.trackHash === run.trackHash && first.virage === run.virage)))
 }
 
 function unavailableReason(run: BenchmarkRun): string {
   if (!comparable(run)) return t('Only finished runs can be compared.')
   if (page.selected.length >= MAX_SELECTION) return t('Select at most 3 runs.')
+  if (selectedRuns()[0]?.virage !== run.virage) return t('This run used another VIrage version.')
   return t('This run used another track.')
 }
 
@@ -203,13 +206,14 @@ function reportRuns(): Measured[] | undefined {
   const chosen = selectedRuns()
   const runs = chosen.filter(comparable)
   const first = runs[0]
-  return first && runs.length >= 1 && runs.length === chosen.length && runs.every(run => run.trackHash === first.trackHash)
+  return first && runs.length >= 1 && runs.length === chosen.length && runs.every(run => run.trackHash === first.trackHash && run.virage === first.virage)
     ? runs
     : undefined
 }
 
-function mean(values: number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / values.length
+function mean(values: (number | null)[]): number | null {
+  if (!values.length || values.some(value => value === null || !Number.isFinite(value))) return null
+  return values.reduce<number>((sum, value) => sum + (value ?? 0), 0) / values.length
 }
 
 function chevron(open: boolean): string {
@@ -432,7 +436,7 @@ function renderBenchmark(): string {
   const brand = version ? `VIrage ${esc(version)}` : 'VIrage'
   return `<div class="runtimes-stack bench-page">
     <div class="page-head bench-head">
-      <button type="button" class="bench-brand" data-bench-link title="${brand} · GitHub · GPLv3+"><img src="${virageIcon}" alt="" width="52" height="52"></button>
+      <button type="button" class="bench-brand" data-bench-link title="${brand} · GitHub · GPLv3+"><img src="${benchmarkIcon}" alt="" width="52" height="52"></button>
       <div><h1 id="bench-title">${tx('Benchmark')}</h1><button type="button" class="bench-link" data-bench-link>${brand} · The VIrage Team · GPLv3+</button></div>
       <div class="bench-actions">${head}</div>
     </div>
@@ -452,7 +456,7 @@ async function start(): Promise<void> {
   redraw()
   try {
     await flushPendingWrites()
-    if (page.stopping) return
+    if (page.stopping || nativeSelected()) return
     await startBenchmark(state.config, {
       track: page.track,
       repeats: page.repeats,

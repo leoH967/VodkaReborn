@@ -3,6 +3,7 @@ import { flashSaved, setNotice, updateSyncPill } from './feedback'
 import { t } from './i18n'
 import { bindingKeyId, shortcutConflict } from './pages/settings/bindings'
 import { settingCopy } from './pages/settings/copy'
+import { legacyShortcutState } from './pages/settings/legacy-shortcuts'
 import { el, formatChoiceLabel, frameGenerationOptions, isLaunchModified, settingValue } from './render'
 import { vendor } from './runtimePlan'
 import { state } from './state'
@@ -46,6 +47,7 @@ function saveConfig(flashLabel?: string, edit?: ConfigEdit, retryEdit?: () => Pr
     'autoMinimize',
     'settingsOverlay',
     'steadierSound',
+    'trophies',
     'autoRuntimes',
     'gpuCrashDiagnostics',
     'gpuCrashAuto',
@@ -165,6 +167,14 @@ function flushSettingWrites(flashLabel?: string): Promise<void> {
 
 function saveTitleSetting(key: string, nextValue: string, label?: string, debounceMs = 0): void {
   if (state.config?.linux && Object.hasOwn(state.config.linux.pins, key)) return
+  if (key === 'panel_key' || key === 'first_person_key') {
+    const authority = legacyShortcutState(key)
+    if (authority !== 'legacy') {
+      setNotice(t(authority === 'managed' ? 'Managed in Controls > Hotkeys.' : authority === 'checking' ? 'Reading renderer hotkeys...' : 'Unable to read hotkeys. Refresh to retry.'), authority !== 'checking')
+      views.drawSettingsTabContent()
+      return
+    }
+  }
   if (nextValue !== 'default' && ['panel_key', 'first_person_key'].includes(key)) {
     if (nextValue !== 'off' && (shortcutConflict(state.values, nextValue, key) ||
       (nextValue !== 'f10' && Object.values(state.bindingsState?.keys ?? {}).flat().some(k => bindingKeyId(k) === bindingKeyId(nextValue))))) {

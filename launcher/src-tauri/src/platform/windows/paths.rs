@@ -149,10 +149,46 @@ pub(crate) fn base_dir(
 }
 
 pub(crate) fn shader_dir(root: &Path) -> Option<PathBuf> {
-    let source_shaders = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
-    [root.join("shader-replace"), source_shaders]
-        .into_iter()
-        .find(|p| p.is_dir())
+    let bundled = root.join("shader-replace");
+    if bundled.is_dir() {
+        return Some(bundled);
+    }
+
+    // Preserve the developer checkout fallback for debug builds only.
+    // Installed release builds must never embed or probe the build machine's
+    // source tree; explicit user-configured shader paths are resolved upstream.
+    #[cfg(debug_assertions)]
+    {
+        let source_shaders = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
+        if source_shaders.is_dir() {
+            return Some(source_shaders);
+        }
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod shader_dir_tests {
+    use super::*;
+
+    #[test]
+    fn bundled_shader_folder_remains_the_first_choice() {
+        let fixture = tempfile::tempdir().unwrap();
+        let bundled = fixture.path().join("shader-replace");
+        std::fs::create_dir(&bundled).unwrap();
+        assert_eq!(shader_dir(fixture.path()), Some(bundled));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn optimized_release_missing_bundled_folder_never_uses_build_source() {
+        let fixture = tempfile::tempdir().unwrap();
+        assert_eq!(shader_dir(fixture.path()), None);
+        // A file named shader-replace must not count as an installed pack.
+        std::fs::write(fixture.path().join("shader-replace"), b"not a directory").unwrap();
+        assert_eq!(shader_dir(fixture.path()), None);
+    }
 }
 
 pub(crate) use crate::config::validate_path as check_path;

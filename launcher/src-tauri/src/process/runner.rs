@@ -153,6 +153,7 @@ impl Runner {
         *active = Active {
             kind: Some(kind),
             cancelled: false,
+            native_activation_sealed: false,
         };
         Ok(Operation(self.clone()))
     }
@@ -168,9 +169,18 @@ impl Runner {
 
     pub fn stop(&self) -> Result<()> {
         let mut active = self.active.lock().unwrap();
-        if active.kind.is_some() {
+        if active.kind.is_some() && !active.native_activation_sealed {
             active.cancelled = true;
         }
+        Ok(())
+    }
+
+    fn seal_native_activation(&self) -> Result<()> {
+        let mut active = self.active.lock().unwrap();
+        ensure!(active.kind == Some(Kind::Shaders) && !active.native_activation_sealed,
+            "No Native activation transaction to commit");
+        ensure!(!active.cancelled, Cancelled);
+        active.native_activation_sealed = true;
         Ok(())
     }
 
@@ -877,5 +887,426 @@ fn terminal_event_precedes_release_even_after_stop() {
         assert_eq!(events[0]["active"], false);
         assert_eq!(events[0]["cancelled"], cancelled);
         assert_eq!(events[0]["message"], "finished");
+    }
+}
+
+
+// EngineHook is a separate renderer, not a Classic LaunchContext or a retry.
+// Its run shares the launcher operation/install lock but never writes Classic
+// settings, repairs Classic shaders, imports saves, or applies a Classic mod.
+impl Runner {
+    #[cfg(windows)]
+    pub fn start_enginehook(
+        &self,
+        app: AppHandle,
+        base: &Path,
+        config: Config,
+        options: crate::enginehook::Options,
+        action: crate::enginehook::Action,
+    ) -> Result<()> {
+        #[cfg(feature = "native-menu-private-review")]
+        {
+            return self.start_private_menu_review(app, base, config, options, action);
+        }
+        #[cfg(not(feature = "native-menu-private-review"))]
+        {
+        use crate::enginehook::{self, Action};
+        let kind = if matches!(action, Action::Prepare | Action::Prewarm | Action::FullKnown | Action::Update) {
+            Kind::Shaders
+        } else {
+            Kind::Play
+        };
+        let op = self.reserve(kind)?;
+        let mut plan = enginehook::prepare_plan(base, &config, &options, action)?;
+        self.check_cancelled()?;
+        let launcher = crate::shortcut::launcher_path(&app)?;
+        let mut installation = crate::instance::lock_runner(&app, &plan.paths.runtime, &launcher)?;
+        plan.admit_product_with_probe(&mut installation,||self.check_cancelled())?;
+        plan.configure()?;
+        let log = open_launcher_log(&plan.paths.logs())?;
+        self.check_cancelled()?;
+        let attempt = self.history.lock().unwrap().begin(kind);
+        let mut output = Output {
+            installation,
+            app,
+            log,
+            history: self.history.clone(),
+            status: Status::starting(kind),
+            attempt,
+        };
+        output.message(format!("Starting Native {action:?} (isolated)"));
+        output.note(
+            "Native experimental backend. Classic files and settings are not changed.",
+        );
+        let runner = self.clone();
+        let ends = EndOnPanic {
+            history: self.history.clone(),
+            attempt,
+        };
+        thread::spawn(move || {
+            let _ends = ends;
+            let result = runner.execute_enginehook(&mut plan, &mut output);
+            let cancelled = runner.active.lock().unwrap().cancelled;
+            output.status.cancelled = cancelled;
+            let message = match result {
+                Ok(()) => {
+                    if action == Action::Update {
+                        "Native runtime updated; existing converted data kept".into()
+                    } else if action == Action::FullKnown {
+                        if let Some(summary)=plan.full_known_summary(){summary}else{
+                            output.status.failed=true;
+                            "Native full-known coverage result missing; no success recorded".into()
+                        }
+                    } else if action == Action::Prewarm {
+                        "Native shader and pipeline prewarm finished".into()
+                    } else if action == Action::Prepare {
+                        if plan.setup_prewarm_skipped(){
+                            "Native data ready; optional pipeline precompilation skipped. New pipelines may compile during play.".into()
+                        }else{"Native preparation finished".into()}
+                    } else {
+                        "Native process finished".into()
+                    }
+                }
+                Err(e) => {
+                    output.status.failed = !cancelled;
+                    format!("{e:#}")
+                }
+            };
+            output.note(&message);
+            let outcome = if cancelled {
+                crate::diagnostics::Outcome::Stopped
+            } else if output.status.failed {
+                crate::diagnostics::Outcome::Failed(message.clone())
+            } else {
+                crate::diagnostics::Outcome::Finished
+            };
+            output.history.lock().unwrap().end(attempt, outcome);
+            op.finish(output.status, message, |s| {
+                let _ = output.app.emit("process-status", s);
+            });
+        });
+        Ok(())
+        }
+    }
+    // Same IPC and Play/Stop lifecycle as the actual launcher; the pinned
+    // private supervisor owns the Title Job and restoration. Never wrap it
+    // in an outer kill-on-close Job or terminate it before its own cleanup.
+    #[cfg(all(windows, feature = "native-menu-private-review"))]
+    fn start_private_menu_review(
+        &self, app: AppHandle, base: &Path, config: Config,
+        options: crate::enginehook::Options, action: crate::enginehook::Action,
+    ) -> Result<()> {
+        use crate::enginehook::private_menu_review as review;
+        ensure!(action == crate::enginehook::Action::Play, "Private menu review supports Play Native only");
+        let op = self.reserve(Kind::Play)?;
+        self.check_cancelled()?;
+        let launcher = crate::shortcut::launcher_path(&app)?;
+        let installation = crate::instance::lock_runner(&app, review::lock_root(), &launcher)?;
+        let session = review::Session::create(base, &config, &options, action)?;
+        let log = open_launcher_log(&review::logs_root()?)?;
+        self.check_cancelled()?;
+        let attempt = self.history.lock().unwrap().begin(Kind::Play);
+        let mut output = Output {
+            installation, app, log, history:self.history.clone(),
+            status:Status::starting(Kind::Play), attempt,
+        };
+        output.message("Starting…");
+        let runner = self.clone();
+        let ends = EndOnPanic { history:self.history.clone(), attempt };
+        thread::spawn(move || {
+            let _ends = ends;
+            let result = runner.execute_private_menu_review(&session, &mut output);
+            let message = match result {
+                Ok(done) => {
+                    output.status.failed=done.failed;
+                    output.status.cancelled=done.cancelled;
+                    done.message
+                }
+                Err(e) => {
+                    // Never disguise an unverified restoration or failed
+                    // startup as successful cancellation.
+                    output.status.failed=true;
+                    output.status.cancelled=false;
+                    format!("Private menu review failed: {e:#}")
+                }
+            };
+            output.note(&message);
+            let outcome = if output.status.failed {
+                crate::diagnostics::Outcome::Failed(message.clone())
+            } else if output.status.cancelled {
+                crate::diagnostics::Outcome::Stopped
+            } else { crate::diagnostics::Outcome::Finished };
+            output.history.lock().unwrap().end(attempt, outcome);
+            op.finish(output.status, message, |s| { let _ = output.app.emit("process-status", s); });
+        });
+        Ok(())
+    }
+    #[cfg(all(windows, feature = "native-menu-private-review"))]
+    fn execute_private_menu_review(
+        &self, session:&crate::enginehook::private_menu_review::Session,
+        output:&mut Output,
+    ) -> Result<crate::enginehook::private_menu_review::Completion> {
+        // A Stop while the child is not yet running is recorded in the same
+        // request first. The supervisor checks the marker before launch.
+        if self.active.lock().unwrap().cancelled { session.cancel()?; }
+        let cmd=session.command()?;
+        // Installation lease, but deliberately no enclosing Job::spawn.
+        // The wrapper receives the request and launches/manages its own Job.
+        let mut child=output.installation.spawn(cmd).context("Starting exact private Native menu supervisor")?;
+        let (send, receive)=mpsc::sync_channel(256);
+        if let Some(stdout)=child.stdout.take() {
+            let tx=send.clone(); thread::spawn(move||read_lines(stdout,"stdout",tx));
+        }
+        if let Some(stderr)=child.stderr.take() {
+            let tx=send.clone(); thread::spawn(move||read_lines(stderr,"stderr",tx));
+        }
+        drop(send);
+        let mut sent=false;
+        let mut last_stop_try=Instant::now()-Duration::from_secs(1);
+        let mut exit=None;
+        let mut disconnected=false;
+        let mut ended=None;
+        loop {
+            if !sent && self.active.lock().unwrap().cancelled && last_stop_try.elapsed()>=Duration::from_secs(1) {
+                last_stop_try=Instant::now();
+                match session.cancel() {
+                    Ok(()) => { sent=true; output.note("Stop requested; waiting for private supervisor restoration."); }
+                    Err(e) => { output.note(format!("Could not record private Stop yet; waiting/retrying without killing the supervisor: {e:#}")); }
+                }
+            }
+            let mut lines=Vec::new();
+            if !disconnected {
+                match receive.recv_timeout(Duration::from_millis(100)) {
+                    Ok(line)=>lines.push(line),
+                    Err(mpsc::RecvTimeoutError::Disconnected)=>disconnected=true,
+                    Err(mpsc::RecvTimeoutError::Timeout)=>{},
+                }
+                for _ in 0..255 {
+                    match receive.try_recv() {
+                        Ok(line)=>lines.push(line),
+                        Err(mpsc::TryRecvError::Disconnected)=>{disconnected=true;break;},
+                        Err(mpsc::TryRecvError::Empty)=>break,
+                    }
+                }
+            } else { thread::sleep(Duration::from_millis(100)); }
+            if !lines.is_empty(){output.lines(&lines);}
+            if exit.is_none() {
+                match child.try_wait() {
+                    Ok(Some(status))=>{exit=Some(status);ended=Some(Instant::now());},
+                    Ok(None)=>{},
+                    Err(e)=>{output.note(format!("Private supervisor wait check failed; retaining ownership: {e:#}"));thread::sleep(Duration::from_secs(1));}
+                }
+            }
+            if exit.is_some() && (disconnected || ended.is_some_and(|t|t.elapsed()>Duration::from_secs(1))) { break; }
+        }
+        let done=session.finish(exit.context("Missing private supervisor exit")?)?;
+        // Only a matching actual restoration result releases the child
+        // receipt; failure leaves the lease's recovery evidence intact.
+        output.installation.reaped();
+        Ok(done)
+    }
+    #[cfg(not(windows))]
+    pub fn start_enginehook(
+        &self,
+        _app: AppHandle,
+        _base: &Path,
+        _config: Config,
+        _options: crate::enginehook::Options,
+        _action: crate::enginehook::Action,
+    ) -> Result<()> {
+        anyhow::bail!("Native preview is Windows-only")
+    }
+    #[cfg(windows)]
+    fn execute_enginehook(
+        &self,
+        plan: &mut crate::enginehook::Plan,
+        output: &mut Output,
+    ) -> Result<()> {
+        use crate::enginehook::{self, Action};
+        self.check_cancelled()?;
+        if plan.action == Action::Update {
+            output.message("Verifying and staging pinned Native runtime");
+            plan.stage_update(|| self.check_cancelled())?;
+            self.check_cancelled()?;
+        }
+        let cmd = plan
+            .command
+            .take()
+            .context("Native command already consumed")?;
+        let (mut job, mut child) = enginehook::Job::spawn(cmd, &mut output.installation)?;
+        let stdout = child.stdout.take().context("Missing Native stdout")?;
+        let stderr = child.stderr.take().context("Missing Native stderr")?;
+        let (send, receive) = mpsc::sync_channel(256);
+        let errors = send.clone();
+        thread::spawn(move || read_lines(stdout, "stdout", send));
+        thread::spawn(move || read_lines(stderr, "stderr", errors));
+        output.message(match plan.action {
+            Action::Prepare => "Preparing required Native data, then optional pipeline precompilation (on by default)",
+            Action::Prewarm => "Checking Native assets and prewarming shaders and pipelines",
+            Action::FullKnown => "Verifying existing data, then precompiling all known applicable shaders and pipelines",
+            Action::Update if plan.verify_only_update() => "Verifying existing Native data (no shader or pipeline prewarm)",
+            Action::Update => "Checking prepared Native data and warming updated pipelines",
+            Action::Play => "Native starting",
+            Action::Benchmark => "Native benchmark starting",
+        });
+        let mut done = false;
+        let skip_supported=plan.setup_pipeline_skip_supported();
+        let mut setup_evidence=enginehook::SetupPipelineEvidence::default();
+        let mut exit = None;
+        let mut disconnected = false;
+        let mut stop_at = None;
+        let mut reason: Option<String> = None;
+        let mut last_pressure = Instant::now() - Duration::from_secs(1);
+        let mut force = false;
+        let mut tree_done = false;
+        let mut last_exit = None;
+        while !tree_done || !disconnected {
+            let mut lines = Vec::new();
+            match receive.recv_timeout(Duration::from_millis(100)) {
+                Ok(line) => lines.push(line),
+                Err(mpsc::RecvTimeoutError::Disconnected) => disconnected = true,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            for _ in 0..255 {
+                match receive.try_recv() {
+                    Ok(line) => lines.push(line),
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                }
+            }
+            for line in &lines {
+                if let Some(note)=plan.observe_product_output(&line.text) {
+                    output.note(&note);
+                }
+                if line.source == "stdout" && reason.is_none()
+                    && let Err(e) = plan.consume_native_output(&line.text)
+                {
+                    reason = Some(format!("Native optional warmup/reuse verification failed: {e:#}"));
+                    self.stop()?;
+                }
+                if skip_supported&&line.source=="stdout"&&setup_evidence.observe(&line.text) {
+                    output.message("Optional Native pipeline precompilation. Stop in the Native preparation window to skip it and finish setup; launcher Cancel still stops setup.");
+                    output.note("Required Native conversion and translated-shader stage ended. Optional pipeline precompilation is running; Stop in its own window skips it, not all setup.");
+                }
+                if line.source == "stdout" && enginehook::prewarm_done(&line.text) {
+                    done = true;
+                }
+                if line.text.contains("preparation    stopped;") {
+                    done = false;
+                }
+                if line
+                    .text
+                    .contains("settings: enginehook-settings.ini not used")
+                    && reason.is_none()
+                {
+                    reason=Some("Native renderer refused the isolated settings file; refusing default/automatic conversion workers.".into());
+                    self.stop()?;
+                }
+            }
+            if !lines.is_empty() {
+                output.lines(&lines);
+            }
+            if !tree_done {
+                if plan.action.uses_supervised_resource_limits()
+                    && last_pressure.elapsed() >= Duration::from_secs(1) {
+                    last_pressure = Instant::now();
+                    let stop = match enginehook::pressure(&plan.paths.root) {
+                        Ok(p) => p.stop_reason().map(str::to_owned),
+                        Err(e) => Some(format!("Cannot verify Native resource headroom: {e:#}")),
+                    };
+                    if let Some(stop) = stop
+                        && reason.is_none()
+                    {
+                        reason = Some(stop.clone());
+                        output.note(if plan.verify_only_update(){
+                            format!("Native verification safety stop: {stop}. Existing data and runtime selection remain; no conversion or prewarm requested.")
+                        }else if plan.action==Action::FullKnown {
+                            format!("Native safety stop: {stop}. Successfully warmed keys may be retained; no conversion requested.")
+                        } else {format!("Native safety stop: {stop}. Partial conversion will be retained.")});
+                        self.stop()?;
+                    }
+                }
+                let cancel = self.active.lock().unwrap().cancelled;
+                if cancel {
+                    let at = *stop_at.get_or_insert_with(Instant::now);
+                    if !force && at.elapsed() < Duration::from_secs(15) {
+                        job.request_close();
+                    } else if !force {
+                        output.note("Native process did not stop within the grace period; closing its isolated job.");
+                        job.kill()?;
+                        force = true;
+                    }
+                }
+                if exit.is_none() {
+                    exit = child.try_wait()?;
+                }
+                if exit.is_some() && !job.active()? {
+                    tree_done = true;
+                    output.installation.reaped();
+                    last_exit = Some(Instant::now());
+                }
+            }
+            if tree_done && last_exit.is_some_and(|t| t.elapsed() > Duration::from_secs(1)) {
+                break;
+            }
+            if disconnected && !tree_done {
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        let cancelled = self.active.lock().unwrap().cancelled;
+        if let Some(reason) = reason {
+            if plan.action==Action::FullKnown {
+                plan.verify_full_known_preserved().with_context(||format!("Native safety stop: {reason}; could not confirm unchanged prepared data"))?;
+                anyhow::bail!("Native safety stop: {reason}. Full-known precompile not completed; prepared data and selected runtime retained.");
+            }
+            anyhow::bail!("Native safety stop: {reason}. Partial data kept.");
+        }
+        let exit = exit.context("Native process exit missing")?;
+        if let Some(summary)=plan.product_runtime_summary(){output.note(&summary);}
+        // The stock native window's own Cancel can be accepted as a
+        // converted-only setup result only after its real optional-stage
+        // terminal line, a clean exit, full pipe drain and reaped owned job.
+        // Never reinterpret an outer Stop, resource stop, forced close or
+        // damaged stream (and never claim the old full-prewarm marker).
+        if skip_supported&&!done&&!cancelled&&!force&&exit.success()&&tree_done&&disconnected
+            && let Some(progress)=setup_evidence.skipped_after_conversion()
+        {
+            plan.complete_skipped_setup(progress,||self.check_cancelled(),||self.seal_native_activation())
+                .with_context(||format!("Native optional setup skip verification failed ({exit})"))?;
+            output.note("Native converted data verified; optional pipeline precompilation skipped (not a warm-cache completion).");
+        }else{
+            plan.complete(exit.success(), done, cancelled, || self.check_cancelled(), || self.seal_native_activation())
+                .with_context(|| format!("Native exited ({exit})"))?;
+        }
+        if plan.verify_only_update(){
+            output.note("Native update verified the existing compatible converted stores; shader/pipeline precompilation was not performed.");
+        }
+        Ok(())
+    }
+}
+
+
+#[cfg(test)]
+#[test]
+fn native_activation_cancel_gate_is_linearized() {
+    let runner = Runner::default();
+    {
+        let _op = runner.reserve(Kind::Shaders).unwrap();
+        runner.stop().unwrap();
+        assert!(runner.seal_native_activation().is_err());
+    }
+    {
+        let _op = runner.reserve(Kind::Shaders).unwrap();
+        runner.seal_native_activation().unwrap();
+        runner.stop().unwrap();
+        assert!(!runner.active.lock().unwrap().cancelled);
+    }
+    {
+        let _op = runner.reserve(Kind::Shaders).unwrap();
+        runner.stop().unwrap();
+        assert!(runner.active.lock().unwrap().cancelled);
     }
 }

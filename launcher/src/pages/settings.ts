@@ -21,10 +21,14 @@ import { type Page, views } from '../views'
 import { drawGraphicsTop, showPreset } from './settings/graphics-top'
 import { watchPadLook } from './remap'
 import { renderDlssRuntimeCallouts } from './settings/presets'
-import { renderSection } from './settings/rows'
+import { renderNativeLauncherGlobals, renderSection } from './settings/rows'
+import { mountHotkeys, refreshMountedHotkeys, renderHotkeysPage, unmountHotkeys } from './settings/hotkeys'
+import { nativeHome, nativeSelected, mountNativeHome, mountRendererChoice, rendererChoice, updateNativeCard } from './enginehook'
+import { legacyShortcutScope, legacyShortcutState, refreshLegacyShortcutAuthority } from './settings/legacy-shortcuts'
 import { filterRow, highlighted, searchTerms } from './settings/search'
 import { changedSettings } from './settings/defaults'
 import './settings/settings.css'
+import { mountNativePresentation, unmountNativePresentation } from './settings/native-main-presentation'
 
 export { resetActiveSettingsTab, resetSetting } from './settings/defaults'
 
@@ -147,7 +151,82 @@ function categoryIcon(id: string): string {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`
 }
 
+
+type NativeSettingsCategory = 'display' | 'graphics' | 'controls' | 'advanced' | 'launcher'
+const nativeSettingsCategories: NativeSettingsCategory[] = ['display','graphics','controls','advanced','launcher']
+let nativeSettingsCategory: NativeSettingsCategory = 'graphics'
+function nativeCategory(section: SettingsTab): NativeSettingsCategory {
+  if (section === 'hotkeys' || section === 'keybinds' || section === 'buttons') return 'controls'
+  if (section === 'experimental') return 'advanced'
+  if (section === 'version') return 'launcher'
+  return nativeSettingsCategories.includes(section as NativeSettingsCategory) ? section as NativeSettingsCategory : 'graphics'
+}
+function settingsRendererChoice(): string {
+  if (state.config?.linux) return ''
+  return '<div class="settings-renderer-choice"><p class="setting-desc" id="renderer-heading">'+tx('Switch renderer')+'</p>'+rendererChoice()+'</div>'
+}
+function nativeCategoryLabel(id: NativeSettingsCategory): string {
+  return id === 'launcher' ? 'Appearance' : settingsTabs.find(item => item.id === id)?.label ?? 'Settings'
+}
+function renderNativeMainSettings(): string {
+  const categories = nativeSettingsCategories.map(id =>
+    '<button type="button" role="tab" class="tab" id="category-'+id+'" aria-controls="settings-content" data-settings-tab="'+id+'">'+
+    categoryIcon(id)+'<span>'+tx(nativeCategoryLabel(id))+'</span></button>').join('')
+  return '<div class="settings-shell native-main-settings"><div class="tabs lens">'+
+    '<div class="tab-track" role="tablist" aria-orientation="vertical" aria-label="'+tx('Settings categories')+'">'+categories+'</div><div class="grow"></div>'+
+    settingsRendererChoice()+'</div><div class="settings-workspace lens"><header class="settings-heading">'+
+    '<h1 id="settings-title">'+tx(nativeCategoryLabel(nativeSettingsCategory))+'</h1>'+
+    '<div id="native-settings-tools"><div class="search-wrap"><span class="search-icon">'+icons.search+'</span>'+
+    '<input type="search" class="input" id="native-settings-search" placeholder="'+tx('Search settings')+'…" autocomplete="off" spellcheck="false" aria-label="'+tx('Search settings')+'">'+
+    '<button type="button" class="search-clear" id="native-settings-clear" aria-label="'+tx('Clear search')+'" hidden>'+icons.close+'</button></div>'+
+    '<div id="section-jump" class="select-wrap" hidden><select class="select-native" id="native-settings-jump" aria-label="'+tx('Jump to section')+'"></select></div></div>'+
+    '<span class="native-renderer-caption">'+tx('Native')+'</span>'+
+    '</header><div class="settings-layout"><div class="settings-scroll" id="settings-scroll">'+
+    '<p class="experimental-warning native-settings-warning" id="native-settings-warning" role="note">'+tx('Highly experimental. Expect bugs, graphical glitches and possible crashes. Use Classic for a more stable experience.')+'</p>'+
+    '<p id="native-settings-empty" class="native-settings-empty" role="status" hidden></p>'+
+    '<div class="settings-content" id="settings-content" role="tabpanel"></div><span class="sync-pill" id="settings-sync-pill" role="status"></span>'+
+    '</div><aside class="inspector" id="native-settings-inspector" hidden><div class="frost setting-details"><div id="native-row-info" aria-live="polite"></div></div>'+
+    '<div id="native-hardware-info"></div></aside></div></div></div>'
+}
+function syncNativeSettingsNavigation(): void {
+  for (const item of document.querySelectorAll<HTMLButtonElement>('.native-main-settings [data-settings-tab]')) {
+    const active = item.dataset.settingsTab === nativeSettingsCategory
+    item.tabIndex = active ? 0 : -1; item.setAttribute('aria-selected', String(active))
+  }
+}
+function drawNativeMainSettings(): void {
+  unmountNativePresentation()
+  const host = el('settings-content')
+  if (!host) return
+  const page = host.closest('.native-main-settings')
+  if (!page) return
+  host.dataset.nativeSection = nativeSettingsCategory
+  host.setAttribute('aria-labelledby', 'category-'+nativeSettingsCategory)
+  const title = el('settings-title')
+  if (title) title.textContent = t(nativeCategoryLabel(nativeSettingsCategory))
+  if (nativeSettingsCategory === 'controls') {
+    replaceContent(host, renderHotkeysPage())
+    mountHotkeys(host, 'native')
+  } else {
+    unmountHotkeys()
+    if (nativeSettingsCategory === 'launcher') replaceContent(host, renderNativeLauncherGlobals())
+    else {
+      // The Quick Settings and Main Settings views are different presentations
+      // of the very same controls, singleton Native options, readiness and apply
+      // path. No Classic values or second Native defaults are involved.
+      replaceContent(host, nativeHome(false))
+      mountNativeHome()
+    }
+  }
+  syncNativeSettingsNavigation()
+  updateNativeCard()
+  mountNativePresentation(host, nativeSettingsCategory)
+  updateSyncPill()
+  views.updateChrome()
+}
+
 function renderSettings(): string {
+  if (nativeSelected()) return renderNativeMainSettings()
   const tab = (id: SettingsTab, caption?: string) => {
     const item = settingsTabs.find(tab => tab.id === id)
     return item ? `<button type="button" role="tab" class="tab" id="category-${id}"
@@ -161,6 +240,7 @@ function renderSettings(): string {
         ${tab('game')}${tab('advanced')}${tab('launcher', 'Appearance')}
       </div>
       <div class="grow"></div>
+      ${settingsRendererChoice()}
       <button type="button" class="btn sm" id="changed-filter" data-action="changed-filter" aria-pressed="${state.changedOnly}">
         ${tx('Show changed')} <b id="changed-count"></b>
       </button>
@@ -209,6 +289,7 @@ function renderSettings(): string {
 }
 
 export function syncSettingsCounts(): void {
+  if (nativeSelected()) { syncNativeSettingsNavigation(); return }
   if (!el('settings-content')) return
   const sections = settingsSections(state.definitions.values(), state.config?.linux ? pinKeys : [])
   const changed = changedSettings(sections)
@@ -217,7 +298,7 @@ export function syncSettingsCounts(): void {
   el('changed-filter')!.setAttribute('aria-pressed', String(state.changedOnly))
   el('search-clear')!.hidden = !state.search
   const reset = el<HTMLButtonElement>('reset-tab-btn')!
-  reset.hidden = filtering
+  reset.hidden = filtering || state.settingsTab === 'hotkeys'
   const parent = parents[state.settingsTab]
   for (const { id, keys } of sections) {
     const count = keys.filter(key => changed.has(key)).length
@@ -228,7 +309,7 @@ export function syncSettingsCounts(): void {
       btn.setAttribute('aria-selected', String(active && !filtering))
     }
     const summary = el('summary-' + id)
-    if (summary && id !== 'version') {
+    if (summary && id !== 'version' && id !== 'hotkeys') {
       summary.textContent = (id === 'experimental' ? keys.length + ' · ' : '') + t('{0} changed', count)
       summary.parentElement?.classList.toggle('has-changes', count > 0)
     }
@@ -278,7 +359,7 @@ function drawVramCard(): void {
   const filtering = !!state.search.trim() || state.changedOnly
   const tab = parents[state.settingsTab] ?? state.settingsTab
   const title = el('settings-title')
-  if (title) title.textContent = filtering ? t('Settings') : tab === 'launcher' ? t('Appearance')
+  if (title) title.textContent = filtering ? t('Settings') : state.settingsTab === 'hotkeys' ? t('Hotkeys') : tab === 'launcher' ? t('Appearance')
     : t(settingsTabs.find(item => item.id === tab)?.label ?? 'Settings')
   const fit = currentFit()
   const html = renderFitBar(fit, vramOpen)
@@ -303,6 +384,16 @@ export function toggleVramDetails(): void {
 
 /** Open the setting behind a VRAM contributor, even from another tab or a filtered list. */
 export function revealSetting(key: string): void {
+  if (nativeSelected()) {
+    const fields: Record<string, [NativeSettingsCategory,string]> = {
+      resolution:['display','eh-resolution'], display_mode:['display','eh-fg-display'],
+      upscaler:['graphics','eh-upscaler'], upscaler_mode:['graphics','eh-scale'],
+      frame_generation:['graphics','eh-fg-mode'],
+    }
+    const field=fields[key]
+    if (field) { nativeSettingsCategory=field[0]; drawNativeMainSettings(); el(field[1])?.focus({preventScroll:true}) }
+    return
+  }
   if (!el('row-' + key)) {
     const section = settingsSections(state.definitions.values(), state.config?.linux ? pinKeys : []).find(item => item.keys.includes(key))
     if (!section) return
@@ -319,9 +410,10 @@ export function revealSetting(key: string): void {
 }
 
 function decorateRow(row: HTMLElement, key: string): void {
+  if (row.dataset?.hotkeyManaged) return
   const label = row.querySelector<HTMLElement>('.setting-label')!
   const cell = row.querySelector<HTMLElement>('.setting-control-cell')
-  if (!cell || ['aspectRatio', 'palette', 'version', 'desktopShortcut', 'playtime', 'keybinds', 'buttons', 'experimental', 'driverProfile', 'preset'].includes(key)) return
+  if (!cell || ['aspectRatio', 'palette', 'version', 'desktopShortcut', 'playtime', 'keybinds', 'buttons', 'hotkeys', 'experimental', 'driverProfile', 'preset'].includes(key)) return
   const readout = cell.querySelector<HTMLElement>('.slider-readout')
   if (readout) nrPixels(key, readout)
   const toggle = cell.querySelector<HTMLElement>('.switch:not([hidden])')
@@ -387,6 +479,7 @@ function renderInspectorNotes(filtering: boolean, host: HTMLElement): string {
 }
 
 function drawSettingsTabContent(): void {
+  if (nativeSelected()) { drawNativeMainSettings(); return }
   const host = el('settings-content')
   if (!host) return
   const scroller = host.closest?.<HTMLElement>('.settings-scroll') ?? host
@@ -405,6 +498,15 @@ function drawSettingsTabContent(): void {
   if (input && input.value !== state.search) input.value = state.search
   const terms = searchTerms(state.search)
   const filtering = terms.length > 0 || state.changedOnly
+  if (state.settingsTab === 'display' || filtering) {
+    const scope = legacyShortcutScope()
+    host.dataset.legacyAuthority = legacyShortcutState('panel_key')
+    if (scope !== null) void refreshLegacyShortcutAuthority(!sameView).then(status => {
+      if (scope === legacyShortcutScope() && host.isConnected && state.tab === 'Settings' &&
+          (state.settingsTab === 'display' || state.search.trim() || state.changedOnly) &&
+          host.dataset.legacyAuthority !== status) views.drawSettingsTabContent()
+    })
+  }
   const sections = settingsSections(state.definitions.values(), state.config?.linux ? pinKeys : [])
   const changed = state.changedOnly ? changedSettings(sections) : undefined
   const parent = parents[state.settingsTab]
@@ -481,6 +583,9 @@ function drawSettingsTabContent(): void {
   const top = !filtering && state.settingsTab === 'graphics'
   drawGraphicsTop(fit, top)
   const selected = replaceSettingsRows(host, fragment, fallback)
+  const hotkeysView = state.settingsTab === 'hotkeys' && !filtering
+  host.closest('.settings-workspace')?.classList.toggle('hotkeys-view', hotkeysView)
+  if (hotkeysView) mountHotkeys(host, 'classic'); else unmountHotkeys()
   drawSectionJump()
   syncSettingsCounts()
   showRow(selected)
@@ -506,7 +611,17 @@ function drawSettingsTabContent(): void {
 }
 
 export function selectSettingsSection(section: SettingsTab, selectTab: (tab: 'Settings') => void, path?: string): void {
+  // End legacy input capture before any renderer-specific section navigation.
+  // No hidden binding or controller remap may survive a change of section.
   state.capturingBind = null
+  state.capturingRemap = null
+  if (nativeSelected()) {
+    nativeSettingsCategory=path?'advanced':nativeCategory(section)
+    if (state.tab==='Settings') drawNativeMainSettings(); else selectTab('Settings')
+    el('settings-scroll')?.scrollTo(0,0)
+    el('category-'+nativeSettingsCategory)?.focus({preventScroll:true})
+    return
+  }
   state.search = ''
   state.changedOnly = false
   state.settingsTab = path ? 'launcher' : section
@@ -523,6 +638,7 @@ export function selectSettingsSection(section: SettingsTab, selectTab: (tab: 'Se
 }
 
 export function handleSettingsShortcut(event: KeyboardEvent): boolean {
+  if (nativeSelected()) return false
   if (state.tab !== 'Settings' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
   if (event.key === 'Escape' && state.search) {
     state.search = ''
@@ -535,7 +651,8 @@ export function handleSettingsShortcut(event: KeyboardEvent): boolean {
     selectSettingsSection(parents[state.settingsTab]!, () => {})
   } else if (event.key === '/' && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
     el<HTMLInputElement>('setting-search')?.focus()
-  } else return rowShortcut(event)
+  } else if (event.target instanceof Element && event.target.closest('.hotkeys-page')) return false
+  else return rowShortcut(event)
   event.preventDefault()
   return true
 }
@@ -543,7 +660,9 @@ export function handleSettingsShortcut(event: KeyboardEvent): boolean {
 const settingsPage: Page = {
   render: renderSettings,
   mounted() {
+    mountRendererChoice()
     drawSettingsTabContent()
+    if (nativeSelected()) return
     for (const button of document.querySelectorAll<HTMLButtonElement>('.settings-shell [data-reveal]')) {
       button.onclick = () => {
         if (state.updateInstalling) return
@@ -556,6 +675,7 @@ const settingsPage: Page = {
       }
     }
   },
+  update() { updateNativeCard(); refreshMountedHotkeys() },
 }
 
 export {

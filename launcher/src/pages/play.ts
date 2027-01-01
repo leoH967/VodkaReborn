@@ -1,4 +1,5 @@
 import { homePage } from './home'
+import { nativeSelected, nativeSummary, nativeCheckLabel, nativePrepared } from './enginehook'
 import { backendText } from '../backend-text'
 import { defaultUpscalerMode, icons, outputSize } from '../controls'
 import { updateFrameMetrics } from '../frameMetrics'
@@ -130,7 +131,7 @@ export function gameFileWarning(): string {
 }
 
 function playHeading(): [string, string] {
-  if (isPlaying()) return [t('Playing'), t('Changes here apply next launch. Open Pause → Vodka Reborn to change settings in game.')]
+  if (isPlaying()) return [t('Playing'), nativeSelected()?t('Press F10 in Native to change its graphics settings.'):t('Changes here apply next launch. Open Pause → Vodka Reborn to change settings in game.')]
   if (showFirstRun()) return [t('Set up Vodka Reborn'), firstRunSubtitle()]
   if (state.process?.active && state.process.kind === 'shaders') {
     return [t('Preparing shaders'), playWhenDone()
@@ -140,6 +141,7 @@ function playHeading(): [string, string] {
   if (state.process?.crash) {
     return [t('The game closed unexpectedly'), '']
   }
+  if(nativeSelected()&&firstRunReady())return [nativeCheckLabel(),nativeSummary()]
   const warning = firstRunReady() && gameFileWarning()
   if (warning) return [warning, [t('System'), t('Health')].join(' → ')]
   const gpu = compactGpuName(state.hardware?.gpu)
@@ -160,6 +162,12 @@ function renderFactsBarInner(): string {
       <button type="button" class="btn sm${id === 'shaders' && !ready ? '' : ' ghost'}" id="fact-action-${id}" ${action}
         aria-label="${esc(label)} · ${esc(button)}">${esc(button)}</button>
     </div>`
+  if(nativeSelected())return [
+    fact('shaders', nativePrepared()?'ok':'idle', t('Native data'), nativeCheckLabel(), 'data-tab="Native"', t('Native settings')),
+    fact('game', gameProblem ? 'warn' : 'ok', t('Game folder'), state.config.paths.gameDir,
+      'data-jump-settings="launcher" data-focus-path="gameDir"', t('Change')),
+    fact('runtimes', 'idle', t('Native runtime'), nativeSummary(), 'data-tab="Native"', t('Show')),
+  ].join('')
   return [
     fact('shaders', ready ? 'ok' : 'idle', t('Shaders'),
       preparing ? t('Preparing shaders') : ready ? t('Shaders ready') : t('Not checked'),
@@ -179,7 +187,7 @@ function updateFactsBar(): void {
   bar.hidden = state.tab !== 'System' || state.subTab !== 'Health'
   if (bar.hidden) return
   el('health-title')!.textContent = playHeading()[0]
-  el('health-note')!.textContent = shadersReady() ? '' : t('Preparing shaders first reduces stutter in new areas.')
+  el('health-note')!.textContent = nativeSelected() ? t('Use standard prewarm or the optional full-known precompile (when supported) in Native settings.') : shadersReady() ? '' : t('Preparing shaders first reduces stutter in new areas.')
   const html = renderFactsBarInner()
   if (lastFacts.get(bar) !== html) {
     replaceContent(bar, html)

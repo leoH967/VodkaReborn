@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 - The Native Renderer Update
+
+Pre-admission review only. Final validated release notes and capabilities are pending.
+
 ## 1.1.0 - The UI Overhaul
 
 A major rebuild of the Vodka Reborn experience, not just a new coat of paint. The launcher has been redesigned with two distinct visual styles, clearer settings, smoother navigation and a redesigned performance overlay, alongside new graphics controls.

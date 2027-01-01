@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) const PT_ENV: [&str; 7] = ["VODKA_PT_FULL","VODKA_PT_OUT","VODKA_PT_RR","VODKA_PT_LAUNCHER","VODKA_PT_SETTINGS","VODKA_PT_DEV","VODKA_PT_ORDER"];
+pub(super) const PT_ENV: [&str; 9] = ["VODKA_PT_FULL","VODKA_PT_OUT","VODKA_PT_RR","VODKA_PT_LAUNCHER","VODKA_PT_SETTINGS","VODKA_PT_DEV","VODKA_PT_ORDER","VODKA_VIPT040","VODKA_VIPT040_OUT"];
 
 pub(super) const RAW_MOUSE_THREAD: &str = "LARP_MOUSE_RAW_THREAD";
 
@@ -100,6 +100,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_VSYNC",
     "LARP_ASYNC_COMPUTE",
     "LARP_WEATHER_FIX",
+    "LARP_ACHIEVEMENTS",
     "LARP_RAIN_FIX",
     "LARP_DS_TRIGGERS",
     "LARP_DS_HAPTICS",
@@ -537,11 +538,11 @@ fn build_for_adapter(
         for name in ["nvngx_dlss.dll","nvngx_dlssd.dll"] {
             anyhow::ensure!(dlss_dir.join(name).is_file(),"Install the NVIDIA DLSS and Ray Reconstruction runtimes in System first. Missing {name}");
         }
-        let output = config::writable_dir(&root.join("reborn-pt"))?;
+        let output = config::writable_dir(&root.join("reborn-pt").join("vipt-0.4.0"))?;
         std::fs::create_dir_all(&output)?;
-        std::fs::write(output.join("control.txt"), control)?;
-        child.env("VODKA_PT_FULL","1").env("VODKA_PT_RR","1")
-            .env("VODKA_PT_OUT", output).env("LARP_DLSS_PATH", &dlss_dir)
+        std::fs::write(output.join("settings.txt"), format!("on=1 {control}"))?;
+        child.env("VODKA_VIPT040","1").env("VODKA_VIPT040_OUT", &output)
+            .env("LARP_NAME_OBJECTS","1").env("LARP_DLSS_PATH", &dlss_dir)
             .env("LARP_LAZY_PIPELINES","1").env("LARP_ONE_QUEUE","1")
             .env("LARP_HEAP_DIRECT","1").env("LARP_OBJECT_DIRECT","1");
     }
@@ -567,6 +568,9 @@ fn build_for_adapter(
         audio_defaults(&mut child, |key| {
             ctx.inherited(key).is_some() || (cfg!(windows) && std::env::var_os(key).is_some())
         });
+    }
+    if kind == Kind::Play && launch.trophies {
+        child.env("LARP_ACHIEVEMENTS", "1");
     }
     if launch.weather_fix {
         child.env("LARP_WEATHER_FIX", "1");

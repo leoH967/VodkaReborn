@@ -168,6 +168,26 @@ impl<B> Staging<B> {
         }
     }
 
+    /// A current arena is only a cache after every piece has been taken and
+    /// its highest submission finished. Under sustained RAM pressure also
+    /// release it if it has been idle for the ordinary five-second window.
+    /// Active or recently used pools retain their warm arena.
+    ///
+    /// Returns the buffer to the caller for release outside the pool lock.
+    pub(crate) fn trim_current_if_idle(&mut self, finished: u64, now: u64) -> Option<B> {
+        let index = self.current?;
+        let slot = self.arenas.get_mut(index)?;
+        if !slot.as_mut()?.usage.expired(finished, now) {
+            return None;
+        }
+        let arena = slot.take()?;
+        self.current = None;
+        while self.arenas.last().is_some_and(Option::is_none) {
+            self.arenas.pop();
+        }
+        Some(arena.buffer)
+    }
+
     /// Takes spare arenas beyond [`MAX_IDLE_ARENAS`] or unused for [`IDLE_MS`].
     /// Keeps the current arena ready for the next cut. The caller drops the
     /// returned buffers outside its lock.
@@ -329,6 +349,20 @@ pub(crate) struct Made {
     len: u64,
 }
 
+// An explicit A/B switch until matched gameplay validates the tradeoff:
+// a dormant pool can allocate an arena again when the player moves.
+pub(crate) fn pressure_trim_enabled() -> bool {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_TRIM_IDLE_CURRENT_UPLOADS").ok().is_some_and(|s| {
+            matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+        });
+        tracing::info!(on, "perf: pressure trim dormant current upload arenas (LARP_TRIM_IDLE_CURRENT_UPLOADS)");
+        on
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,6 +494,35 @@ mod tests {
         assert!(!usage.expired(12, 100));
         assert!(!usage.expired(12, 100 + IDLE_MS - 1));
         assert!(usage.expired(12, 100 + IDLE_MS));
+    }
+
+    #[test]
+    fn pressure_can_release_only_the_current_arena_after_its_last_fence_and_idle_window() {
+        let mut staging = Staging {
+            arenas: vec![arena(0, 32, 1, 20), arena(1, 32, 1, 30)],
+            current: Some(1),
+            name: "pressure",
+            made: |_, _| {},
+        };
+        assert_eq!(staging.trim_current_if_idle(40, 0), None,
+            "a cut which has not reached a submission pins the arena");
+        staging.taken(Some(1), 50);
+        assert_eq!(staging.trim_current_if_idle(49, IDLE_MS), None,
+            "the latest GPU fence still pins the arena");
+        assert_eq!(staging.trim_current_if_idle(50, IDLE_MS), None);
+        assert_eq!(staging.trim_current_if_idle(50, 2 * IDLE_MS - 1), None);
+        // A new write resets the idle interval and becomes in-flight again.
+        let current = staging.arenas[1].as_mut().unwrap();
+        assert!(current.append(16) < ARENA);
+        staging.taken(Some(1), 55);
+        assert_eq!(staging.trim_current_if_idle(54, 2 * IDLE_MS), None);
+        assert_eq!(staging.trim_current_if_idle(55, 2 * IDLE_MS), None);
+        assert_eq!(staging.trim_current_if_idle(55, 3 * IDLE_MS), Some(1));
+        assert_eq!(staging.current, None);
+        assert_eq!(staging.arenas.len(), 1);
+        assert_eq!(staging.arenas[0].as_ref().unwrap().usage.waiting, 1,
+            "another arena's index and queued piece stay valid");
+        assert_eq!(staging.trim_current_if_idle(100, 4 * IDLE_MS), None);
     }
 
     #[test]

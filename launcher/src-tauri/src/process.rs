@@ -91,6 +91,9 @@ pub struct Line {
 struct Active {
     kind: Option<Kind>,
     cancelled: bool,
+    // Linearization point for the short atomic Native marker transaction.
+    // Stop accepted before this point wins; after this point it is too late.
+    native_activation_sealed: bool,
 }
 
 #[derive(Clone, Default)]

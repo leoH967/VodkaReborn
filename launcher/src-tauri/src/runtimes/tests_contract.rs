@@ -6,7 +6,7 @@ use serde_json::{json, to_value};
 fn windows_catalog_is_ordered_and_lookup_accepts_only_exact_package_ids() {
     let expected = [
         ("agility", "D3D12", "archive", "D3D12Core.dll LICENSE.txt"),
-        ("sdl", "", "archive", "SDL3.dll sdl3-license.txt"),
+        ("sdl", "", "pinned", "SDL3.dll sdl3-license.txt"),
         ("dlss", "dlss", "files", "nvngx_dlss.dll"),
         ("dlss-rr", "dlss", "files", "nvngx_dlssd.dll"),
         ("dlss-latewarp", "dlss", "files", "nvngx_latewarp.dll"),
@@ -99,7 +99,7 @@ fn nr_packages_are_explicit_only_and_pin_distinct_members() {
     assert!(bulk_packages().any(|p| p.id == "dlss"));
     for package in [signed, compat] {
         assert!(!bulk_packages().any(|p| p.id == package.id));
-        assert_eq!(package.download_limit(), 745_405_590);
+        assert_eq!(package.download_limit(), 745_490_876);
         assert!(package.members[0].size_limit() >= 276_162_560);
         let temp = tempfile::tempdir().unwrap();
         let (dir, _guard) = prepare_dir(temp.path(), package).unwrap();

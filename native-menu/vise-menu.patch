@@ -1,51 +1,94 @@
 diff --git a/core/include/vise/game_ui.hpp b/core/include/vise/game_ui.hpp
-index f9eb8b9..57231ea 100644
+index 8f33dcc..673130d 100644
 --- a/core/include/vise/game_ui.hpp
 +++ b/core/include/vise/game_ui.hpp
-@@ -1070,6 +1070,16 @@ typedef struct vise_gameui_api_v1 {
-     vise_status_t (VISE_CALL* sprite_budget)(
-         void* ctx,
-         vise_gameui_sprite_budget_v1* out);
-+    /* Set initial visibility before open. On a live page, stage changes
-+     * until settings_page_refill_rows commits the complete batch. */
+@@ -1122,4 +1122,14 @@ typedef struct vise_gameui_api_v1 {
+     vise_status_t (VISE_CALL* settings_row_needs)(
+         void* ctx, uint32_t id, uint32_t other_id, uint32_t choice_mask);
++    /* Reborn extension. Set initial visibility before open. On a live page,
++     * stage changes until settings_page_refill_rows commits the complete batch. */
 +    vise_status_t (VISE_CALL* settings_page_row_set_hidden)(
 +        void* ctx,
 +        uint32_t row_id,
 +        int32_t hidden);
-+    /* Asks the next Settings UI tick to refill the current tab's rows. */
++    /* Reborn extension. Asks the next Settings UI tick to refill the current tab. */
 +    vise_status_t (VISE_CALL* settings_page_refill_rows)(
 +        void* ctx,
 +        uint32_t page_id);
  } vise_gameui_api_v1;
 
- #ifdef __cplusplus
 diff --git a/core/include/vise/game_ui_runtime.hpp b/core/include/vise/game_ui_runtime.hpp
-index d244525..c8bcf70 100644
+index cd21b60..c4dc001 100644
 --- a/core/include/vise/game_ui_runtime.hpp
 +++ b/core/include/vise/game_ui_runtime.hpp
-@@ -576,6 +576,8 @@ struct GameUiRuntime {
-         int32_t list_base = 0;
-         std::vector<uint32_t> option_hashes;
+@@ -325,4 +325,7 @@ struct GameUiMapSprite {
+ // Install the table's function pointers into runtime.api and return it.
+ const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime);
++inline constexpr uint32_t legacy_reborn_gameui_size = offsetof(vise_gameui_api_v1, settings_row_set);
++int copy_game_ui_api(const vise_gameui_api_v1& api, void* out_api, uint32_t api_size,
++                     bool allow_legacy_reborn = false) noexcept;
+
+ vise_status_t game_ui_map_variant(GameUiRuntime& runtime, const vise_gameui_map_sprite_v1* sprite,
+@@ -602,4 +605,7 @@ struct GameUiRuntime {
+         int32_t visible_max = 0;
          bool changed = false;
 +        bool hidden = false;
 +        bool pending_hidden = false;
++        bool layout_hidden = false; // visibility reflected in the built widgets
          int32_t action_count = 0;
          // Cached widget pointer from the active tab for in-place shadow invalidation
-         // before GTA VI's native screen[0x1B8C] redraw; cleared on fill_rows/close.
-@@ -599,6 +601,7 @@ struct GameUiRuntime {
-     bool settings_page_rendered = false;
-     std::atomic<bool> settings_page_redraw{false};
+@@ -626,4 +632,5 @@ struct GameUiRuntime {
+     uint64_t settings_page_hidden_rows = 0u; // which built rows rules hid at the last layout
      std::atomic<bool> settings_page_refresh_widgets{false};
 +    uint32_t settings_page_refill_id = 0u; // protected by settings_pages_mutex
      std::atomic<bool> settings_page_route_passthrough{false};
      uint32_t settings_page_pending_tab_page_id = 0u;
-     int32_t settings_page_pending_tab_index = -1;
+diff --git a/core/src/core_dll.cpp b/core/src/core_dll.cpp
+index 9ca3636..bf51a69 100644
+--- a/core/src/core_dll.cpp
++++ b/core/src/core_dll.cpp
+@@ -12231,5 +12231,5 @@ private:
+             vicehook_options.autosave_running = [](void*) { return autosave_running(); };
+             vicehook_options.get_gameui_api = [](void*, void* out_api, uint32_t api_size) -> int {
+-                return vise_core_get_gameui_api(out_api, api_size);
++                return vise::core::copy_game_ui_api(g_game_ui.api, out_api, api_size);
+             };
+             vicehook_options.get_anim_pose_api = [](void* ctx) -> const vise_anim_pose_api_v1* {
+@@ -13745,13 +13745,20 @@ VISE_CORE_API int VISE_CALL vise_core_get_ui_bridge(void* out_bridge, uint32_t b
+ VISE_CORE_API int VISE_CALL vise_core_get_gameui_api(void* out_api, uint32_t api_size)
+ {
+-    if (out_api == nullptr || api_size < sizeof(uint32_t))
+-        return 0;
+-    const vise_gameui_api_v1& api = g_game_ui.api;
+-    if (api.size == 0u || api.ctx == nullptr)
+-        return 0;
+-    const uint32_t copy_size = api_size < api.size ? api_size : api.size;
+-    std::memcpy(out_api, &api, copy_size);
+-    std::memcpy(out_api, &copy_size, sizeof(copy_size));
+-    return 1;
++    bool legacy_reborn = false;
++    if (api_size == vise::core::legacy_reborn_gameui_size) {
++        const HMODULE bundled = GetModuleHandleW(L"reborn-settings.asi");
++        HMODULE caller = nullptr;
++#if defined(_MSC_VER)
++        const void* const return_address = _ReturnAddress();
++#else
++        const void* const return_address = __builtin_return_address(0);
++#endif
++        // The same size is a valid official prefix. Only the shipped ASI
++        // uses it to request Reborn's legacy private callback slots.
++        legacy_reborn = bundled && GetModuleHandleExW(
++            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++            reinterpret_cast<LPCWSTR>(return_address), &caller) && caller == bundled;
++    }
++    return vise::core::copy_game_ui_api(g_game_ui.api, out_api, api_size, legacy_reborn);
+ }
+
 diff --git a/core/src/game_ui.cpp b/core/src/game_ui.cpp
-index ca6dd0f..638079a 100644
+index 4c6c44b..4548a44 100644
 --- a/core/src/game_ui.cpp
 +++ b/core/src/game_ui.cpp
-@@ -539,7 +539,9 @@ constexpr uint64_t pause_icon_texture_set = 0xF12C8D5E71C5119Bull;
- constexpr std::size_t pause_icon_texture_set_offset = 0x188u;
+@@ -564,5 +564,7 @@ constexpr std::size_t pause_icon_texture_set_offset = 0x188u;
  constexpr std::size_t pause_icon_texture_hash_offset = 0x190u;
  constexpr uint32_t pause_stock_icon_quit = 6u;
 +constexpr uint32_t pause_stock_icon_main = 7u;
@@ -53,9 +96,7 @@ index ca6dd0f..638079a 100644
 +constexpr uint32_t pause_texture_icon_main = 8u;
  constexpr uint32_t pause_screen_vtable_rva = 0x61A1AC0u;
  constexpr uint32_t pause_panel_vtable_rva = 0x631AD00u;
- constexpr uint32_t pause_grid_vtable_rva = 0x63100A0u;
-@@ -555,6 +557,9 @@ constexpr uint32_t settings_switch_row_vtable_rva = 0x61CAE80u;
- constexpr uint32_t settings_int_row_vtable_rva = 0x61CACA0u;
+@@ -579,4 +581,7 @@ constexpr uint32_t settings_int_row_vtable_rva = 0x61CACA0u;
  constexpr uint32_t settings_float_row_vtable_rva = 0x61CAE20u;
  constexpr uint32_t settings_page_tab_key_base = 0x4C415500u;
 +// Reborn divides large categories across tabs to stay within the title's
@@ -63,9 +104,7 @@ index ca6dd0f..638079a 100644
 +constexpr std::size_t settings_tabs_per_page = 16u;
  constexpr uint32_t settings_page_action_kind = 0x4C415531u;
  constexpr uint32_t settings_tab_token = 0x1723E64Bu;
- constexpr uint32_t settings_tab_style = 0xE4DF46D5u;
-@@ -4641,10 +4646,28 @@ void pause_visibility_thunk(void* user) noexcept
-     }
+@@ -4681,8 +4686,26 @@ void pause_visibility_thunk(void* user) noexcept
  }
 
 +// The host's FPS panel otherwise covers the first rows and tabs. Track
@@ -93,27 +132,21 @@ index ca6dd0f..638079a 100644
 +    return open;
  }
 
- struct PauseHighlightCall {
-@@ -5376,6 +5399,8 @@ vise_status_t settings_page_destroy_impl(GameUiRuntime& runtime, uint32_t page_i
-     }
+@@ -5543,4 +5566,6 @@ vise_status_t settings_page_destroy_impl(GameUiRuntime& runtime, uint32_t page_i
      if (runtime.settings_page_pending_id == page_id)
          runtime.settings_page_pending_id = 0u;
 +    if (runtime.settings_page_refill_id == page_id)
 +        runtime.settings_page_refill_id = 0u;
      if (runtime.settings_page_pending_tab_page_id == page_id) {
          runtime.settings_page_pending_tab_page_id = 0u;
-         runtime.settings_page_pending_tab_index = -1;
-@@ -5416,7 +5441,7 @@ vise_status_t settings_page_tab_add_impl(
-         if (t.active && t.page_id == page_id)
+@@ -5583,5 +5608,5 @@ vise_status_t settings_page_tab_add_impl(
              ++page_tabs;
      }
 -    if (page_tabs >= 8u)
 +    if (page_tabs >= settings_tabs_per_page)
          return VISE_ERR_OUT_OF_MEMORY;
 
-     for (std::size_t i = 0; i < runtime.settings_tabs.size(); ++i) {
-@@ -5929,9 +5954,11 @@ vise_status_t settings_page_is_open_impl(
-
+@@ -6096,7 +6121,9 @@ vise_status_t settings_page_is_open_impl(
      const uint64_t now = settings_pages_now_ms();
      std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
 -    const bool open = runtime.settings_page_active_id == page_id &&
@@ -126,9 +159,14 @@ index ca6dd0f..638079a 100644
 +                       runtime.settings_page_pending_id == page_id);
      *out_open = open ? 1 : 0;
      return VISE_OK;
- }
-@@ -6120,6 +6147,48 @@ vise_status_t settings_page_select_tab_impl(
-     return VISE_OK;
+@@ -6108,4 +6135,6 @@ bool sp_row_shown_locked(const GameUiRuntime& runtime, std::size_t slot) noexcep
+     for (std::size_t hop = 0u; hop < runtime.settings_page_rows.size(); ++hop) {
+         const auto& row = runtime.settings_page_rows[slot];
++        if (row.layout_hidden)
++            return false;
+         if (row.visible_when_id == 0u)
+             return true;
+@@ -6399,4 +6428,46 @@ vise_status_t settings_page_select_tab_impl(
  }
 
 +vise_status_t settings_page_row_set_hidden_impl(
@@ -175,17 +213,13 @@ index ca6dd0f..638079a 100644
 +
  // --- Pause parser detours ---------------------------------------------------
 
- // Layout-source children: the parser walks the sibling chain at +0x48/+0x30.
-@@ -6373,6 +6442,7 @@ constexpr PauseIconTextures pause_icon_textures[] = {
-     {0xBC3F3895u, 0xC07F5D37u}, // Help
+@@ -6652,4 +6723,5 @@ constexpr PauseIconTextures pause_icon_textures[] = {
      {0x22160851u, 0x4FAF39EFu}, // Photo Studio
      {0x0BC80642u, 0xBD1D2485u}, // Quit
 +    {0x8803478Eu, 0x8803478Eu}, // index_options_main, the title's own menu emblem
  };
 
- uint64_t read_u64_local(const void* base, std::size_t offset) noexcept
-@@ -6385,11 +6455,23 @@ uint64_t read_u64_local(const void* base, std::size_t offset) noexcept
- void set_pause_texture_icon(
+@@ -6664,9 +6736,21 @@ void set_pause_texture_icon(
      GameUiRuntime& runtime, void* node, uint32_t icon, std::size_t depth) noexcept
  {
 -    if (!node || !icon || icon > pause_texture_icon_quit || depth > 8u)
@@ -208,9 +242,7 @@ index ca6dd0f..638079a 100644
 +            }
              for (const auto& textures : pause_icon_textures) {
                  if (hash && hash == textures.normal) {
-                     write_u32(
-@@ -15691,6 +15773,24 @@ vise_status_t VISE_CALL api_settings_page_select_tab(
-     return settings_page_select_tab_impl(*runtime, page_id, tab_id);
+@@ -16566,4 +16650,22 @@ vise_status_t VISE_CALL api_settings_page_select_tab(
  }
 
 +vise_status_t VISE_CALL api_settings_page_row_set_hidden(
@@ -233,9 +265,7 @@ index ca6dd0f..638079a 100644
 +
  vise_status_t VISE_CALL api_settings_row_remove(void* ctx, uint32_t id) noexcept
  {
-     auto* const runtime = static_cast<GameUiRuntime*>(ctx);
-@@ -19660,6 +19760,9 @@ void map_rows_on_register(GameUiRuntime& runtime, void* cell) noexcept
-     }
+@@ -20535,4 +20637,7 @@ void map_rows_on_register(GameUiRuntime& runtime, void* cell) noexcept
      if (!rc.matched)
          return;
 +    // The direct map shortcut registers the pause-map source without
@@ -243,9 +273,7 @@ index ca6dd0f..638079a 100644
 +    notify_pause_visible(true);
      if (runtime.game.phone_vm_thread_id && rc.thread == 0u)
          report(runtime, "game ui map rows: map source registered without a script thread id");
-     const uint64_t prev_heap = runtime.map_rows_script_heap.load(std::memory_order_acquire);
-@@ -22769,11 +22872,7 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
- {
+@@ -23644,9 +23749,5 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
      const auto original = reinterpret_cast<void (*)(const uint32_t*, const uint32_t*)>(
          g_map_row_trampolines.event_deliver.load(std::memory_order_acquire));
 -    if (!g_map_rows_used.load(std::memory_order_acquire)) {
@@ -256,9 +284,7 @@ index ca6dd0f..638079a 100644
 +    const bool custom_rows = g_map_rows_used.load(std::memory_order_acquire);
      const MapRowsDetourCall detour;
      GameUiRuntime* const runtime = detour.runtime;
-     if (!runtime || !map_rows_usable(*runtime)) {
-@@ -22796,6 +22895,15 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
-         return;
+@@ -23671,4 +23772,13 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
      }
 
 +    // Cached source on subsequent shortcut opens. Only the stock filter
@@ -272,18 +298,14 @@ index ca6dd0f..638079a 100644
 +    }
      bool any_active = false;
      for (std::size_t i = 0u; i < map_row_slot_count; ++i) {
-         if (runtime->map_row_active[i].load(std::memory_order_acquire)) {
-@@ -23518,7 +23626,7 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
-         return VISE_ERR_INVALID_ARG;
+@@ -24393,5 +24503,5 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
      *out_id = 0u;
      if (icon_kind > VISE_PAUSE_ICON_KEY ||
 -        (icon_kind == VISE_PAUSE_ICON_STOCK && icon_index > pause_stock_icon_quit))
 +        (icon_kind == VISE_PAUSE_ICON_STOCK && icon_index > pause_stock_icon_main))
          return VISE_ERR_INVALID_ARG;
      if (icon_kind == VISE_PAUSE_ICON_NONE || icon_kind == VISE_PAUSE_ICON_KEY)
-         return VISE_ERR_NOT_SUPPORTED;
-@@ -23561,11 +23669,17 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
-     free_slot->id = id;
+@@ -24436,9 +24546,15 @@ vise_status_t game_ui_pause_plugin_row_add_ex(
      free_slot->label = label_hash;
      free_slot->button = 0u;
 -    const bool quit_texture =
@@ -304,23 +326,27 @@ index ca6dd0f..638079a 100644
 +    }
      free_slot->body = text;
      free_slot->widget = nullptr;
-     free_slot->last_widget = nullptr;
-@@ -24566,7 +24680,7 @@ void sp_scan_donors(GameUiRuntime& runtime, void* rows, SpDonorModels& m) noexce
- struct SpFillTabsCall {
+@@ -25539,5 +25655,5 @@ struct SpFillTabsCall {
      GameUiRuntime* runtime = nullptr;
      void* screen = nullptr;
 -    std::array<std::pair<uint32_t, uint32_t>, 8> tabs{}; // {tab_key, label_hash}
 +    std::array<std::pair<uint32_t, uint32_t>, settings_tabs_per_page> tabs{};
      std::size_t tab_count = 0u;
      bool ok = false;
- };
-@@ -24682,11 +24796,20 @@ void sp_fill_rows_thunk(void* user) noexcept
-         for (const auto& sec : rt.settings_sections) {
+@@ -25649,4 +25765,7 @@ void sp_fill_rows_thunk(void* user) noexcept
+             r.live_widget = nullptr;
+             r.live_dirty = false;
++            // Focus and visibility rules follow this widget snapshot until the
++            // next fill, even if the plugin commits visibility in the meantime.
++            r.layout_hidden = r.hidden;
+         }
+         rt.settings_page_shown_count = 0u;
+@@ -25655,9 +25774,18 @@ void sp_fill_rows_thunk(void* user) noexcept
              if (!sec.active || sec.tab_id != c.tab_id)
                  continue;
 +            bool any_visible = false;
 +            for (const auto& row : rt.settings_page_rows) {
-+                if (row.active && !row.hidden && row.section_id == sec.id) {
++                if (row.active && !row.layout_hidden && row.section_id == sec.id) {
 +                    any_visible = true;
 +                    break;
 +                }
@@ -332,21 +358,17 @@ index ca6dd0f..638079a 100644
              for (std::size_t slot = 0; slot < rt.settings_page_rows.size(); ++slot) {
                  const auto& row = rt.settings_page_rows[slot];
 -                if (!row.active || row.section_id != sec.id)
-+                if (!row.active || row.hidden || row.section_id != sec.id)
++                if (!row.active || row.layout_hidden || row.section_id != sec.id)
                      continue;
                  if (row_snap_count >= rows_snap.size())
-                     break;
-@@ -24929,7 +25052,7 @@ void sp_fill_rows_thunk(void* user) noexcept
-     c.ok = true;
+@@ -25906,5 +26034,5 @@ void sp_fill_rows_thunk(void* user) noexcept
  }
 
 -bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
 +bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen, uint32_t* refill_key = nullptr) noexcept
  {
      if (!screen)
-         return false;
-@@ -24951,8 +25074,13 @@ bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
-     if (runtime.settings_page_active_screen != screen)
+@@ -25928,6 +26056,11 @@ bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
          return false;
      for (const auto& t : runtime.settings_tabs) {
 -        if (t.active && t.tab_key == tab_key && t.page_id == runtime.settings_page_active_id)
@@ -359,18 +381,14 @@ index ca6dd0f..638079a 100644
 +        }
      }
      return false;
- }
-@@ -24960,7 +25088,7 @@ bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
- bool sp_restore_slot_locked(GameUiRuntime& runtime, std::size_t slot) noexcept
+@@ -25937,5 +26070,5 @@ bool sp_restore_slot_locked(GameUiRuntime& runtime, std::size_t slot) noexcept
  {
      auto& row = runtime.settings_page_rows[slot];
 -    if (!row.active || row.kind == VISE_SETTINGS_ROW_ACTION)
 +    if (!row.active || row.hidden || row.kind == VISE_SETTINGS_ROW_ACTION)
          return false;
      bool changed = false;
-     if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
-@@ -25150,8 +25278,10 @@ extern "C" void VISE_CALL game_ui_settings_fill_rows(void* rows, const uint32_t*
-     }
+@@ -26183,6 +26316,8 @@ extern "C" void VISE_CALL game_ui_settings_fill_rows(void* rows, const uint32_t*
 
      SpFillRowsCall call{runtime, rows, tab, original, tab_id, false};
 -    if (invoke_guarded(sp_fill_rows_thunk, &call).faulted || !call.ok)
@@ -380,33 +398,25 @@ index ca6dd0f..638079a 100644
 +    }
  }
 
- extern "C" void VISE_CALL game_ui_settings_press_a(void* screen) noexcept
-@@ -25423,15 +25553,21 @@ extern "C" void VISE_CALL game_ui_settings_update(void* screen) noexcept
-     const auto original = reinterpret_cast<void (*)(void*)>(
+@@ -26456,8 +26591,14 @@ extern "C" void VISE_CALL game_ui_settings_update(void* screen) noexcept
          g_settings_pages_trampolines.update.load(std::memory_order_acquire));
      GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
 -    const bool ours = runtime && screen && sp_is_our_active_screen(*runtime, screen);
 +    uint32_t refill_key = 0u;
 +    const bool ours = runtime && screen && sp_is_our_active_screen(*runtime, screen, &refill_key);
      if (ours) {
-+        // Only the game's UI thread may replace widgets. Leave the page,
-+        // selected tab and stable backing values in place.
+-        if (game_ui_settings_prepare_relayout(
+-                static_cast<uint8_t*>(screen) + settings_screen_rows_offset))
++        auto* const rows = static_cast<uint8_t*>(screen) + settings_screen_rows_offset;
++        // The title's UI thread owns its widgets. Refill the current tab with
++        // the committed visibility and keep the upstream rule relayout active.
 +        if (refill_key != 0u)
-+            game_ui_settings_fill_rows(static_cast<uint8_t*>(screen) + settings_screen_rows_offset,
-+                                       &refill_key);
++            game_ui_settings_fill_rows(rows, &refill_key);
++        const bool relayout = game_ui_settings_prepare_relayout(rows);
++        if (refill_key != 0u || relayout)
+             runtime->settings_page_redraw.store(true, std::memory_order_release);
          const bool need_shadow =
-             runtime->settings_page_refresh_widgets.exchange(false, std::memory_order_acq_rel);
-         const bool need_redraw =
-             runtime->settings_page_redraw.exchange(false, std::memory_order_acq_rel);
-         if (need_shadow)
-             sp_invalidate_dirty_widget_shadows(*runtime);
--        if (need_shadow || need_redraw) {
-+        if (need_shadow || need_redraw || refill_key != 0u) {
-             (void)invoke_guarded(
-                 [](void* u) noexcept {
-                     static_cast<uint8_t*>(u)[settings_screen_redraw_offset] = 1u;
-@@ -25877,7 +26013,9 @@ void game_ui_game_thread_tick(GameUiRuntime& runtime) noexcept
-         }
+@@ -26914,5 +27055,7 @@ void game_ui_game_thread_tick(GameUiRuntime& runtime) noexcept
      }
      // Pause closed and every row already cleared: do not walk widgets or the HUD manager.
 -    if (pause_needs_clear && !pause_is_open(runtime)) {
@@ -415,9 +425,7 @@ index ca6dd0f..638079a 100644
 +        notify_pause_visible(false);
          std::lock_guard<std::mutex> guard(runtime.pause_mutex);
          pause_clear_focus(runtime, true);
-     }
-@@ -26446,6 +26584,8 @@ const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime)
-     api.settings_page_select_tab = &api_settings_page_select_tab;
+@@ -27488,7 +27631,33 @@ const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime)
      api.raster_frame = &api_raster_frame;
      api.sprite_budget = &api_sprite_budget;
 +    api.settings_page_row_set_hidden = &api_settings_page_row_set_hidden;
@@ -425,16 +433,110 @@ index ca6dd0f..638079a 100644
      return &api;
  }
 
++int copy_game_ui_api(const vise_gameui_api_v1& api, void* out_api, uint32_t api_size,
++                     bool allow_legacy_reborn) noexcept
++{
++    if (!out_api || api_size < sizeof(uint32_t) || !api.size || !api.ctx)
++        return 0;
++    auto* const out = static_cast<uint8_t*>(out_api);
++    // The earlier bundled ASI requests its exact table size through the DLL
++    // export. Its two private slots overlap the first two 1.2.1 additions.
++    constexpr uint32_t legacy_prefix = offsetof(vise_gameui_api_v1, settings_page_row_set_visible_when);
++    static_assert(legacy_reborn_gameui_size - legacy_prefix ==
++                  sizeof(api.settings_page_row_set_hidden) + sizeof(api.settings_page_refill_rows));
++    constexpr std::size_t extension = offsetof(vise_gameui_api_v1, settings_page_row_set_hidden);
++    const uint32_t copy_size = std::min(api_size, api.size);
++    if (allow_legacy_reborn && api_size == legacy_reborn_gameui_size && api.size == sizeof(api)) {
++        std::memcpy(out, &api, legacy_prefix);
++        std::memcpy(out + legacy_prefix, reinterpret_cast<const uint8_t*>(&api) + extension,
++                    legacy_reborn_gameui_size - legacy_prefix);
++    } else {
++        std::memcpy(out, &api, copy_size);
++    }
++    std::memcpy(out, &copy_size, sizeof(copy_size));
++    return 1;
++}
++
+ bool game_ui_any_settings_page_active(GameUiRuntime& runtime) noexcept
+ {
 diff --git a/core/src/offline_core.cpp b/core/src/offline_core.cpp
 index 391b6ce..0291f02 100644
 --- a/core/src/offline_core.cpp
 +++ b/core/src/offline_core.cpp
-@@ -2774,7 +2774,7 @@ vise_status_t VISE_CALL Core::Plugin::register_pause_entry(
-         return VISE_ERR_INVALID_ARG;
+@@ -2775,5 +2775,5 @@ vise_status_t VISE_CALL Core::Plugin::register_pause_entry(
      if (desc->size >= VISE_PAUSE_ENTRY_DESC_ICON_SIZE) {
          if (desc->icon_kind > VISE_PAUSE_ICON_KEY ||
 -            (desc->icon_kind == VISE_PAUSE_ICON_STOCK && desc->icon_index > 6u))
 +            (desc->icon_kind == VISE_PAUSE_ICON_STOCK && desc->icon_index > 7u))
              return VISE_ERR_INVALID_ARG;
          if (desc->icon_kind == VISE_PAUSE_ICON_NONE || desc->icon_kind == VISE_PAUSE_ICON_KEY)
-             return VISE_ERR_NOT_SUPPORTED;
+diff --git a/hosts/test-host/core_tests.cpp b/hosts/test-host/core_tests.cpp
+index 858fc08..4b21446 100644
+--- a/hosts/test-host/core_tests.cpp
++++ b/hosts/test-host/core_tests.cpp
+@@ -2371,5 +2371,5 @@ bool abi_15_pause_menu()
+         CHECK(api.unregister_pause_entry(handle) == VISE_OK);
+         desc.icon_kind = VISE_PAUSE_ICON_STOCK;
+-        for (uint32_t index = 0u; index <= 6u; ++index) {
++        for (uint32_t index = 0u; index <= 7u; ++index) {
+             desc.icon_index = index;
+             CHECK(api.register_pause_entry(&desc, &handle) == VISE_OK);
+@@ -2377,5 +2377,5 @@ bool abi_15_pause_menu()
+             CHECK(api.unregister_pause_entry(handle) == VISE_OK);
+         }
+-        desc.icon_index = 7u;
++        desc.icon_index = 8u;
+         CHECK(api.register_pause_entry(&desc, &handle) == VISE_ERR_INVALID_ARG);
+         desc.icon_kind = 4u;
+diff --git a/hosts/test-host/game_ui_tests.cpp b/hosts/test-host/game_ui_tests.cpp
+index 731be67..28badf2 100644
+--- a/hosts/test-host/game_ui_tests.cpp
++++ b/hosts/test-host/game_ui_tests.cpp
+@@ -6130,5 +6130,5 @@ bool test_pause_stock_icons()
+             0u, 0u, &id) == VISE_ERR_NOT_SUPPORTED && id == 0u);
+         CHECK(game_ui_pause_plugin_row_add_ex(runtime, "Icon row", VISE_PAUSE_ICON_STOCK,
+-            7u, 0u, &id) == VISE_ERR_INVALID_ARG && id == 0u);
++            8u, 0u, &id) == VISE_ERR_INVALID_ARG && id == 0u);
+         CHECK(game_ui_pause_plugin_row_add_ex(runtime, "Icon row", VISE_PAUSE_ICON_STOCK,
+             stock, 0u, nullptr) == VISE_ERR_INVALID_ARG);
+@@ -6205,6 +6205,6 @@ bool test_pause_stock_icons()
+     }
+ 
+-    // Stock icon index 6 clones Settings and rewrites its pause icon textures to Quit.
+-    {
++    // Quit and the Reborn emblem keep the Settings binding and use their own textures.
++    for (uint32_t stock : {6u, 7u}) {
+         reset_fake();
+         GameUiRuntime runtime{};
+@@ -6216,8 +6216,8 @@ bool test_pause_stock_icons()
+         set_fake_pause_trampolines(true);
+         uint32_t id = 0u;
+-        CHECK(game_ui_pause_plugin_row_add_ex(runtime, "Quit Game", VISE_PAUSE_ICON_STOCK,
+-            6u, 0u, &id) == VISE_OK);
++        CHECK(game_ui_pause_plugin_row_add_ex(runtime, "Icon row", VISE_PAUSE_ICON_STOCK,
++            stock, 0u, &id) == VISE_OK);
+         CHECK(runtime.pause_rows[0].icon_index == 5u);
+-        CHECK(runtime.pause_rows[0].texture_icon == 7u);
++        CHECK(runtime.pause_rows[0].texture_icon == stock + 1u);
+         const auto putptr = [](void* base, std::size_t offset, void* value) {
+             std::memcpy(static_cast<uint8_t*>(base) + offset, &value, sizeof(value));
+@@ -6261,6 +6261,6 @@ bool test_pause_stock_icons()
+         putptr(panel.data(), 0x170u, row_pointers.data());
+         game_ui_pause_attach(nullptr, panel.data(), 0u);
+-        CHECK(read_u32_test(icons[0].data(), 0x190u) == 0x0BC80642u);
+-        CHECK(read_u32_test(icons[1].data(), 0x190u) == 0xBD1D2485u);
++        CHECK(read_u32_test(icons[0].data(), 0x190u) == (stock == 6u ? 0x0BC80642u : 0x8803478Eu));
++        CHECK(read_u32_test(icons[1].data(), 0x190u) == (stock == 6u ? 0xBD1D2485u : 0x8803478Eu));
+         CHECK(game_ui_pause_plugin_row_remove(runtime, id) == VISE_OK);
+         set_fake_pause_trampolines(false);
+diff --git a/sdk/include/vise.h b/sdk/include/vise.h
+index 99ce73a..54351ac 100644
+--- a/sdk/include/vise.h
++++ b/sdk/include/vise.h
+@@ -331,5 +331,5 @@ typedef enum vise_pause_icon_kind {
+     VISE_PAUSE_ICON_DEFAULT = 0, /* Clone Settings (stock child 5). */
+     VISE_PAUSE_ICON_NONE = 1,    /* NOT_SUPPORTED: no verified hide operation. */
+-    VISE_PAUSE_ICON_STOCK = 2,   /* Clone stock child icon_index (0..5), or 6 for stock Quit icon. */
++    VISE_PAUSE_ICON_STOCK = 2,   /* Stock child (0..5), Quit (6), or Reborn emblem (7). */
+     VISE_PAUSE_ICON_KEY = 3      /* NOT_SUPPORTED: reserved texture key. */
+ } vise_pause_icon_kind_t;

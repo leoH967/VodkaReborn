@@ -1,0 +1,60 @@
+/* Extend the actual Tidal lens rim to existing trophy and Mods glass surfaces
+   which use their own panel classes rather than .lens. These are the same
+   established gradient, radial edge lights, mask, and opacity as the primary
+   navigation/Settings glass; other materials, medal colors, warning colors,
+   content, pointer input, mod availability, and achievement logic do not change. */
+[data-material=tidal] :is(
+  .trophy-explorer > .trophy-side,
+  .trophy-explorer > .trophy-center,
+  .trophy-explorer > .trophy-detail,
+  .trophy-explorer .trophy-tier-stat,
+  .trophy-explorer .trophy-row[aria-pressed=true],
+  .mods-page .mod-native,
+  .mods-page .mod-loader > .frost,
+  .mods-page .mod-loader > .mod-entry
+) {
+  position:relative;
+  --prism:linear-gradient(114deg,#ffceaf 0%,#94ebfc 16%,#f9fcff 25%,#958aff 32%,#fbb199 42%,#ffffff25 49%,#ffffff22 54%,#58dcff 66%,#ebffff 70%,#ffa88a 78%,#b7a2fe 90%,#95e6ff 99%);
+}
+[data-material=tidal] :is(
+  .trophy-explorer > .trophy-side,
+  .trophy-explorer > .trophy-center,
+  .trophy-explorer > .trophy-detail,
+  .trophy-explorer .trophy-tier-stat,
+  .trophy-explorer .trophy-row[aria-pressed=true],
+  .mods-page .mod-native,
+  .mods-page .mod-loader > .frost,
+  .mods-page .mod-loader > .mod-entry
+)::after {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:var(--prism);
+  padding:clamp(1px,.094vw,2.7px);
+  -webkit-mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+  mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+  opacity:.69;
+  z-index:2;
+}
+[data-material=tidal] :is(
+  .trophy-explorer > .trophy-side,
+  .trophy-explorer > .trophy-center,
+  .trophy-explorer > .trophy-detail,
+  .trophy-explorer .trophy-tier-stat,
+  .trophy-explorer .trophy-row[aria-pressed=true],
+  .mods-page .mod-native,
+  .mods-page .mod-loader > .frost,
+  .mods-page .mod-loader > .mod-entry
+)::before {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:radial-gradient(ellipse 40% 2% at 23% 0%,#71d6ff70,transparent 75%),radial-gradient(ellipse 30% 2% at 76% 100%,#ffa77870,transparent 75%),radial-gradient(ellipse 25% 2% at 45% 100%,#42e3ff70,transparent 75%),radial-gradient(ellipse 8% 7% at 1% 2%,#ffe1ad55,#95edff21 31%,transparent 76%),radial-gradient(ellipse 15% 23% at 99% 98%,#93e6ff60,#c49aff23 31%,transparent 76%);
+  box-shadow:inset 1px 1px 3px #fff3,inset -1px -1px 3px #aff3;
+}

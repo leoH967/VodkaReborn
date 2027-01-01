@@ -18,6 +18,7 @@ mod pieces;
 mod rain;
 mod record_room;
 mod run;
+mod shared_save_lease;
 mod shader;
 mod subrender;
 mod shader_manifest;
@@ -457,9 +458,18 @@ fn main() -> Result<()> {
             card_budget,
             title_args,
         } => {
+            // Wait for a genuine previous relaunch before acquiring the
+            // shared lease. Hold it before mods or the title can touch saves.
+            let _shared_save_lease=if execute{
+                run::remember_window(&exe);
+                let home=larp_core::Config::load()?.data_dir;
+                let lease=shared_save_lease::acquire(&home)?;
+                tracing::info!(protocol=std::hint::black_box(shared_save_lease::MARKER),"shared save session owned");
+                Some(lease)
+            }else{None};
             // Mods load before the title is mapped and started, as LarpCity's do.
             if execute {
-                run::remember_window(&exe);
+                larp_gpu::path_tracing::initialize_vipt040().map_err(anyhow::Error::msg)?;
                 mods::start_ultrawide(exe.parent());
                 mods::load_mods();
             }

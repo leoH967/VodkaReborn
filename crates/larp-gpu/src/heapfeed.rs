@@ -903,13 +903,32 @@ fn feed() -> std::sync::MutexGuard<'static, Feed> {
 /// drain takes. Each lock is released before its arenas leave, and they
 /// leave on the release thread.
 pub(crate) fn trim_uploads(finished: u64, now: u64) {
-    let Some(mut released) = trim_unlocked(&FEED, |feed| feed.staging.trim(finished, now)) else {
+    // The existing pool trim leaves one current arena per pool even if it
+    // has been dormant for a long time. On a low-RAM host, that is up to
+    // another 160 MiB across the feed, its eight shards and submit coalescer.
+    // Add at most two such releases per second to the old trim, avoiding a
+    // burst of driver destruction on the submission thread.
+    let limit = if crate::ram::giving() && crate::staging::pressure_trim_enabled() { 2 } else { 0 };
+    let mut budget = limit;
+    let mut trim = |staging: &mut Staging| {
+        let mut released = staging.trim(finished, now);
+        if budget != 0 && let Some(cold) = staging.trim_current_if_idle(finished, now) {
+            released.push(cold);
+            budget -= 1;
+        }
+        released
+    };
+    let Some(mut released) = trim_unlocked(&FEED, |feed| trim(&mut feed.staging)) else {
         return;
     };
     for shard in shards() {
-        released.extend(trim_unlocked(shard, |shard| shard.staging.trim(finished, now)).unwrap_or_default());
+        released.extend(trim_unlocked(shard, |shard| trim(&mut shard.staging)).unwrap_or_default());
     }
-    released.extend(trim_unlocked(&SUBMIT_COALESCE, |sc| sc.staging.trim(finished, now)).unwrap_or_default());
+    released.extend(trim_unlocked(&SUBMIT_COALESCE, |sc| trim(&mut sc.staging)).unwrap_or_default());
+    let cold = limit - budget;
+    if cold != 0 {
+        tracing::info!(arenas = cold, released_mib = 16 * cold, "fed graphics heap: pressure released dormant current upload arenas");
+    }
     if !released.is_empty() {
         tracing::debug!(arenas = released.len(), "fed graphics heap: released idle upload arenas");
         // SAFETY: plain queries of live buffers.

@@ -14,11 +14,13 @@ import { persistBindings, refreshBindings } from '../keybinds'
 import { remapActionMoved, stageRemapReset } from '../remap'
 import { bindingDefaults, bindingChanged, resetBinding } from './bindings'
 import { settingsSections, type Section } from './sections'
+import { legacyShortcutScope, legacyShortcutState, refreshLegacyShortcutAuthority } from './legacy-shortcuts'
 
 export function changedSettings(sections: Section[]): Set<string> {
   const changed = new Set<string>()
   for (const section of sections) {
     for (const key of section.keys) {
+      if ((key === 'panel_key' || key === 'first_person_key') && legacyShortcutState(key) !== 'legacy') continue
       if (section.id === 'keybinds' || Object.hasOwn(bindingDefaults, key)) {
         if (state.bindingsState && bindingChanged(state.bindingsState, key)) changed.add(key)
       } else if (key.startsWith('pad:')) {
@@ -76,8 +78,15 @@ function confirmSection(label: string): Promise<boolean> {
 export async function resetActiveSettingsTab(hooks: ResetHooks): Promise<void> {
   const sections = settingsSections(state.definitions.values(), state.config?.linux ? pinKeys : [])
   const section = sections.find(item => item.id === state.settingsTab)!
-  if (state.search.trim() || state.changedOnly || !await confirmSection(section.label)) return
+  if (section.id === 'hotkeys' || state.search.trim() || state.changedOnly || !await confirmSection(section.label)) return
   if (state.updateInstalling || state.tab !== 'Settings' || state.settingsTab !== section.id) return
+  // A section reset must not overwrite active renderer shortcut sidecars or
+  // prevent resetting unrelated display settings when authority is uncertain.
+  if (section.id === 'display') {
+    const scope = legacyShortcutScope()
+    await refreshLegacyShortcutAuthority(true)
+    if (scope !== legacyShortcutScope() || state.updateInstalling || state.tab !== 'Settings' || state.settingsTab !== section.id) return
+  }
   if (section.id === 'keybinds') {
     state.capturingBind = null
     if (state.bindingsLoading) return
@@ -142,6 +151,7 @@ export async function resetActiveSettingsTab(hooks: ResetHooks): Promise<void> {
 }
 
 export async function resetSetting(key: string, hooks: ResetHooks): Promise<void> {
+  if ((key === 'panel_key' || key === 'first_person_key') && legacyShortcutState(key) !== 'legacy') return
   if (key.startsWith('runner-')) return resetOverrides([key])
   if (key === 'language') return hooks.changeLanguage('auto')
   if (key === 'bindings' || key === 'shaderReplace') {

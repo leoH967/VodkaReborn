@@ -21,6 +21,7 @@ function fixture(missing = ['streamline']) {
   let serial = 0
   const launch = { dlssInt8: 'off', useMfgUnlocker: true, mfgUnlocker: '', autoRuntimes: true }
   const s = {
+    nativeSelected:()=>false,
     calls: [], warnings: [], progress: [], batches: [], runtimeBusy: false, backendText: String, runtimeHighlights, runtimePlan,
     config: { launch, paths: { larpExe: 'fixture.exe' }, activeProfile: 'Default' },
     boot: { defaultLaunch: { ...launch }, platform: { agility: true, core: 'fixture.exe', runtimeDir: 'fixture' } },

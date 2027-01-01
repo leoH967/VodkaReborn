@@ -238,6 +238,12 @@ pub fn load_mods() {
                 .flatten()
                 .map(|e| e.path())
                 .filter(|p| p.is_file() && (has_ext(p, "dll") || has_ext(p, "asi")))
+                .filter(|p| {
+                    let duplicate = larp_gpu::path_tracing::there()
+                        && p.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("vipt"));
+                    if duplicate { tracing::warn!(path = %p.display(), "External VIPT skipped: Reborn path tracing is already selected"); }
+                    !duplicate
+                })
                 .collect()
         })
         .collect();

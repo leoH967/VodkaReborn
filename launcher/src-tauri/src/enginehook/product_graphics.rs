@@ -1,0 +1,1148 @@
+//! Proposed typed ordinary-product SR/FG capability contract. This deliberately
+//! neither imports the old private SR setup nor supplies a trust pin. Actual
+//! normal product setup must independently verify a licensed distinct local
+//! provider and capability; actual packaged title proof is a release gate.
+use super::{valid_review_sha, ApprovedNativeVariant, Options, Resolution, Upscaler, NativeDisplayMode,
+    parse_settings, update_settings, desired_settings, stock_fidelityfx_dir, setting_body, ObservedSettings, key, Paths};
+use super::product_provider::{PreparedLocalProvider,ProviderFamily,EXTENDED_MANIFEST_SHA};
+use super::product_probe::ProbeProof;
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub enum ProductUpscaler {
+    #[serde(rename = "dlss-sr")]
+    DlssSr,
+}
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProductQuality { Performance, Balanced, Quality,
+    #[serde(rename="quality-custom-77")] QualityCustom77,
+    #[serde(rename="dlaa")] Dlaa,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub enum ProductFrameGeneration {
+    #[serde(rename = "off")]
+    Off,
+    // The real tested mechanism uses SDK default camera units. It is
+    // explicitly experimental, not a strict metric or DLSS FG claim.
+    #[serde(rename = "fsr3-sdk-default-2x")]
+    ExperimentalFsr3SdkDefault2x,
+    /// Initially generation-Off with the fully admitted FG proxy/context
+    /// reserved, so the user can later enable it in game. Not lowest-memory Off.
+    #[serde(rename = "fsr3-sdk-default-2x-ready-off")]
+    ExperimentalFsr3ReadyOff,
+}
+impl ProductFrameGeneration {
+    fn needs_owner(self)->bool{self!=Self::Off}
+    fn host_mode(self)->&'static str{
+        match self{
+            Self::Off=>"off",
+            Self::ExperimentalFsr3SdkDefault2x=>"sdk-default-diagnostic-2x",
+            Self::ExperimentalFsr3ReadyOff=>"sdk-default-diagnostic-2x-ready-off",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NativeProviderTransition { Stock }
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductGraphicsRequest {
+    pub upscaler: ProductUpscaler,
+    pub quality: ProductQuality,
+    pub frame_generation: ProductFrameGeneration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductGraphicsProfile {
+    upscaler: ProductUpscaler,
+    quality: ProductQuality,
+    output_width: u32,
+    output_height: u32,
+    render_width: u32,
+    render_height: u32,
+    render_scale_percent: u8,
+    frame_generation_modes: Vec<ProductFrameGeneration>,
+}
+
+impl ProductQuality {
+    // Only independently measured 1440p profiles; 59/67 are host tags,
+    // not arithmetic integer percentages of output size.
+    pub(super) fn dimensions(self) -> (u8, u32, u32) {
+        match self {
+            Self::Performance => (50, 1280, 720),
+            Self::Balanced => (59, 1505, 847),
+            Self::Quality => (67, 1706, 960),
+            Self::QualityCustom77 => (77,1969,1107),
+            Self::Dlaa => (100,2560,1440),
+        }
+    }
+    pub(super) fn family(self)->ProviderFamily{
+        match self{Self::QualityCustom77|Self::Dlaa=>ProviderFamily::Extended,_=>ProviderFamily::Base}
+    }
+    pub(super) fn wire_mode(self)->&'static str{
+        match self{Self::Performance=>"performance",Self::Balanced=>"balanced",Self::Quality=>"quality",
+            Self::QualityCustom77=>"quality-custom-77",Self::Dlaa=>"dlaa"}
+    }
+    pub(super) fn actual_mode(self)->(&'static str,u8){
+        match self{Self::Performance=>("Performance",0),Self::Balanced=>("Balanced",1),
+            Self::Quality=>("Quality",2),Self::QualityCustom77=>("QualityCustom77",2),Self::Dlaa=>("DLAA",5)}
+    }
+    fn profile(self, modes: Vec<ProductFrameGeneration>) -> ProductGraphicsProfile {
+        let (render_scale_percent, render_width, render_height) = self.dimensions();
+        ProductGraphicsProfile { upscaler: ProductUpscaler::DlssSr, quality: self,
+            output_width:2560, output_height:1440, render_width, render_height,
+            render_scale_percent, frame_generation_modes:modes }
+    }
+}
+
+impl ProductGraphicsRequest {
+    /// The exact current host's Temporal key is fsr. This only describes
+    /// the syntax; it never admits or selects a provider. Ordinary settings
+    /// must not accept external fsr4_dll_dir without exact runtime/local
+    /// provider verification and an owned, explicit switching transaction.
+    pub(crate) fn temporal_alias(self) -> (&'static str, u8) {
+        ("fsr", self.quality.dimensions().0)
+    }
+}
+
+/// This token intentionally has no Deserialize, public constructor or
+/// private receipt conversion. A new product verifier must construct it
+/// only after rehashing exact local licensed provider closure, checking
+/// actual user-local consent and a live capability probe on this adapter.
+/// Until that verifier exists, every production caller supplies None.
+pub(super) struct ProductProviderEvidence<'a> {
+    prepared: &'a PreparedLocalProvider,
+    probes: &'a [ProbeProof],
+    adapter_key: &'a str,
+}
+impl<'a> ProductProviderEvidence<'a> {
+    // A proof is constructible only by the strict parser of a trusted
+    // current owned probe process. Never deserialize this token from disk.
+    pub(super) fn from_current_probes(prepared:&'a PreparedLocalProvider,probes:&'a [ProbeProof])->Result<Self> {
+        let Some(first)=probes.first() else { anyhow::bail!("No actual local product capability probe"); };
+        let mut seen=std::collections::BTreeSet::new();
+        for p in probes {
+            ensure!(p.adapter_key()==first.adapter_key()&&p.luid()==first.luid()
+                &&seen.insert(p.quality().dimensions().0),
+                "Product capability probes disagree on the actual adapter or repeat a mode");
+        }
+        Ok(Self{prepared,probes,adapter_key:first.adapter_key()})
+    }
+}
+#[derive(Clone, Copy)]
+struct ProfileProof {
+    quality: ProductQuality,
+    // Independent actual normal product title proof at this exact output
+    // and startup mode. FG-off must show real SR and no FG allocation.
+    off_title_receipt_sha: &'static str,
+    sdk_default_fg_title_receipt_sha: Option<&'static str>,
+    // Separate real verified startup-Off/raw-no-callback -> in-game On ->
+    // actual generated receipt -> Off evidence on this exact runtime/profile.
+    sdk_default_ready_off_title_receipt_sha:Option<&'static str>,
+}
+#[derive(Clone, Copy)]
+struct ProductRuntimePin {
+    source_commit: &'static str,
+    source_tree: &'static str,
+    host_sha: &'static str,
+    package_receipt_sha: &'static str,
+    setup_recipe_sha: &'static str,
+    license_sha: &'static str,
+    wrapper_sha: &'static str,
+    effect_sha: &'static str,
+    model_sha: &'static str,
+    provider_id: u64,
+    probe_sha256: &'static str,
+    probe_bytes: u64,
+    menu_manifest_blake3: &'static str,
+    // Exact sole menu files relative to Native data/mods.
+    menu_files: &'static [(&'static str,u64,&'static str)],
+    profiles: &'static [ProfileProof],
+}
+/// No runtime/product setup has been independently admitted. Not even the
+/// private schema4 host can populate this production table.
+const APPROVED_PRODUCT_RUNTIME_PROFILES: &[ProductRuntimePin] = &[];
+// Candidate-specific selectable test modes, no prior gameplay receipt
+// invented. The pin still binds exact actual package, local provider,
+// owned probe binary and sole menu. Public build keeps the table empty.
+#[derive(Clone,Copy)]
+struct CandidateTestProductPin {
+    pin:ProductRuntimePin,
+    modes:&'static [(ProductQuality,bool)], // true permits experimental SDK-default 2x test
+    // Explicit only for a newly reviewed host artifact implementing the
+    // unique startup token; never infer from the old On capability.
+    ready_off_test:bool,
+    // Explicit private candidate capability review, never ordinary release
+    // authority or evidence of actual generation. Old pins all false.
+    auto_setting_test:bool,
+    dynamic_base_test:bool,
+}
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+struct CandidateFgReview {
+    auto_settings:bool,
+    dynamic_base:bool,
+}
+impl CandidateTestProductPin {
+    fn fg_review(self,quality:ProductQuality,effective:ProductFrameGeneration)->CandidateFgReview{
+        if !effective.needs_owner()||!self.modes.iter().any(|&(q,allow)|q==quality&&allow){
+            return CandidateFgReview::default();
+        }
+        let auto_settings=self.ready_off_test&&self.auto_setting_test;
+        CandidateFgReview{auto_settings,dynamic_base:auto_settings&&self.dynamic_base_test&&quality.family()==ProviderFamily::Base}
+    }
+}
+const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[];
+fn candidate_test_modes(pin:CandidateTestProductPin)->Vec<ProductGraphicsProfile>{
+    if !pin.pin.profiles.is_empty()||pin.auto_setting_test&&!pin.ready_off_test
+        ||pin.dynamic_base_test&&(!pin.auto_setting_test||pin.pin.family()!=ProviderFamily::Base){return Vec::new();}
+    let mut result=Vec::new();
+    for &(quality,fg) in pin.modes{
+        if quality.family()!=pin.pin.family()||result.iter().any(|p:&ProductGraphicsProfile|p.quality==quality){return Vec::new();}
+        let mut modes=vec![ProductFrameGeneration::Off];
+        if fg{
+            modes.push(ProductFrameGeneration::ExperimentalFsr3SdkDefault2x);
+            if pin.ready_off_test{modes.push(ProductFrameGeneration::ExperimentalFsr3ReadyOff);}
+        }
+        result.push(quality.profile(modes));
+    }
+    result
+}
+fn selected_product_pin(runtime:ApprovedNativeVariant,local:&PreparedLocalProvider,candidate_test:bool)
+    ->Result<Option<(ProductRuntimePin,Vec<ProductGraphicsProfile>)>>{
+    let mut matches:Vec<_>=if candidate_test{
+        CANDIDATE_TEST_PRODUCT_PROFILES.iter().copied().filter(|c|c.pin.runtime_matches(runtime)&&c.pin.preparation_matches(local))
+            .map(|c|(c.pin,candidate_test_modes(c))).collect()
+    }else{
+        APPROVED_PRODUCT_RUNTIME_PROFILES.iter().copied().filter(|p|p.runtime_matches(runtime)&&p.preparation_matches(local))
+            .map(|p|(p,p.profiles())).collect()
+    };
+    ensure!(matches.len()<=1,"Ambiguous product runtime/local provider contract");
+    Ok(matches.pop())
+}
+/// Resolve only runtime behavior, never change the logical graphics request
+/// that the launcher revision/owned settings transaction re-validates.
+fn effective_fg_mode(request:ProductGraphicsRequest,profiles:&[ProductGraphicsProfile],
+    verified_pair:bool,display:NativeDisplayMode)->ProductFrameGeneration{
+    if request.frame_generation==ProductFrameGeneration::Off&&verified_pair&&display==NativeDisplayMode::Borderless
+        &&profiles.iter().any(|p|p.quality==request.quality
+            &&p.frame_generation_modes.contains(&ProductFrameGeneration::ExperimentalFsr3ReadyOff)){
+        ProductFrameGeneration::ExperimentalFsr3ReadyOff
+    }else{request.frame_generation}
+}
+fn offered_fg(profiles:&[ProductGraphicsProfile],quality:ProductQuality,fg:ProductFrameGeneration)->bool{
+    profiles.iter().any(|p|p.quality==quality&&p.frame_generation_modes.contains(&fg))
+}
+/// Invoke only AFTER actual owned capability probe and exact prepared local
+/// provider validation in candidate admit(). No user/env-controlled feature
+/// selector and no granting candidate capability to an ordinary product path.
+fn candidate_fg_review(runtime:ApprovedNativeVariant,local:&PreparedLocalProvider,request:ProductGraphicsRequest,
+    effective:ProductFrameGeneration)->Result<CandidateFgReview>{
+    let mut pins=CANDIDATE_TEST_PRODUCT_PROFILES.iter().copied()
+        .filter(|p|p.pin.runtime_matches(runtime)&&p.pin.preparation_matches(local));
+    let pin=pins.next().context("Exact candidate FG feature pin absent")?;
+    ensure!(pins.next().is_none(),"Ambiguous candidate FG feature pin");
+    ensure!(offered_fg(&candidate_test_modes(pin),request.quality,effective),"Exact candidate FG feature mode refused");
+    Ok(pin.fg_review(request.quality,effective))
+}
+
+// These are three exact, non-loadable diagnostics observed from the own
+// sealed menu/loader. Never admit them to the host's executable inventory.
+// Status only verifies; an owned ordinary Play archives them before spawn.
+const OWN_MENU_DIAGNOSTICS:[(&str,&str,u64);3]=[
+    (".enginehook/report.json","enginehook-report.json",64*1024),
+    ("VISE/vise.log","vise.log",4*1024*1024),
+    ("VISE/vise-kelvaroq.log","vise-kelvaroq.log",4*1024*1024),
+];
+fn known_diagnostic(name:&str)->Option<(&'static str,u64)>{
+    OWN_MENU_DIAGNOSTICS.into_iter().find(|(path,_,_)|*path==name).map(|(_,dest,max)|(dest,max))
+}
+fn validate_own_diagnostic(name:&str,bytes:&[u8])->Result<()> {
+    ensure!(known_diagnostic(name).is_some(),"Not an exact own-menu diagnostic slot");
+    let text=std::str::from_utf8(bytes)?;
+    ensure!(!text.contains('\0'),"Own-menu diagnostic contains non-text bytes");
+    if name==".enginehook/report.json"{
+        let report:serde_json::Value=serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+        let zero=serde_json::json!({"data":0,"stream":0,"files":0,"archive_patches":0});
+        let empty=serde_json::json!([]);
+        let mods=report["mods"].as_array().ok_or_else(||anyhow::anyhow!("Own-menu report mod inventory missing"))?;
+        ensure!(report["schema"]=="openrage-loader-report/1"&&report["loader"]=="enginehook"
+            &&report["loader_version"]=="3.2.0"&&report["target"]["title"]=="gta6"
+            &&report["target"]["platform"]=="xbox-series"
+            &&report["target"]["build"].as_str().is_some_and(|v|!v.is_empty())
+            &&report["used_load_order_file"]==false&&report["totals"]==zero
+            &&report["hooks"]==empty&&report["conflicts"]==empty&&report["diagnostics"]==empty
+            &&mods.len()==1,
+            "Own-menu loader report is not the exact sole code-only VISE result");
+        let m=&mods[0];
+        ensure!(m["id"]=="vise"&&m["name"]=="VISE"&&m["version"]==""
+            &&m["folder"]=="VISE"&&m["status"]=="code_only"
+            &&m["manifest_origin"]=="implicit_folder"&&m["counts"]==zero
+            &&m["notes"].as_array().is_some_and(|rows|rows.len()==1&&rows[0].as_str().is_some_and(|note|
+                note.contains("plugins/reborn-settings.asi")&&note.contains("EngineHook does not load code from mods"))),
+            "Own-menu loader report contains an unexpected program or mod");
+    }else{
+        let text=text.trim_start_matches('\u{feff}').trim();
+        let markers:&[&str]=if name=="VISE/vise-kelvaroq.log"{
+            &["title mapped:","vise_core bootstrap started"]
+        }else{&["[INFO]","[WARN]","[ERROR]","[DEBUG]","[TRACE]"]};
+        // A killed startup can leave an empty file or an incomplete initial
+        // logger marker; archive either without treating it as successful.
+        ensure!(text.is_empty()||markers.iter().any(|m|text.contains(m)||m.starts_with(text)),
+            "Unrecognized own-menu diagnostic log format");
+    }
+    Ok(())
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct DiagnosticIdentity { volume:u32,index:u64 }
+#[cfg(windows)]
+fn diagnostic_identity(file:&std::fs::File)->Result<DiagnosticIdentity>{
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    struct Info {attrs:u32,creation:[u32;2],access:[u32;2],write:[u32;2],
+        volume:u32,size_high:u32,size_low:u32,links:u32,index_high:u32,index_low:u32}
+    #[link(name="kernel32")]
+    unsafe extern "system" {fn GetFileInformationByHandle(handle:*mut std::ffi::c_void,info:*mut Info)->i32;}
+    let mut info=std::mem::MaybeUninit::<Info>::zeroed();
+    ensure!(unsafe{GetFileInformationByHandle(file.as_raw_handle(),info.as_mut_ptr())}!=0,
+        "Cannot verify own-menu diagnostic file identity");
+    let i=unsafe{info.assume_init()};
+    ensure!(i.links==1&&i.attrs&0x400==0,"Own-menu diagnostic is linked or redirected");
+    Ok(DiagnosticIdentity{volume:i.volume,index:((i.index_high as u64)<<32)|i.index_low as u64})
+}
+#[cfg(not(windows))]
+fn diagnostic_identity(_:&std::fs::File)->Result<DiagnosticIdentity>{
+    anyhow::bail!("Own-menu diagnostic archiving requires Windows")
+}
+struct HeldDiagnostic {
+    relative:String,
+    archived_name:&'static str,
+    identity:DiagnosticIdentity,
+    sha256:String,
+    bytes:u64,
+    // Retain read+delete sharing, no writable sharing, until rename verified.
+    _lock:std::fs::File,
+}
+fn open_diagnostic(path:&std::path::Path,relative:&str)->Result<HeldDiagnostic>{
+    use std::io::Read;
+    use sha2::{Digest,Sha256};
+    let (archived_name,max)=known_diagnostic(relative).ok_or_else(||anyhow::anyhow!("Unexpected Native mods/menu file"))?;
+    super::no_reparse(path)?;
+    let mut opts=std::fs::OpenOptions::new();opts.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.share_mode(0x1|0x4); // FILE_SHARE_READ | FILE_SHARE_DELETE; never share write
+    }
+    let mut file=opts.open(path)?;
+    let m=file.metadata()?;
+    ensure!(m.is_file()&&m.len()<=max,"Own-menu diagnostic type or size exceeded");
+    let identity=diagnostic_identity(&file)?;
+    let mut body=Vec::new();(&mut file).take(max+1).read_to_end(&mut body)?;
+    ensure!(body.len() as u64==m.len()&&body.len() as u64<=max
+        &&diagnostic_identity(&file)?==identity,"Own-menu diagnostic changed while read");
+    validate_own_diagnostic(relative,&body)?;
+    Ok(HeldDiagnostic{relative:relative.into(),archived_name,identity,
+        sha256:format!("{:x}",Sha256::digest(&body)),bytes:body.len() as u64,_lock:file})
+}
+
+/// Sole own menu closure independent of any DLSS/FG provider. Its exact
+/// managed runtime and all files remain compiled reviewed candidate/production pins.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct OwnMenuBinding{
+    manifest_blake3:&'static str,
+    files:&'static [(&'static str,u64,&'static str)],
+}
+// Every prior menu must belong to the same caller-authorized actual
+// variant table. Identical Base/Extended pins may share one binding; a
+// disagreement for one package identity is a trust conflict.
+fn scoped_menu_bindings(candidate_test:bool)->Result<Vec<(ApprovedNativeVariant,OwnMenuBinding)>>{
+    let mut pins:Vec<_>=APPROVED_PRODUCT_RUNTIME_PROFILES.to_vec();
+    let mut variants=super::APPROVED_NATIVE_VARIANTS.to_vec();
+    if candidate_test{
+        // Independent candidate data may be copied from a previously
+        // approved public profile; recognize its exact old menu for
+        // preservation only. Ordinary scope never inherits test pins.
+        pins.extend(CANDIDATE_TEST_PRODUCT_PROFILES.iter().map(|c|c.pin));
+        variants.extend_from_slice(super::CANDIDATE_TEST_NATIVE_VARIANTS);
+    }
+    let mut known=Vec::new();
+    for variant in variants{
+        let mut matches=pins.iter().copied().filter(|pin|pin.runtime_matches(variant)).map(|pin|pin.own_menu());
+        let Some(menu)=matches.next()else{continue};
+        ensure!(matches.all(|other|other==menu),"Different own-menu pins for the same exact Native package");
+        known.push((variant,menu));
+    }
+    Ok(known)
+}
+fn stage_files(menu:OwnMenuBinding)->Vec<super::owned_menu_stage::FilePin<'static>>{
+    menu.files.iter().map(|&(path,bytes,sha256)|super::owned_menu_stage::FilePin{path,bytes,sha256}).collect()
+}
+fn stage_pin<'a>(variant:ApprovedNativeVariant,menu:OwnMenuBinding,
+    files:&'a [super::owned_menu_stage::FilePin<'a>])->super::owned_menu_stage::MenuPin<'a>{
+    super::owned_menu_stage::MenuPin{package_sha256:variant.package_receipt_sha256,manifest_blake3:menu.manifest_blake3,files}
+}
+impl OwnMenuBinding {
+    fn package_has_exact_menu(self,variant:ApprovedNativeVariant)->bool{
+        variant.managed.is_some()&&self.files.iter().all(|&(file,_,digest)|{
+            let path=format!("own-menu/{file}");
+            variant.vendor_files.iter().any(|&(p,sha)|p==path.as_str()&&sha==digest)
+        })
+    }
+    fn uses_packaged_stage(self,variant:ApprovedNativeVariant)->Result<bool>{
+        let packaged=self.package_has_exact_menu(variant);
+        // New revision trust never falls back to a manually copied overlay.
+        // Legacy2 local test overlays may intentionally differ from the old
+        // immutable package and keep the previous exact profile-only gate.
+        ensure!(variant.activation_scheme!=super::variant_revision::Scheme::Package3||packaged,
+            "Package-qualified own menu differs from authenticated package vendor closure");
+        Ok(packaged)
+    }
+    pub(super) fn verify_for_runtime(self,p:&Paths,selected:&super::SelectedNativeRuntime,candidate_test:bool)->Result<()>{
+        let variant=selected.variant.context("Verified managed runtime required for own menu")?;
+        if !self.uses_packaged_stage(variant)?{return self.verify(p)}
+        let files=stage_files(self);let target=stage_pin(variant,self,&files);
+        super::owned_menu_stage::verify_package_menu(&selected.path.join("own-menu"),target)?;
+        let known=scoped_menu_bindings(candidate_test)?;
+        // Existing known exact menu with recognized generated diagnostics is
+        // safe to archive only under owned Play. Status/read-only probes
+        // validate it but never mutate it. Missing/empty profile or pending
+        // transaction is independently admitted by the strict stage helper.
+        if self.verify_inventory(p,true).is_ok()||known.iter().any(|(_,m)|m.verify_inventory(p,true).is_ok()){
+            return Ok(())
+        }
+        let rows=known.iter().map(|(_,m)|stage_files(*m)).collect::<Vec<_>>();
+        let pins=known.iter().zip(rows.iter()).map(|((v,m),f)|stage_pin(*v,*m,f)).collect::<Vec<_>>();
+        super::owned_menu_stage::preview_profile(&p.data,target,&pins)?;
+        Ok(())
+    }
+    pub(super) fn deploy_for_runtime(self,p:&Paths,selected:&super::SelectedNativeRuntime,candidate_test:bool)->Result<()>{
+        let variant=selected.variant.context("Verified managed runtime required for own menu")?;
+        if !self.uses_packaged_stage(variant)?{return self.archive_diagnostics(p)}
+        self.verify_for_runtime(p,selected,candidate_test)?;
+        let known=scoped_menu_bindings(candidate_test)?;
+        // Archive only already-authenticated current/previous menu diagnostics
+        // by the existing narrow format/identity policy. Never clear unknown
+        // files to make deployment work.
+        if self.verify_inventory(p,true).is_ok(){self.archive_diagnostics(p)?;}
+        else if let Some((_,prior))=known.iter().find(|(_,m)|m.verify_inventory(p,true).is_ok()){
+            prior.archive_diagnostics(p)?;
+        }
+        let files=stage_files(self);let target=stage_pin(variant,self,&files);
+        let rows=known.iter().map(|(_,m)|stage_files(*m)).collect::<Vec<_>>();
+        let pins=known.iter().zip(rows.iter()).map(|((v,m),f)|stage_pin(*v,*m,f)).collect::<Vec<_>>();
+        super::owned_menu_stage::deploy(&p.data,&selected.path.join("own-menu"),target,&pins)?;
+        self.verify_inventory(p,false).map(|_|())
+    }
+    pub(super) fn environment(self,command:&mut std::process::Command){
+        command.env("REBORN_NATIVE_MENU_EXPERIMENT","1")
+            .env("REBORN_NATIVE_MENU_MANIFEST_BLAKE3",self.manifest_blake3)
+            .env("REBORN_NATIVE_OWN_MENU_RELEASE_ONLY","1");
+        // Keep actual provider/menu/FG and warning/error evidence; suppress only
+        // the diagnostics-enabled per-event readback INFO flood by default.
+        // Explicit user diagnostic filters retain their own existing precedence.
+        if std::env::var_os("RUST_LOG").is_none() && std::env::var_os("ENGINEHOOK_LOG").is_none(){
+            command.env("RUST_LOG","info,enginehook_d3d12::texture::readback::trace=warn");
+        }
+    }
+    pub(super) fn verify(self,p:&Paths)->Result<()> {
+        self.verify_inventory(p,true).map(|_|())
+    }
+    fn verify_inventory(self,p:&Paths,allow_diagnostics:bool)->Result<Vec<HeldDiagnostic>> {
+        ensure!(valid_review_sha(self.manifest_blake3)&&!self.files.is_empty(),"Missing reviewed own-menu package pins");
+        let mods=p.data.join("mods");
+        let mut expected=std::collections::BTreeSet::new();
+        for (file,bytes,sha) in self.files {
+            ensure!(file.starts_with("VISE/")&&expected.insert(file.to_string()),"Unsafe or duplicate menu pin");
+            if file.to_ascii_lowercase().ends_with(".asi"){
+                ensure!(*file=="VISE/plugins/reborn-settings.asi","Unexpected menu ASI pin");
+            }
+            super::product_provider::verify_file(&mods,file,*bytes,sha)?;
+        }
+        ensure!(expected.contains("VISE/reborn-native-menu.manifest")&&expected.contains("VISE/plugins/reborn-settings.asi"),
+            "Missing sole own-menu manifest/plugin pin");
+        let mut actual=std::collections::BTreeSet::new();
+        super::product_provider::tree_files(&mods,&mods,&mut actual)?;
+        let missing=expected.difference(&actual).cloned().collect::<Vec<_>>();
+        ensure!(missing.is_empty(),"Native menu inventory missing or differently cased: {}",missing.iter().take(12).map(String::as_str).collect::<Vec<_>>().join(", "));
+        let extra=actual.difference(&expected).cloned().collect::<Vec<_>>();
+        let mut diagnostics=Vec::new();
+        for name in extra {
+            ensure!(allow_diagnostics&&known_diagnostic(&name).is_some(),
+                "Unexpected Native mods/menu file; preserve it and refuse product Play: {name}");
+            diagnostics.push(open_diagnostic(&mods.join(&name),&name)?);
+        }
+        Ok(diagnostics)
+    }
+    /// Only called by ordinary owned Play after the installation lease and
+    /// all owner/runtime/settings preflight checks. Preserve prior diagnostics
+    /// by same-volume rename into a fresh durable archive outside mods.
+    pub(super) fn archive_diagnostics(self,p:&Paths)->Result<()> {
+        use std::io::Write;
+        let diagnostics=self.verify_inventory(p,true)?;
+        if diagnostics.is_empty(){return self.verify_inventory(p,false).map(|_|());}
+        let logs=p.data.join("logs");super::no_reparse(&logs)?;
+        std::fs::create_dir_all(&logs)?;super::no_reparse(&logs)?;
+        let root=logs.join("reborn-menu-diagnostics");super::no_reparse(&root)?;
+        std::fs::create_dir_all(&root)?;super::no_reparse(&root)?;
+        // Persist the directory immediately; never auto-delete already
+        // archived diagnostics on a partial move or launch failure.
+        let archive=tempfile::Builder::new().prefix("session-").tempdir_in(&root)?.into_path();
+        super::no_reparse(&archive)?;
+        // Persist the intent before the first rename. A crash/partial move
+        // leaves all initial identity records and any moved bytes intact.
+        let intent_rows=diagnostics.iter().map(|previous|serde_json::json!({
+            "sourceRelative":&previous.relative,"archivedName":previous.archived_name,
+            "bytes":previous.bytes,"sha256":&previous.sha256,"volume":previous.identity.volume,
+            "fileId":format!("{:016x}",previous.identity.index)
+        })).collect::<Vec<_>>();
+        let intent=archive.join("archive-intent.json");super::no_reparse(&intent)?;
+        let mut intent_file=std::fs::OpenOptions::new().write(true).create_new(true).open(&intent)?;
+        intent_file.write_all(&serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"plannedDiagnostics":intent_rows}))?)?;
+        intent_file.sync_all()?;
+        drop(intent_file);
+        let mods=p.data.join("mods");let mut rows=Vec::new();
+        for previous in diagnostics {
+            let src=mods.join(&previous.relative);let dest=archive.join(previous.archived_name);
+            super::no_reparse(&src)?;super::no_reparse(&dest)?;
+            ensure!(!dest.try_exists()?,"Own-menu diagnostic archive destination exists");
+            let again=open_diagnostic(&src,&previous.relative)?;
+            ensure!(again.identity==previous.identity&&again.sha256==previous.sha256&&again.bytes==previous.bytes,
+                "Own-menu diagnostic changed before archive");
+            // The installation lease excludes our own running title; the
+            // open handles also refuse any concurrent write sharing.
+            std::fs::rename(&src,&dest)?;
+            let archived=open_diagnostic(&dest,&previous.relative)?;
+            ensure!(archived.identity==previous.identity&&archived.sha256==previous.sha256&&archived.bytes==previous.bytes,
+                "Archived diagnostic identity differs; preserved outside mods, launch refused");
+            rows.push(serde_json::json!({"sourceRelative":previous.relative,"archivedName":previous.archived_name,
+                "bytes":previous.bytes,"sha256":previous.sha256,"volume":previous.identity.volume,
+                "fileId":format!("{:016x}",previous.identity.index)}));
+        }
+        let receipt=archive.join("archive-receipt.json");super::no_reparse(&receipt)?;
+        let mut f=std::fs::OpenOptions::new().write(true).create_new(true).open(&receipt)?;
+        f.write_all(&serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"preservedDiagnostics":rows}))?)?;
+        f.sync_all()?;
+        self.verify_inventory(p,false).map(|_|())
+    }
+}
+
+pub(super) fn verified_own_menu(p:&Paths,selected:&super::SelectedNativeRuntime,candidate_test:bool)
+    ->Result<Option<OwnMenuBinding>>{
+    let Some(runtime)=selected.variant else{return Ok(None);};
+    let known=scoped_menu_bindings(candidate_test)?;
+    let Some((_,menu))=known.into_iter().find(|(v,_)|*v==runtime)else{return Ok(None);};
+    menu.verify_for_runtime(p,selected,candidate_test)?;
+    Ok(Some(menu))
+}
+
+impl ProductRuntimePin {
+    fn family(self)->ProviderFamily{
+        if self.setup_recipe_sha.eq_ignore_ascii_case(EXTENDED_MANIFEST_SHA){ProviderFamily::Extended}else{ProviderFamily::Base}
+    }
+    fn probe_file(self)->&'static str{
+        match self.family(){ProviderFamily::Base=>"native-product-capability.exe",ProviderFamily::Extended=>"native-product-capability-extended.exe"}
+    }
+    fn runtime_matches(self, runtime: ApprovedNativeVariant) -> bool {
+        runtime.managed.is_some()
+            && runtime.commit == self.source_commit
+            && runtime.source_tree == self.source_tree
+            && runtime.sha256 == self.host_sha
+            && runtime.package_receipt_sha256 == self.package_receipt_sha
+            && valid_review_sha(self.probe_sha256)
+            && runtime.vendor_files.iter().any(|(name,sha)|*name==self.probe_file()&&*sha==self.probe_sha256)
+    }
+    fn preparation_matches(self,p:&PreparedLocalProvider)->bool{
+        self.provider_id==0x5245424f524e5301&&p.family==self.family()
+            &&p.recipe_sha256.eq_ignore_ascii_case(self.setup_recipe_sha)
+            &&p.license_sha256.eq_ignore_ascii_case(self.license_sha)
+            &&p.wrapper_sha256.eq_ignore_ascii_case(self.wrapper_sha)
+            &&p.effect_sha256.eq_ignore_ascii_case(self.effect_sha)
+            &&p.model_sha256.eq_ignore_ascii_case(self.model_sha)
+    }
+    fn verify_probe_and_menu(self,p:&Paths,runtime:&std::path::Path,variant:ApprovedNativeVariant,candidate_test:bool)->Result<()>{
+        ensure!(self.runtime_matches(variant),"Own-menu probe package identity changed");
+        super::product_provider::verify_file(runtime,self.probe_file(),self.probe_bytes,self.probe_sha256)?;
+        let selected=super::SelectedNativeRuntime{path:runtime.to_owned(),variant:Some(variant)};
+        self.own_menu().verify_for_runtime(p,&selected,candidate_test)
+    }
+    fn own_menu(self)->OwnMenuBinding{
+        OwnMenuBinding{manifest_blake3:self.menu_manifest_blake3,files:self.menu_files}
+    }
+    fn local_matches(self, provider: &ProductProviderEvidence<'_>, adapter: &str) -> bool {
+        let p=provider.prepared;
+        // Unique actual provider is verified by every owned probe. A
+        // syntactic local preparation receipt alone is never a GPU proof.
+        self.provider_id == 0x5245424f524e5301
+            && !adapter.is_empty() && provider.adapter_key == adapter
+            && p.recipe_sha256.eq_ignore_ascii_case(self.setup_recipe_sha)
+            && p.license_sha256.eq_ignore_ascii_case(self.license_sha)
+            && p.wrapper_sha256.eq_ignore_ascii_case(self.wrapper_sha)
+            && p.effect_sha256.eq_ignore_ascii_case(self.effect_sha)
+            && p.model_sha256.eq_ignore_ascii_case(self.model_sha)
+            && [self.host_sha,self.package_receipt_sha,self.setup_recipe_sha,self.license_sha,
+                self.wrapper_sha,self.effect_sha,self.model_sha,&p.consent_sha256]
+                .iter().all(|sha|valid_review_sha(sha))
+            && provider.probes.iter().all(|proof| valid_review_sha(proof.receipt_sha()))
+    }
+    fn profiles(self) -> Vec<ProductGraphicsProfile> {
+        let mut out = Vec::new();
+        for proof in self.profiles {
+            if proof.quality.family()!=self.family()||!valid_review_sha(proof.off_title_receipt_sha)
+                || out.iter().any(|p: &ProductGraphicsProfile| p.quality == proof.quality) {
+                // A malformed duplicate or missing genuine base route
+                // means no profiles, not an inferred availability.
+                return Vec::new();
+            }
+            let mut modes = vec![ProductFrameGeneration::Off];
+            if let Some(digest) = proof.sdk_default_fg_title_receipt_sha {
+                if !valid_review_sha(digest) { return Vec::new(); }
+                modes.push(ProductFrameGeneration::ExperimentalFsr3SdkDefault2x);
+                if let Some(ready)=proof.sdk_default_ready_off_title_receipt_sha{
+                    if !valid_review_sha(ready){return Vec::new();}
+                    modes.push(ProductFrameGeneration::ExperimentalFsr3ReadyOff);
+                }
+            }else if proof.sdk_default_ready_off_title_receipt_sha.is_some(){return Vec::new();}
+            out.push(proof.quality.profile(modes));
+        }
+        out
+    }
+}
+
+pub(super) fn reviewed_product_profiles(runtime: Option<ApprovedNativeVariant>,
+    local: Option<(&ProductProviderEvidence<'_>, &str)>) -> Vec<ProductGraphicsProfile> {
+    let (Some(runtime), Some((local, adapter))) = (runtime, local) else { return Vec::new(); };
+    let mut matching = APPROVED_PRODUCT_RUNTIME_PROFILES.iter().copied()
+        .filter(|pin| pin.runtime_matches(runtime) && pin.local_matches(local, adapter));
+    let Some(pin)=matching.next() else { return Vec::new(); };
+    if matching.next().is_some() { return Vec::new(); }
+    // Each advertised product quality must have its own actual local
+    // capability context, in addition to the reviewed packaged title proof.
+    pin.profiles().into_iter().filter(|profile|
+        local.probes.iter().any(|p|p.quality()==profile.quality)).collect()
+}
+
+pub(super) fn candidate_profiles(p:&Paths,runtime_path:&std::path::Path,runtime:ApprovedNativeVariant,
+    local:&PreparedLocalProvider,candidate_test:bool)->Result<Vec<ProductGraphicsProfile>>{
+    let Some((pin,modes))=selected_product_pin(runtime,local,candidate_test)? else{return Ok(Vec::new());};
+    pin.verify_probe_and_menu(p,runtime_path,runtime,candidate_test)?;
+    Ok(modes)
+}
+
+/// Existing verified local family/manifest/actual mode candidate lists only.
+pub(super) fn restart_quality_modes(p:&Paths,selected:&super::SelectedNativeRuntime,candidate_test:bool)->Vec<&'static str>{
+    let Some(v)=selected.variant else{return Vec::new();};
+    let mut modes=Vec::new();
+    for family in [ProviderFamily::Base,ProviderFamily::Extended]{
+        let Ok(Some(local))=super::product_provider::verify_installed_for(p,family)else{continue;};
+        let Ok(profiles)=candidate_profiles(p,&selected.path,v,&local,candidate_test)else{continue;};
+        for profile in profiles{
+            if profile.frame_generation_modes.contains(&ProductFrameGeneration::Off){
+                let key=profile.quality.wire_mode();if !modes.contains(&key){modes.push(key);}
+            }
+        }
+    }
+    modes
+}
+
+/// Preflight candidate, not a current GPU approval.
+pub(super) struct ProductCandidate {
+    pin:ProductRuntimePin, runtime:ApprovedNativeVariant, local:PreparedLocalProvider, request:ProductGraphicsRequest,
+    effective_fg:ProductFrameGeneration,candidate_test:bool,
+}
+impl ProductCandidate {
+    pub(super) fn prepare(p:&Paths,runtime_path:&std::path::Path,runtime:ApprovedNativeVariant,
+        local:PreparedLocalProvider,request:ProductGraphicsRequest,display:NativeDisplayMode,candidate_test:bool)->Result<Self>{
+        let candidates=candidate_profiles(p,runtime_path,runtime,&local,candidate_test)?;
+        let effective_fg=effective_fg_mode(request,&candidates,local.fg_dir.is_some(),display);
+        ensure!(offered_fg(&candidates,request.quality,request.frame_generation)
+            &&offered_fg(&candidates,request.quality,effective_fg),
+            "No independently reviewed packaged product profile is available for the local provider");
+        let (pin,_)=selected_product_pin(runtime,&local,candidate_test)?
+            .ok_or_else(||anyhow::anyhow!("Missing product/candidate pin"))?;
+        if effective_fg.needs_owner(){
+            ensure!(local.fg_dir.is_some()&&display==NativeDisplayMode::Borderless,
+                "Experimental FG needs exact local signed files and verified Borderless extent");
+        }
+        Ok(Self{pin,runtime,local,request,effective_fg,candidate_test})
+    }
+    pub(super) fn verify_current(&self,p:&Paths,runtime:&std::path::Path)->Result<()>{
+        let latest=super::product_provider::verify_installed_for(p,self.local.family)?.ok_or_else(||anyhow::anyhow!("Verified local provider missing"))?;
+        ensure!(latest==self.local,"Local provider identity changed since product preflight");
+        self.pin.verify_probe_and_menu(p,runtime,self.runtime,self.candidate_test)
+    }
+    pub(super) fn probe_path(&self,runtime:&std::path::Path)->std::path::PathBuf{runtime.join(self.pin.probe_file())}
+    pub(super) fn local_dir(&self)->&std::path::Path{&self.local.sr_dir}
+    pub(super) fn quality(&self)->ProductQuality{self.request.quality}
+    pub(super) fn menu_manifest_blake3(&self)->&'static str{self.pin.menu_manifest_blake3}
+    pub(super) fn preview_settings(&self,old:Option<&str>,o:&Options)->Result<Option<String>>{
+        ProductLaunchPlan{request:self.request,effective_fg:self.effective_fg,local:self.local.clone(),
+            review:CandidateFgReview::default()}.desired_settings(old,o)
+    }
+    #[cfg(not(all(windows,feature="native-menu-private-review")))]
+    pub(super) fn hotkey_scope(&self,copy:Option<String>)->Result<crate::hotkeys_io::ProductHotkeyScope>{
+        ensure!(self.candidate_test==copy.is_some(),"Product hotkey copy scope mismatch");
+        let menu_hash=|name:&str|self.pin.menu_files.iter().find(|(n,_,_)|*n==name)
+            .map(|(_,_,sha)|sha.to_string()).ok_or_else(||anyhow::anyhow!("Missing exact product hotkey menu pin"));
+        Ok(crate::hotkeys_io::ProductHotkeyScope{
+            candidate_test:self.candidate_test,candidate_test_plan_sha256:copy,
+            runtime_sha256:self.pin.host_sha.to_string(),source_commit:self.pin.source_commit.to_string(),
+            source_tree:self.pin.source_tree.to_string(),package_receipt_sha256:self.pin.package_receipt_sha.to_string(),
+            provider_recipe_sha256:self.pin.setup_recipe_sha.to_string(),provider_license_sha256:self.pin.license_sha.to_string(),
+            provider_wrapper_sha256:self.pin.wrapper_sha.to_string(),provider_effect_sha256:self.pin.effect_sha.to_string(),
+            provider_model_sha256:self.pin.model_sha.to_string(),menu_manifest_blake3:self.pin.menu_manifest_blake3.to_string(),
+            menu_manifest_sha256:menu_hash("VISE/reborn-native-menu.manifest")?,
+            menu_asi_sha256:menu_hash("VISE/plugins/reborn-settings.asi")?,
+        })
+    }
+    pub(super) fn admit(&self,proof:&ProbeProof,display:NativeDisplayMode)->Result<ProductLaunchPlan>{
+        if self.candidate_test{
+            let evidence=ProductProviderEvidence::from_current_probes(&self.local,std::slice::from_ref(proof))?;
+            let (_,modes)=selected_product_pin(self.runtime,&self.local,true)?
+                .ok_or_else(||anyhow::anyhow!("Actual candidate pin missing"))?;
+            let effective_fg=effective_fg_mode(self.request,&modes,self.local.fg_dir.is_some(),display);
+            ensure!(self.pin.local_matches(&evidence,evidence.adapter_key)
+                && proof.quality()==self.request.quality&&effective_fg==self.effective_fg
+                &&offered_fg(&modes,self.request.quality,self.request.frame_generation)
+                &&offered_fg(&modes,self.request.quality,effective_fg),
+                "Candidate test refused by actual owned adapter/mode probe");
+            ensure!(!effective_fg.needs_owner()||
+                (self.local.fg_dir.is_some()&&display==NativeDisplayMode::Borderless),"Candidate FG requires signed local pair and Borderless");
+            let review=candidate_fg_review(self.runtime,&self.local,self.request,effective_fg)?;
+            Ok(ProductLaunchPlan{request:self.request,effective_fg,local:self.local.clone(),review})
+        }else{
+            let plan=ProductLaunchPlan::admit(self.runtime,&self.local,std::slice::from_ref(proof),self.request,display)?;
+            ensure!(plan.effective_fg==self.effective_fg,"Verified effective FG mode changed after preparation");
+            Ok(plan)
+        }
+    }
+}
+
+/// Readback is a configured path recognition only. It deliberately does not
+/// hash large provider files on every status refresh or establish capability.
+fn owned_alias_for(p:&Paths,family:ProviderFamily)->Option<String>{
+    let dir=p.root.join("local-providers").join(family.dir()).join("sr");
+    let path=dir.to_str()?;
+    if !dir.is_absolute()||path.chars().any(|c|c.is_control()||c=='\''||c=='"'){return None;}
+    Some(format!("\"{}\"",path.replace('\\',"/")))
+}
+pub(super) fn configured_owned_quality(p:&Paths,text:&str)->Option<ProductQuality>{
+    let map=parse_settings(text).ok()?;
+    let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
+    let family=[ProviderFamily::Base,ProviderFamily::Extended].into_iter()
+        .find(|&f|owned_alias_for(p,f).is_some_and(|alias|alias_is_owned(current,&alias)))?;
+    if map.get("upscaler")!=Some(&"fsr")||map.get("internal_resolution")!=Some(&"1440p"){return None;}
+    match (family,map.get("render_scale")?.trim_end_matches('%').parse::<u8>().ok()?){
+        (ProviderFamily::Base,50)=>Some(ProductQuality::Performance),(ProviderFamily::Base,59)=>Some(ProductQuality::Balanced),
+        (ProviderFamily::Base,67)=>Some(ProductQuality::Quality),(ProviderFamily::Extended,77)=>Some(ProductQuality::QualityCustom77),
+        (ProviderFamily::Extended,100)=>Some(ProductQuality::Dlaa),_=>None,
+    }
+}
+/// Verify the actual saved local product alias only for managed data-only
+/// verification. This does NOT admit a provider for Play, device creation,
+/// shader warmup or an arbitrary external directory. The target runtime and
+/// local provider recipe must independently match their exact compiled pin.
+pub(super) fn require_verify_only_update_settings(p:&Paths,settings:&str,target:ApprovedNativeVariant,candidate_test:bool)
+    ->Result<Option<PreparedLocalProvider>>{
+    let mut observed=ObservedSettings::parse(settings)?;
+    if !observed.external_fidelityfx_dir{observed.require_stock_safe()?;return Ok(None)}
+    ensure!(target.managed.is_some_and(|release|release.reuse_verify_only_v1),
+        "Owned DLSS settings can only be preserved by an exact managed data-only verify update");
+    let quality=configured_owned_quality(p,settings).context("Unrelated external Native provider directory preserved; verify-only update requires the exact verified owned DLSS alias")?;
+    let local=super::product_provider::verify_installed_for(p,quality.family())?
+        .context("Verified local DLSS provider for the saved Native mode is missing; preserved")?;
+    let map=parse_settings(settings)?;
+    let raw=map.get("fsr4_dll_dir").copied().unwrap_or("");
+    let local_path=local.sr_dir.to_str().context("Verified local DLSS provider path is not Unicode")?;
+    ensure!(local.family==quality.family()&&local.sr_dir.is_absolute()&&
+        !local_path.chars().any(|c|c.is_control()||c=='\''||c=='"')&&
+        alias_is_owned(raw,&format!("\"{}\"",local_path.replace('\\',"/"))),
+        "Saved Native DLSS path differs from the actual verified local provider; preserved");
+    let (_,modes)=selected_product_pin(target,&local,candidate_test)?
+        .context("Exact managed update target has no independently pinned saved DLSS provider")?;
+    ensure!(modes.iter().any(|m|m.quality==quality&&m.frame_generation_modes.contains(&ProductFrameGeneration::Off)),
+        "Managed update target does not offer the saved exact DLSS quality; settings preserved");
+    // Only this exact approved path fact differs from the stock-safe parser;
+    // all other settings constraints stay authoritative. No bytes are written
+    // and the real GPU/provider Play probe still happens on the next Play.
+    observed.external_fidelityfx_dir=false;
+    observed.require_stock_safe()?;
+    Ok(Some(local))
+}
+pub(super) fn saved_off_request(quality:ProductQuality)->ProductGraphicsRequest{
+    ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,frame_generation:ProductFrameGeneration::Off}
+}
+pub(super) fn desired_stock_or_clear_owned_alias(p:&Paths,old:Option<&str>,o:&Options)->Result<Option<String>>{
+    if let Some(old)=old {
+        let map=parse_settings(old)?;
+        let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
+        if [ProviderFamily::Base,ProviderFamily::Extended].into_iter().any(|family|owned_alias_for(p,family).is_some_and(|alias|alias_is_owned(current,&alias))){
+            if o.native_provider_transition==Some(NativeProviderTransition::Stock){
+                ensure!(o.apply_settings&&o.product_graphics.is_none(),"Explicit stock transition required");
+                let next=update_settings(&set_alias(old,"\"\"")?,o)?;
+                ObservedSettings::parse(&next)?.require_stock_safe()?;
+                return Ok((next!=old).then_some(next));
+            }
+            let quality=configured_owned_quality(p,old).ok_or_else(||anyhow::anyhow!("Unrecognized owned DLSS mode; preserved"))?;
+            let mut stock=o.clone();
+            stock.product_graphics=None;stock.resolution=Resolution::P1440;stock.upscaler=Upscaler::Fsr4;
+            stock.render_scale=quality.dimensions().0;
+            if !o.apply_settings{return Ok(None);}
+            let next=update_settings(old,&stock)?;
+            let mut observed=ObservedSettings::parse(&next)?;
+            observed.external_fidelityfx_dir=false;
+            observed.require_stock_safe()?;
+            return Ok((next!=old).then_some(next));
+        }
+    }
+    desired_settings(old,o)
+}
+
+/// Concrete normal launch parameter plan after trusted preparation, actual
+/// current local per-mode probe and the compiled managed product pin.
+pub(super) struct ProductLaunchPlan {
+    request: ProductGraphicsRequest,
+    effective_fg:ProductFrameGeneration,
+    local: PreparedLocalProvider,
+    review:CandidateFgReview,
+}
+impl ProductLaunchPlan {
+    pub(super) fn admit(runtime:ApprovedNativeVariant,local:&PreparedLocalProvider,
+        probes:&[ProbeProof],request:ProductGraphicsRequest,display:NativeDisplayMode)->Result<Self>{
+        let evidence=ProductProviderEvidence::from_current_probes(local,probes)?;
+        let profiles=reviewed_product_profiles(Some(runtime),Some((&evidence,evidence.adapter_key)));
+        let effective_fg=effective_fg_mode(request,&profiles,local.fg_dir.is_some(),display);
+        ensure!(offered_fg(&profiles,request.quality,request.frame_generation)
+            &&offered_fg(&profiles,request.quality,effective_fg),
+            "The exact runtime, local provider and requested product profile have not been approved");
+        if effective_fg.needs_owner() {
+            ensure!(local.fg_dir.is_some()&&display==NativeDisplayMode::Borderless,
+                "Experimental FSR FG needs its exact local signed pair and the verified Borderless extent");
+        }
+        // Production auto/dynamic remain absent until separate actual
+        // per-profile title proofs are independently reviewed and pinned.
+        Ok(Self{request,effective_fg,local:local.clone(),review:CandidateFgReview::default()})
+    }
+
+    /// Only the approved process-local flags, using paths actually derived
+    /// from the verified workspace. Off deliberately supplies no FG dir,
+    /// proxy/guide/allocation flags. Ready-Off explicitly reserves the same
+    /// verified SDK owner with its unique startup-disabled mode token.
+    /// No inherited env should survive the ordinary launcher scrub.
+    pub(super) fn environment(&self)->Result<Vec<(&'static str,String)>>{
+        let fg=self.effective_fg.needs_owner();
+        let mut env=vec![
+            ("REBORN_NATIVE_FSRFG_DISTINCT_SR","1".into()),
+            ("REBORN_NATIVE_FSRFG_SR_WRAPPER_BLAKE3",self.local.wrapper_blake3.clone()),
+            ("REBORN_NATIVE_FSRFG_SR_WRAPPER_BYTES",self.local.wrapper_bytes.to_string()),
+            ("REBORN_NATIVE_FSRFG_SR_EFFECT_BLAKE3",self.local.effect_blake3.clone()),
+            ("REBORN_NATIVE_FSRFG_SR_EFFECT_BYTES",self.local.effect_bytes.to_string()),
+            ("REBORN_NATIVE_DLSSG","off".into()),("REBORN_NATIVE_NR_ENABLE","off".into()),
+            ("REBORN_NATIVE_RR_ENABLE","off".into()),
+            ("REBORN_NATIVE_FSRFG",self.effective_fg.host_mode().into()),
+        ];
+        if self.request.quality.family()==ProviderFamily::Extended{
+            env.push(("REBORN_NATIVE_SR_EXTENDED_PROBE",self.request.quality.wire_mode().into()));
+        }
+        if fg {
+            let dir=self.local.fg_dir.as_ref().and_then(|p|p.to_str()).ok_or_else(||anyhow::anyhow!("Verified local FG directory missing"))?;
+            env.push(("REBORN_NATIVE_FSRFG_DIR",dir.to_owned()));
+            for name in ["REBORN_NATIVE_FG316_DETACHED_POOL","REBORN_NATIVE_FG316_POOL_PRETOKEN",
+                         "REBORN_NATIVE_FG316_DEFER_SAME_WAIT","REBORN_NATIVE_FG316_RUNTIME_CONTROL",
+                         "REBORN_NATIVE_FG316_DXGI_CADENCE","REBORN_NATIVE_FG316_RTSS_CADENCE","REBORN_NATIVE_FG316_PRESSURE_RECOVERY"] {
+                env.push((name,"1".into()));
+            }
+            if self.review.auto_settings{
+                env.push(("REBORN_NATIVE_FG316_AUTO_SETTING_PAUSE","1".into()));
+            }
+            if self.review.dynamic_base{
+                ensure!(self.review.auto_settings&&self.request.quality.family()==ProviderFamily::Base,
+                    "Dynamic base FG requires exact candidate auto-settings review and base mode");
+                env.push(("REBORN_NATIVE_FG316_DYNAMIC_BASE","1".into()));
+            }
+        }
+        Ok(env)
+    }
+
+    fn alias(&self)->Result<String> {
+        let path=self.local.sr_dir.to_str().ok_or_else(||anyhow::anyhow!("Non-Unicode product provider directory"))?;
+        ensure!(self.local.sr_dir.is_absolute()&&!path.chars().any(|c|c.is_control()||c=='\''||c=='"'),
+            "Unsafe verified local product provider directory");
+        Ok(format!("\"{}\"",path.replace('\\',"/")))
+    }
+
+    /// Explicit ordinary product settings transaction, to be called only
+    /// after the revision/operation ownership guard and real plan admission.
+    /// Preserve unrelated settings, reject arbitrary preexisting paths and
+    /// never select FSR4 under a DLSS label.
+    pub(super) fn desired_settings(&self,old:Option<&str>,o:&Options)->Result<Option<String>> {
+        ensure!(o.product_graphics==Some(self.request),"Product plan request changed");
+        let alias=self.alias()?;
+        let old=old.unwrap_or("");
+        let map=parse_settings(old)?;
+        let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
+        let owned=alias_is_owned(current,&alias);
+        let sibling_owned=self.local.sr_dir.parent().and_then(|p|p.parent()).is_some_and(|root|{
+            [ProviderFamily::Base,ProviderFamily::Extended].into_iter().any(|family|{
+                let dir=root.join(family.dir()).join("sr");
+                dir.to_str().is_some_and(|path|alias_is_owned(current,&format!("\"{}\"",path.replace('\\',"/"))))
+            })
+        });
+        ensure!(stock_fidelityfx_dir(current)||owned||(o.apply_settings&&sibling_owned),
+            "Unrelated external Native provider path is preserved; switching owned provider requires explicit Apply");
+        let (_,scale)=self.request.temporal_alias();
+        if !o.apply_settings {
+            ensure!(owned&&map.get("upscaler")==Some(&"fsr")
+                &&map.get("internal_resolution")==Some(&"1440p")
+                &&map.get("render_scale").and_then(|s|s.trim_end_matches('%').parse::<u8>().ok())==Some(scale),
+                "Apply the selected product graphics profile explicitly before Play");
+            let mut observed=ObservedSettings::parse(old)?;
+            observed.external_fidelityfx_dir=false; // exact owned alias only
+            observed.require_stock_safe()?;
+            return Ok(None);
+        }
+        if o.native_restart_quality_choice.as_ref().is_some_and(|c|c.decision.applies()){
+            ensure!((owned||sibling_owned)&&map.get("upscaler")==Some(&"fsr")&&map.get("internal_resolution")==Some(&"1440p"),
+                "Queued DLSS startup mode requires an already-owned provider and confirmed current 1440p; request retained");
+            // This independently requested quality transaction changes
+            // ONLY the owned provider alias and exact render scale. Do not
+            // use the larger normal preferences writer or modify HDR/threads/
+            // title effects, controller, display, texture or other saved rows.
+            let next=replace_restart_quality(old,&alias,scale)?;
+            let mut observed=ObservedSettings::parse(&next)?;
+            observed.external_fidelityfx_dir=false;
+            observed.require_stock_safe()?;
+            return Ok((next!=old).then_some(next));
+        }
+        // Normal Native shared settings are applied via the existing writer;
+        // bypass only its intentionally refusing future product selection in
+        // this already verified plan, not the normal user entry point.
+        let mut stock=o.clone();
+        stock.product_graphics=None; stock.resolution=Resolution::P1440;
+        stock.upscaler=Upscaler::Fsr4; stock.render_scale=scale;
+        let next=set_alias(&update_settings(old,&stock)?,&alias)?;
+        let mut observed=ObservedSettings::parse(&next)?;
+        observed.external_fidelityfx_dir=false; // exact owned alias written above
+        observed.require_stock_safe()?;
+        Ok((next!=old).then_some(next))
+    }
+}
+/// Actual title observations are separate from the local context-only
+/// capability probe and the stored provider/profile selection.
+#[derive(Default)]
+pub(super) struct ProductRuntimeObservation {
+    identity:bool,evaluated:bool,noted:bool,refused:bool,
+}
+impl ProductRuntimeObservation {
+    fn evaluation_matches(quality:ProductQuality,line:&str)->bool{
+        let (_,w,h)=quality.dimensions();
+        let (name,mode)=quality.actual_mode();
+        let expected=format!("REBORN_PUBLIC_DLSS_SR actual-evaluate mode={name} enum={mode} render={w}x{h} output=2560x1440");
+        line.find("REBORN_PUBLIC_DLSS_SR actual-evaluate").is_some_and(|i|line[i..].trim()==expected)
+    }
+    pub(super) fn observe(&mut self,plan:&ProductLaunchPlan,line:&str)->Option<String>{
+        let lower=line.to_ascii_lowercase();
+        if lower.contains("upscale: fsr4 provider="){
+            let exact=lower.contains("provider=reborn public dlss sr")
+                &&lower.contains("provider_id=0x5245424f524e5301")
+                &&lower.contains("loader_dll=")&&lower.contains("reborn_native_dlss_sr_dx12.dll")
+                &&lower.contains(&plan.local.effect_blake3.to_ascii_lowercase());
+            if exact {self.identity=true;}
+            else if !self.refused {
+                self.refused=true;
+                return Some("Native product title selected a different upscaler identity; requested DLSS SR is not verified.".into());
+            }
+        }
+        if lower.contains("local-sr-provider-identity-changed")||lower.contains("fg316-distinct-sr-identity"){
+            if !self.refused {self.refused=true;
+                return Some("Native product local provider identity was refused in the title. No DLSS claim; restart or select another verified renderer.".into());
+            }
+        }
+        if Self::evaluation_matches(plan.request.quality,line){self.evaluated=true;}
+        if self.identity&&self.evaluated&&!self.noted&&!self.refused{
+            self.noted=true;
+            return Some("Actual title DLSS SR provider identity and requested startup evaluation verified. Frame generation status depends on actual F9 telemetry.".into());
+        }
+        None
+    }
+    pub(super) fn summary(&self,plan:&ProductLaunchPlan)->String{
+        let sr=if self.refused{"Requested product DLSS SR title proof was refused."}
+            else if self.identity&&self.evaluated{"Actual title DLSS SR identity and requested startup evaluation observed."}
+            else{"No exact requested title DLSS SR evaluation was observed; this run is not successful SR evidence."};
+        let fg=match plan.effective_fg{
+            ProductFrameGeneration::Off=>"FG startup does not request an owner; live enabling requires restart.",
+            ProductFrameGeneration::ExperimentalFsr3ReadyOff=>"FG startup requests a disabled compatible standby owner; actual in-game availability depends on its real F9/runtime admission.",
+            ProductFrameGeneration::ExperimentalFsr3SdkDefault2x=>"Experimental FSR FG requested; use actual F9 runtime status, not a display FPS multiplier.",
+        };
+        format!("{sr} {fg}")
+    }
+}
+
+fn alias_is_owned(raw:&str,approved:&str)->bool{
+    let unquote=|s:&str|s.trim().strip_prefix('"').and_then(|v|v.strip_suffix('"')).map(str::to_owned);
+    let (Some(raw),Some(approved))=(unquote(raw),unquote(approved))else{return false;};
+    key(std::path::Path::new(&raw))==key(std::path::Path::new(&approved))
+}
+fn replace_restart_quality(old:&str,alias:&str,scale:u8)->Result<String>{
+    parse_settings(old)?;
+    let mut alias_seen=false;let mut scale_seen=false;let mut out=String::new();
+    for raw in old.split_inclusive('\n'){
+        let trimmed=raw.trim_end_matches(['\r','\n']);
+        let suffix=&raw[trimmed.len()..];
+        let body=trimmed.trim_start_matches('\u{feff}');
+        let prefix=&trimmed[..trimmed.len()-body.len()];
+        if let Some((key,_))=setting_body(body).split_once('='){
+            match key.trim(){
+                "fsr4_dll_dir"=>{out.push_str(prefix);out.push_str(&format!("fsr4_dll_dir = {alias}"));out.push_str(suffix);alias_seen=true;continue;},
+                "render_scale"=>{out.push_str(prefix);out.push_str(&format!("render_scale = {scale}"));out.push_str(suffix);scale_seen=true;continue;},
+                _=>{}
+            }
+        }
+        out.push_str(raw);
+    }
+    ensure!(alias_seen&&scale_seen,"Owned DLSS settings lack exact alias/scale records; preserved");
+    Ok(out)
+}
+fn set_alias(old:&str,alias:&str)->Result<String>{
+    parse_settings(old)?; // reject duplicate keys before replacing
+    let mut out=String::new();let mut seen=false;
+    for raw in old.lines(){
+        if setting_body(raw).split_once('=').is_some_and(|(k,_)|k.trim()=="fsr4_dll_dir"){
+            out.push_str(&format!("fsr4_dll_dir = {alias}"));seen=true;
+        }else{out.push_str(raw);}
+        out.push('\n');
+    }
+    if !seen{out.push_str(&format!("fsr4_dll_dir = {alias}\n"));}
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn queued_startup_quality_changes_only_owned_alias_and_scale(){
+        let original="upscaler = fsr\r\ninternal_resolution = 1440p\r\nrender_scale = 50\r\nfsr4_dll_dir = old\r\n# keep me\r\ntexture_detail = 80\r\nunknown = x";
+        let changed=replace_restart_quality(original,"new",77).unwrap();
+        assert_eq!(changed,"upscaler = fsr\r\ninternal_resolution = 1440p\r\nrender_scale = 77\r\nfsr4_dll_dir = new\r\n# keep me\r\ntexture_detail = 80\r\nunknown = x");
+        assert!(replace_restart_quality("render_scale = 50","new",77).is_err());
+    }
+    #[test]
+    fn only_exact_own_menu_diagnostic_names_and_content(){
+        assert!(known_diagnostic(".enginehook/report.json").is_some());
+        assert!(known_diagnostic("VISE/vise.log").is_some());
+        assert!(known_diagnostic("VISE/vise-kelvaroq.log").is_some());
+        for name in ["VISE/other.log","VISE/plugins/a.asi","VISE/Vise.log","VISE/vise.log.exe"]{
+            assert!(known_diagnostic(name).is_none());
+        }
+        assert!(validate_own_diagnostic("VISE/vise.log",b"[INFO] loaded plugin 'reborn-settings.asi'").is_ok());
+        assert!(validate_own_diagnostic("VISE/vise.log",b"").is_ok());
+        assert!(validate_own_diagnostic("VISE/vise.log",b"MZ\0payload").is_err());
+        assert!(validate_own_diagnostic("VISE/vise-kelvaroq.log",b"title mapped: entry=kelvaroq_on_title_mapped").is_ok());
+        assert!(validate_own_diagnostic(".enginehook/report.json",b"{\"schema\":\"openrage-loader-report/1\",\"mods\":[]}").is_err());
+    }
+
+    #[test]
+    fn product_runtime_evaluation_is_exact_mode_and_extent() {
+        assert!(ProductRuntimeObservation::evaluation_matches(ProductQuality::Quality,
+            "REBORN_PUBLIC_DLSS_SR actual-evaluate mode=Quality enum=2 render=1706x960 output=2560x1440"));
+        assert!(!ProductRuntimeObservation::evaluation_matches(ProductQuality::Balanced,
+            "REBORN_PUBLIC_DLSS_SR actual-evaluate mode=Quality enum=2 render=1706x960 output=2560x1440"));
+        assert!(!ProductRuntimeObservation::evaluation_matches(ProductQuality::Quality,
+            "REBORN_PUBLIC_DLSS_SR mode-context-admitted-evaluation-pending code=0x00000001"));
+    }
+    #[test]
+    fn owned_alias_rejects_unrelated_provider() {
+        let alias="\"E:/Native/local-providers/distinct-sr-v1/sr\"";
+        assert!(alias_is_owned("\"e:/native/local-providers/distinct-sr-v1/sr\"",alias));
+        assert!(!alias_is_owned("\"E:/different/provider\"",alias));
+        let updated=set_alias("upscaler = fsr\nunknown = keep\nfsr4_dll_dir = \n",alias).unwrap();
+        assert_eq!(parse_settings(&updated).unwrap()["fsr4_dll_dir"],alias);
+        assert_eq!(parse_settings(&updated).unwrap()["unknown"],"keep");
+        assert!(set_alias("fsr4_dll_dir = \nfsr4_dll_dir = x\n",alias).is_err());
+    }
+    #[test]
+    fn logical_off_identity_is_never_replaced_by_effective_host_mode(){
+        use ProductFrameGeneration::*;
+        let request=ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality:ProductQuality::Performance,frame_generation:Off};
+        let verified=ProductQuality::Performance.profile(vec![Off,ExperimentalFsr3ReadyOff]);
+        let legacy=ProductQuality::Performance.profile(vec![Off]);
+        let cfg=NativeDisplayMode::Borderless;
+        assert_eq!(effective_fg_mode(request,std::slice::from_ref(&verified),true,cfg),ExperimentalFsr3ReadyOff);
+        assert_eq!(request.frame_generation,Off,"logical settings/revision identity must remain intact");
+        assert_eq!(effective_fg_mode(request,std::slice::from_ref(&verified),false,cfg),Off);
+        assert_eq!(effective_fg_mode(request,std::slice::from_ref(&legacy),true,cfg),Off);
+        assert_eq!(effective_fg_mode(request,std::slice::from_ref(&verified),true,NativeDisplayMode::Windowed),Off);
+    }
+    #[test]
+    fn only_explicit_new_candidate_review_can_add_auto_or_dynamic_flags(){
+        use ProductFrameGeneration::*;
+        for &pin in CANDIDATE_TEST_PRODUCT_PROFILES{
+            let legacy=CandidateTestProductPin{ready_off_test:false,auto_setting_test:false,dynamic_base_test:false,..pin};
+            assert_eq!(legacy.fg_review(ProductQuality::Performance,ExperimentalFsr3SdkDefault2x),CandidateFgReview::default());
+            let Some(&(quality,allowed))=pin.modes.first()else{continue};
+            let fixture=CandidateTestProductPin{ready_off_test:true,auto_setting_test:true,
+                dynamic_base_test:pin.pin.family()==ProviderFamily::Base,..pin};
+            assert_eq!(fixture.fg_review(quality,Off),CandidateFgReview::default());
+            let actual=fixture.fg_review(quality,ExperimentalFsr3ReadyOff);
+            assert_eq!(actual.auto_settings,allowed);
+            assert_eq!(actual.dynamic_base,allowed&&quality.family()==ProviderFamily::Base);
+        }
+    }
+    #[test]
+    fn ready_off_is_explicit_and_never_inferred_from_existing_test_pin(){
+        use ProductFrameGeneration::*;
+        assert!(!Off.needs_owner());
+        assert_eq!(Off.host_mode(),"off");
+        assert!(ExperimentalFsr3SdkDefault2x.needs_owner()&&ExperimentalFsr3ReadyOff.needs_owner());
+        assert_ne!(ExperimentalFsr3ReadyOff.host_mode(),ExperimentalFsr3SdkDefault2x.host_mode());
+        assert_eq!(ExperimentalFsr3ReadyOff.host_mode(),"sdk-default-diagnostic-2x-ready-off");
+        // Pure fixtures only: a future actual candidate can explicitly opt
+        // in without breaking this negative test. No actual pin is granted.
+        if let Some(&old)=CANDIDATE_TEST_PRODUCT_PROFILES.first(){
+            let unreviewed=CandidateTestProductPin{ready_off_test:false,auto_setting_test:false,dynamic_base_test:false,..old};
+            assert!(candidate_test_modes(unreviewed).iter().all(|p|!p.frame_generation_modes.contains(&ExperimentalFsr3ReadyOff)));
+            let fixture=CandidateTestProductPin{ready_off_test:true,..old};
+            assert!(candidate_test_modes(fixture).iter().any(|p|p.frame_generation_modes.contains(&ExperimentalFsr3ReadyOff)));
+        }
+    }
+    #[test]
+    fn exact_three_typed_profiles_and_experimental_fg_not_strict_mode() {
+        for (quality, scale, width, height) in [(ProductQuality::Performance,50,1280,720),
+            (ProductQuality::Balanced,59,1505,847),(ProductQuality::Quality,67,1706,960)] {
+            let req=ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,
+                frame_generation:ProductFrameGeneration::Off};
+            let p=quality.profile(vec![ProductFrameGeneration::Off]);
+            assert_eq!(req.temporal_alias(),("fsr",scale));
+            assert_eq!((p.output_width,p.output_height,p.render_width,p.render_height),(2560,1440,width,height));
+        }
+        for (wire,quality,scale,width,height) in [
+            ("dlaa",ProductQuality::Dlaa,100,2560,1440),
+            ("quality-custom-77",ProductQuality::QualityCustom77,77,1969,1107)] {
+            let req=serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
+                "upscaler":"dlss-sr","quality":wire,"frameGeneration":"off"})).unwrap();
+            let p=quality.profile(vec![ProductFrameGeneration::Off]);
+            assert_eq!(req.quality,quality);
+            assert_eq!(req.temporal_alias(),("fsr",scale));
+            assert_eq!((p.output_width,p.output_height,p.render_width,p.render_height),(2560,1440,width,height));
+        }
+        for quality in ["ultra-quality","native","77"] {
+            assert!(serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
+                "upscaler":"dlss-sr","quality":quality,"frameGeneration":"off"})).is_err());
+        }
+        for fg in ["2x","sdk-default-diagnostic-2x","dlss-fg", "strict-2x"] {
+            assert!(serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
+                "upscaler":"dlss-sr","quality":"performance","frameGeneration":fg})).is_err());
+        }
+        assert!(serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
+            "upscaler":"dlss-sr","quality":"quality","frameGeneration":"fsr3-sdk-default-2x"})).is_ok());
+        assert!(serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
+            "upscaler":"fsr4","quality":"quality","frameGeneration":"off"})).is_err());
+        assert!(APPROVED_PRODUCT_RUNTIME_PROFILES.is_empty());
+        assert!(reviewed_product_profiles(None,None).is_empty());
+    }
+}

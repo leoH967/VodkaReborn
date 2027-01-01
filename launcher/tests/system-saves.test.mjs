@@ -6,7 +6,7 @@ import { launcherScript, statements } from './launcher-source.mjs'
 import { t } from '../src/i18n.ts'
 
 const names = ['esc', 'tx', 'renderSetup', 'renderHardware', 'renderSetupRow', 'renderRuntimeRow', 'renderRuntimes',
-  'renderRuntimeBadgeHtml', 'runtimeDot', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
+  'renderRuntimeBadgeHtml', 'runtimeDot', 'renderNativeBaseInstall', 'installNativeBase', 'renderNativeSrPrivate', 'prepareNativeSrPrivate', 'refreshNativeSrPrivate', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
   'isBulkSetupFix', 'confirmSaveImport', 'confirmUseFolder', 'confirmSaveRestore', 'slotCount', 'saveDate']
 const functions = statements.filter(n => ts.isFunctionDeclaration(n) && names.includes(n.name.text))
 assert.equal(functions.length, names.length)
@@ -23,6 +23,8 @@ function fixture() {
     setupChecks: [check('ok', 'passed'), check('info', 'note'),
       { ...check('warn', 'driver'), detail: 'Version 550.12. Older than 555.55: update.', fix: 'Update' },
       { ...check('bad', 'problem'), admin: true, reboot: true, fix: 'Fix' }],
+    nativeSrPrivate: undefined, nativeSrChecking: false, isBusyProcess: () => false,
+    nativeBaseSetupAllowed: () => true, nativeBaseSetupRoot: () => '', nativeBaseInstalled: () => {}, flushPendingWrites: async () => {},
     setupResults: {}, icons: { search: '<i-search>', revert: '<i-revert>', refresh: '<i-refresh>' }, backendText: String, getLanguage: () => 'en',
     renderSetupGuide: check => check.guide ? `<details class="setup-guide" data-guide="${check.guide}"></details>` : '',
     t,
@@ -213,3 +215,70 @@ test('PC fixes wait for automatic install cleanup only when taking the installat
   await s.reviewSetupChange('pagefile', false)
   assert.deepEqual(calls, ['pc_setup_preview pagefile', 'pc_setup_apply pagefile'])
 })
+
+
+test('Native base install stays in existing System > Runtimes, uses explicit folder and backend consent', async () => {
+  const s = fixture()
+  assert.match(s.renderNativeBaseInstall(), /data-action="install-native-base"[^>]*disabled/)
+  s.config.paths.gameDir = 'D:/Game'
+  assert.doesNotMatch(s.renderNativeBaseInstall(), /data-action="install-native-base"[^>]*disabled/)
+  assert.match(s.renderNativeBaseInstall(), /data-link="native-base-agility-license"/)
+  assert.match(s.renderNativeBaseInstall(), /data-link="native-base-storage-license"/)
+  assert.match(s.renderNativeBaseInstall(), /data-link="native-sr-amd-license"/)
+  assert.match(s.renderRuntimes(), /Native prerequisites/)
+  assert.doesNotMatch(s.renderNativeBaseInstall(), /data-process=|data-runtime=/)
+  const calls = [], adopted = []
+  s.updateChrome = s.renderPane = s.setNotice = () => {}
+  s.open = async () => 'E:/Native'
+  s.invoke = async (cmd, args) => {
+    calls.push([cmd, JSON.parse(JSON.stringify(args))])
+    return {root:'E:/Native',alreadyInstalled:false}
+  }
+  s.nativeBaseInstalled = root => adopted.push(root)
+  s.setupBusy = 'other'
+  await s.installNativeBase()
+  assert.equal(calls.length, 0)
+  s.setupBusy = null
+  await s.runSetupAction('install-native-base')
+  assert.deepEqual(calls, [['install_native_base', {root:'E:/Native'}]])
+  assert.deepEqual(adopted, ['E:/Native'])
+  assert.equal(s.setupBusy, null)
+  assert.equal(s.runtimeProgress, undefined)
+  // Backend OS dialog canceled: never adopt folder or persist acceptance.
+  s.invoke = async () => null
+  await s.installNativeBase()
+  assert.deepEqual(adopted, ['E:/Native'])
+  s.open = async () => null
+  s.invoke = async () => { throw new Error('unexpected IPC') }
+  await s.installNativeBase()
+  assert.deepEqual(adopted, ['E:/Native'])
+  s.nativeBaseSetupAllowed = () => false
+  assert.match(s.renderNativeBaseInstall(), /data-action="install-native-base"[^>]*disabled/)
+})
+
+test('private SR remains opt-in and never passes consent or activation through IPC', async () => {
+  const s = fixture()
+  assert.match(s.renderNativeSrPrivate(), /data-action="prepare-native-sr-private"[^>]*disabled/)
+  assert.match(s.renderNativeSrPrivate(), /data-link="native-sr-nvidia-license"/)
+  assert.match(s.renderNativeSrPrivate(), /data-link="native-sr-amd-license"/)
+  s.nativeSrPrivate = { reviewEnabled: true, phase: 'review', managedProviderApproved: false, detail: 'Review personally' }
+  assert.doesNotMatch(s.renderNativeSrPrivate(), /data-action="prepare-native-sr-private"[^>]*disabled/)
+  const calls = []
+  s.updateChrome = s.renderPane = s.setNotice = () => {}
+  s.invoke = async (cmd, args) => {
+    calls.push([cmd, JSON.parse(JSON.stringify(args))])
+    return { reviewEnabled: true, phase: 'prepared', detail: 'CPU fixture only', managedProviderApproved: false }
+  }
+  s.runtimeBusy = true
+  await s.prepareNativeSrPrivate()
+  assert.equal(calls.length, 0)
+  s.runtimeBusy = false
+  await s.prepareNativeSrPrivate()
+  assert.deepEqual(calls, [['prepare_native_sr_private', { larpExe: '/install/vodka-reborn.exe' }]])
+  assert.equal(s.setupBusy, null)
+  assert.equal(s.nativeSrPrivate.managedProviderApproved, false)
+  const html = s.renderNativeSrPrivate()
+  assert.match(html, /Local build prepared, not game-tested/)
+  assert.doesNotMatch(html, /data-runtime=|data-process=/)
+})
+

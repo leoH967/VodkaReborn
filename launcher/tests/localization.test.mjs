@@ -30,6 +30,24 @@ const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 const languages = LAUNCHER_LANGUAGES.map(([code]) => code).filter(code => !['en', 'auto'].includes(code))
 globalThis.document = { documentElement: {} }
 
+test('the known Native title-version notice uses product branding without renaming raw diagnostic identifiers', async () => {
+  const hash='0123456789abcdef'.repeat(4)
+  const known='Reviewed title (BLAKE3 '+'a'.repeat(64)+')'
+  const raw=`EngineHook does not know this version of the game: its program file has BLAKE3 ${hash}. It works with ${known}`
+  for(const code of ['en',...languages]){
+    await setLanguage(code,null)
+    const message=backendText(raw)
+    assert.equal(message,t('Vodka Reborn Native does not support this game version. Program BLAKE3: {0}. Supported versions: {1}.',hash,known))
+    assert.equal(backendText('Error: '+raw),message)
+    assert.ok(message.includes(hash)&&message.includes(known))
+    assert.ok(!message.includes('EngineHook'))
+    assert.equal(backendText('# EngineHook frame log, format 2'),'# EngineHook frame log, format 2')
+    assert.equal(backendText('licenses/EngineHook/LICENSE'),'licenses/EngineHook/LICENSE')
+    assert.equal(backendText('enginehook.exe'),'enginehook.exe')
+  }
+  await setLanguage('en',null)
+})
+
 test('the RTSS crash notice uses the translated Play card text', async () => {
   const lines = [
     'RivaTuner Statistics Server (RTSS) hooked into DLSS Frame Generation and caused the crash.',
@@ -837,8 +855,78 @@ function titleChoiceLabels(settings) {
   return [...settings.matchAll(/\bc\(\s*"([^"]+)",/g)].map(([, value]) => format(value))
 }
 
+// Global Native renderer controls and optional warmup messages.
+// Conditional t()/tx() operands and assembled runtime status messages can
+// escape the literal scan below. Require genuine localized copy for these too.
+const nativeRendererMessages = [
+  "Native settings",
+  "Play Classic",
+  "VIrage currently benchmarks Classic. Select Classic in the Native tab to run VIrage.",
+  "This selects the renderer used by Play throughout the launcher. Classic settings are kept separate.",
+  "Highly experimental. Expect bugs, graphical glitches and possible crashes. Use Classic for a more stable experience.",
+  "Prewarm shaders & pipelines (standard)",
+  "Precompile all known shaders & pipelines",
+  "Update Native renderer",
+  "Restore previous Native renderer",
+  "Restore the previous verified renderer. Converted data, saves and settings are kept.",
+  "Previous Native renderer restored",
+  "This optional longer pass verifies your existing converted data without rebuilding or changing your graphics settings, then warms all known static shaders and applicable recorded pipelines for this verified renderer. It reports actual complete or partial coverage. You can stop it and keep successful cached work; future dynamic combinations can still compile.",
+  "Start full-known precompile",
+  "Applies any explicitly changed Native graphics choices, checks and reuses prepared data, then precompiles known shaders and pipelines with the selected renderer. Ordinary prewarm can repair stale converted data. New combinations can still compile during gameplay.",
+  "Prewarm",
+  "The verified runtime is installed alongside your current one. Existing converted data is verified read-only; stale stores refuse this update instead of being rebuilt. Shaders may need to warm up again. Your existing runtime remains selected until verification succeeds.",
+  "Press F10 in Native to change its graphics settings.",
+  "Native runtime",
+  "Use standard prewarm or the optional full-known precompile (when supported) in Native settings.",
+  "Verifying and staging pinned Native runtime",
+  "Classic saves",
+  "Classic mods",
+  "Prewarm shaders & pipelines",
+  "Apply pending graphics choices separately first.",
+  "Optional comprehensive known-shader and pipeline pass. Verifies existing converted data without rebuilding it; future dynamic combinations may still compile.",
+]
+
+test('Native experimental warning is localized and shown before selection or preparation', async () => {
+  const warning = 'Highly experimental. Expect bugs, graphical glitches and possible crashes. Use Classic for a more stable experience.'
+  // Exercise the actual rendering functions, without requesting a backend status
+  // or fabricating an available Native runtime.
+  const wanted = ['nativeSelected', 'rendererChoice', 'option', 'nativeHome', 'dlssPickerValue', 'showConfiguredNativeProduct', 'explicitStockTransition', 'configuredNativeProduct', 'nativeProductTuple', 'extendedNativeProductQuality']
+  const source = statements.filter(node => ts.isFunctionDeclaration(node) && wanted.includes(node.name?.text))
+  assert.equal(source.length, wanted.length)
+  const script = launcherScript(source.map(node => node.getText().replace(/^export /, '')).join('\n') + '\nnativeHome')
+  const context = {
+    config: {}, chosen: false, busy: () => false, status: null, dlssRequested: false, candidateSelection: null, candidateTest: false, nativePendingDraft: null, nativeDraftState: 'none',
+    options: { root: 'D:\\Reborn-Native', resolution: '1440p', upscaler: 'fsr4', renderScale: 50, allowLowMemorySmoke: false },
+    privateFgDisplayPreference: 'borderless',
+    tx: text => esc(t(text)), esc,
+  }
+  const render = runInNewContext(script, context)
+  try {
+    for (const lang of ['en', ...languages]) {
+      await setLanguage(lang, null)
+      const note = '<li role="note"><strong>' + esc(t('Native')) + ': </strong>' + esc(t(warning)) + '</li>'
+      if (lang !== 'en') assert.notEqual(t(warning), warning, lang)
+      context.chosen = false
+      const before = render()
+      assert.ok(before.includes(note), lang + ' before selection')
+      assert.ok(before.includes('data-renderer="native" aria-pressed="false"'), lang)
+      assert.ok(!before.includes('id="eh-prepare"'), lang)
+      context.chosen = true
+      const selected = render()
+      assert.ok(selected.includes('data-renderer="native" aria-pressed="true"'), lang)
+      assert.ok(selected.indexOf(note) >= 0 && selected.indexOf(note) < selected.indexOf('id="eh-prepare"'), lang + ' before preparation')
+      assert.equal(selected.split(note).length, 2, lang + ' one warning')
+      assert.ok(selected.includes('id="eh-fg-display"') && selected.includes('<option value="borderless" selected>'), lang + ' private FG first display choice')
+      assert.ok(selected.includes('<option value="dlss-sr">'+esc(t('NVIDIA DLSS Super Resolution'))+'</option>'), lang + ' ordinary DLSS choice visible before backend selection')
+    }
+  } finally {
+    await setLanguage('en', null)
+  }
+})
+
 function requiredMessages() {
   const required = new Set([...advancedGroups, ...Object.values(runtimeHighlights)])
+  for (const key of nativeRendererMessages) required.add(key)
   for (const section of Object.values(groups)) for (const [label] of section) required.add(label)
   const stats = new ShaderStats()
   required.add(stats.label)
@@ -925,7 +1013,7 @@ function requiredMessages() {
 
 test('startup recovery renders localized notices and opens only the relevant destination', async () => {
   const names = [
-    'refineFailureNotice', 'setNotice', 'renderNotice', 'renderNoticeActions', 'runAction', 'normalizeTab', 'selectTab', 'refreshRuntimes', 'selectSettingsSection',
+    'refineFailureNotice', 'setNotice', 'renderNotice', 'renderNoticeActions', 'runAction', 'normalizeTab', 'selectTab', 'refreshRuntimes', 'selectSettingsSection', 'nativeSelected',
     'pickPath', 'wireEvents', 'handleBindingClick', 'handleBindingChange', 'handleBindingRange', 'createLogRowElement', 'formatPlainLog',
   ]
   const functions = statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
@@ -944,7 +1032,7 @@ test('startup recovery renders localized notices and opens only the relevant des
     }
   }
   const state = {
-    primaryTab: () => state.tab, subTabs: {}, navigate: () => false,
+    primaryTab: () => state.tab, subTabs: {}, navigate: () => false, chosen: false,
     Element, capturedButton: null, drawSettingsTabContent() {}, settingsTab: "keybinds", async refreshPcChecks() {}, updateSystemBadge() {},
     app: { addEventListener(type, handler) { handlers[type] = handler } },
     document: {
@@ -1081,6 +1169,8 @@ test('startup recovery renders localized notices and opens only the relevant des
     capture.mousedown({ target: new Element(), button: 0, preventDefault: () => assert.fail('hidden capture') })
     assert.equal(state.capturingBind, null)
     assert.deepEqual(calls.splice(0), action === 'notice-open-setup' ? ['runtime_status', 'tab-System'] : [])
+    assert.equal(state.tab, action === 'notice-open-setup' ? 'System' : 'Settings')
+    if (action === 'notice-open-graphics') assert.equal(state.settingsTab, 'graphics')
   }
   state.selection = 'F:/supported'
   await state.runAction(show('gameBuild'))
@@ -1370,6 +1460,10 @@ test('catalogs cover launcher controls, messages and runtime descriptions', asyn
   for (const code of languages) {
     const catalog = (await import('../src/locales/' + code + '.ts')).default
     assert.deepEqual(required.filter(key => !Object.hasOwn(catalog, key) || !catalog[key].trim()), [], code)
+    for (const key of nativeRendererMessages) {
+      assert.notEqual(catalog[key], key, code + ' untranslated Native renderer message ' + key)
+      assert.equal(typeof catalog[key], 'string', code + ' missing Native renderer message ' + key)
+    }
     assert.equal(catalog['Vodka Reborn'], 'Vodka Reborn', code)
     const websiteTitle = 'Open the official Vodka Reborn website (GitHub)'
     assert.notEqual(catalog['Official website'], 'Official website', code)

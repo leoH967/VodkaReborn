@@ -82,7 +82,7 @@ fn empty_config_has_the_windows_wire_defaults() {
         "launch": {
             "console": "series-s", "resolution": "default", "skipIntro": true,
             "streamBudget": null, "cardBudget": null, "keptMipsMb": null,
-            "ultimateEdition": false, "viceCityPack": false,
+            "ultimateEdition": false, "viceCityPack": false, "trophies": false,
             "dlssPreset": "default", "rrPreset": "auto", "dlssInt8": "off", "pathTracing": "off", "rt": "hardware", "mipBias": null,
             "subrenderWorkers": 0, "lazyPipelines": false, "prepareMode": "full",
             "hidePipelineBanner": false, "autoMinimize": true, "settingsOverlay": false, "autoRuntimes": true,
@@ -254,7 +254,7 @@ fn launcher_palettes_and_legacy_colors_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = Config::default();
     for preset in [
-        "ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk",
+        "ember", "obsidian", "void", "paper", "vice", "ocean", "leonida", "zinc", "chalk",
     ] {
         config.theme.preset = preset.into();
         config.save(dir.path()).unwrap();

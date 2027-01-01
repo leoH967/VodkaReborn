@@ -1,0 +1,23 @@
+.hotkeys-page { display:grid; gap:14px; color:var(--fg); }
+#canvas .settings-workspace.hotkeys-view .settings-layout { grid-template-columns:minmax(0,1fr); }
+.settings-workspace.hotkeys-view .inspector, .settings-workspace.hotkeys-view #vram-card { display:none; }
+.hk-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px; }
+.hk-header h2 { margin:0 0 5px; font-size:1.15em; }
+.hk-header .setting-desc { margin:0; color:var(--soft); max-width:64ch; }
+.hk-switch, .hk-footer-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.hk-switch button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.hk-warning { margin:0; padding:11px 14px; border:1px solid color-mix(in srgb,var(--warn) 35%,transparent); border-radius:var(--r); background:color-mix(in srgb,var(--warn) 9%,transparent); color:var(--fg); overflow-wrap:anywhere; }
+.hk-list { display:grid; border:1px solid color-mix(in srgb,var(--soft) 15%,transparent); border-radius:var(--r); overflow:hidden; }
+.hotkey-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid color-mix(in srgb,var(--soft) 13%,transparent); }
+.hotkey-row:last-child { border-bottom:none; }
+.hotkey-row.is-edited { box-shadow:inset 3px 0 0 var(--accent); background:color-mix(in srgb,var(--accent) 5%,transparent); }
+.hotkey-row .setting-desc { margin:4px 0 0;color:var(--soft); }
+.hk-row-note { margin:5px 0 0; color:var(--warn); font-size:.85em; }
+.hk-input { display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+.hk-current-key { display:inline-flex; align-items:center; justify-content:center; min-width:10ch; min-height:2em; max-width:18ch; padding:6px 9px; border:1px solid color-mix(in srgb,var(--soft) 20%,transparent); border-radius:calc(var(--r) * .55); background:color-mix(in srgb,var(--soft) 8%,transparent); font-weight:600; text-align:center; overflow-wrap:anywhere; }
+.hk-current-key.is-unassigned { color:var(--soft); font-weight:400; }
+.hk-input button { min-width:7ch; }
+.hk-footer { display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; padding:10px 0 4px; }
+.hk-footer [role="status"] { flex-basis:100%; margin:0; color:var(--soft); }
+.hotkeys-page button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:780px) { .hotkey-row { grid-template-columns:1fr; } .hk-input { justify-content:flex-start; } }

@@ -14,16 +14,19 @@ use tempfile::NamedTempFile;
 use zip::ZipArchive;
 
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
+// Native base's pinned original FidelityFX source archive can include more
+// than its signed runtime binaries. Keep a separate bounded local limit.
+const MAX_NATIVE_BASE_ARCHIVE: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_MEMBER: u64 = 192 * 1024 * 1024;
 const NR_DLL: &str = "nvngx_dlssnr.dll";
 // Only the pinned NR archive and its two known DLLs need higher limits.
-const NR_ARCHIVE_SIZE: u64 = 745_405_590;
+const NR_ARCHIVE_SIZE: u64 = 745_490_876;
 const NR_MAX_MEMBER: u64 = 276_162_560;
 
 #[cfg(windows)]
 const NR_ARCHIVE: Source = Source::Archive {
-    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
-    pin: Some("ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4"),
+    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.19/dlss-unlocked-standalone-NR-v0.10.19.zip",
+    pin: Some("2c5d94248d5e6eee81caba897c8b6f5c70cc4aec56fd77fbe132baf7bd6755c6"),
 };
 
 struct Member {
@@ -75,7 +78,9 @@ impl Package {
     }
 
     fn download_limit(&self) -> u64 {
-        if self.is_nr() {
+        if self.id == "native-base" {
+            MAX_NATIVE_BASE_ARCHIVE
+        } else if self.is_nr() {
             NR_ARCHIVE_SIZE
         } else {
             MAX_DOWNLOAD
@@ -108,18 +113,18 @@ const PACKAGES: &[Package] = &[
     },
     Package {
         id: "sdl",
-        title: "SDL3 3.4.20",
+        title: "SDL3 3.4.22",
         detail: "Window and controller support.",
         folder: "",
         source: Source::Archive {
-            url: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20-win32-x64.zip",
-            pin: None,
+            url: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip",
+            pin: Some("274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417"),
         },
         members: &[
             Member::new(
                 "SDL3.dll",
                 "SDL3.dll",
-                "66844F10251CC1C10619ED5D8E4E3224F564900EE6D69BA87D63DE782ADDAE40",
+                "6CFFCF8ABEA2D0368AC7685E1E9BDF02A4F8D02BC33F623801F5898DE70C9AA1",
             ),
             Member::new(
                 "sdl3-license.txt",
@@ -630,6 +635,28 @@ fn download(
     };
     tauri::async_runtime::block_on(batch.cancel.run_until_cancelled(transfer))
         .context(InstallCancelled)?
+}
+
+/// Use the existing runtime downloader, limits, progress and archive hash
+/// verifier for fixed Native base inputs. No arbitrary URL accepted over IPC.
+pub(crate) fn native_base_archive(
+    app: &AppHandle, dir: &Path, title: &'static str, url: &'static str,
+    pin: &'static str, batch: &InstallBatch,
+) -> Result<NamedTempFile> {
+    let package = Package {
+        id: "native-base", title, detail: "", folder: "",
+        source: Source::Archive { url, pin: Some(pin) }, members: &[],
+    };
+    let client = Client::builder().https_only(true)
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .user_agent("Vodka Reborn Native prerequisite setup").build()?;
+    let report = |message: &str, bytes, total| progress(app, &package, message, bytes, total);
+    let mut file = download(report, &client, &package, dir, url, title, batch)?;
+    progress(app, &package, "Verifying Native prerequisite archive", 0, None);
+    verify(&hash(&mut file, package.download_limit())?, pin, title)?;
+    file.seek(SeekFrom::Start(0))?;
+    Ok(file)
 }
 
 fn stage(mut source: impl Read, parent: &Path, member: &Member) -> Result<NamedTempFile> {

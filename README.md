@@ -29,7 +29,7 @@ Both themes include two 4K wallpapers, matching icons, animated navigation and a
 
 | Feature | What it does |
 | --- | --- |
-| **Full path tracing (VIPT)** | Optional path-traced lighting and reflections, based on VIPT 0.3.4. |
+| **Full path tracing (VIPT)** | Optional path-traced lighting, shadows and reflections, powered by VIPT 0.4.0. |
 | **Adaptive Neural Rendering** | Dynamically adjusts NR resolution within your chosen range to target a frame rate. |
 | **DLSS & frame generation** | DLSS Super Resolution, Ray Reconstruction and supported frame generation options, plus FSR and XeSS alternatives. |
 | **HDR & colour controls** | Original HDR10, RenoDX HDR, Reinhard and Filmic tone mapping; adjustable yellow tint reduction. |
@@ -86,7 +86,7 @@ Vodka Reborn is an independent fork of [VODKA by skuza](https://git.gtahub.st/sk
 
 ## License and credits
 
-- **[VIPT](https://github.com/noasden/VIPT)** by noasden (GPL-3.0), version 0.3.4: the optional full path-tracing implementation, shaders and original path-tracing controls. See [upstream documentation](docs/VIPT-upstream.md), [rebuild script](scripts/vipt-shaders.ps1) and [Reborn release notes](docs/REBORN-RELEASE-1.0.0.md).
+- **[VIPT](https://github.com/noasden/VIPT)** by noasden (GPL-3.0), version 0.4.0: the optional full path-tracing engine and shaders, statically integrated into Reborn with its existing controls. See [integration and source attribution](docs/VIPT-0.4.0-integration.md); the previous 0.3.4 integration remains documented [here](docs/VIPT-upstream.md).
 
 Vodka Reborn is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6).
 

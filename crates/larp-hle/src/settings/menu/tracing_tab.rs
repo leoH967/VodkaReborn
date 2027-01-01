@@ -4,7 +4,7 @@
 
 use super::*;
 use super::change::Steps;
-use super::pathtracing::{DLAA_MOST, LOOKS, PICTURES, VERSION, large, launcher, line_of, look, picture, relaunch};
+use super::pathtracing::{DLAA_MOST, LOOKS, PICTURES, large, launcher, line_of, look, picture, relaunch};
 use larp_gpu::path_tracing::{self as tracing_, PROFILES, TAKEN};
 use larp_overlay::settings::{Control, Info, Setting};
 
@@ -52,8 +52,8 @@ pub(super) fn words(line: Line) -> (&'static str, &'static str) {
 pub(super) fn visible(s: &State, line: Line) -> bool {
     match line {
         Line::Relaunch => launcher().is_some(),
-        Line::Look => look().is_some(),
-        Line::Taken(i) => option(s, TAKEN[i as usize].0).is_some(),
+        Line::Look => look().is_some(), Line::Once => !tracing_::using_vipt040(),
+        Line::Taken(i) => !tracing_::using_vipt040() && option(s, TAKEN[i as usize].0).is_some(),
         _ => true,
     }
 }
@@ -142,7 +142,7 @@ pub(super) fn info(s: &State, line: Line) -> Info {
     match line {
         Line::Power => {
             info.notice = status.hindered.map(str::to_owned);
-            info.facts = vec![fact("Applies", "Now"), fact("Version", VERSION)];
+            info.facts = vec![fact("Applies", "Now"), fact("Version", tracing_::version())];
         }
         Line::Split => info.facts = vec![fact("Applies", "Now")],
         Line::Profile => {

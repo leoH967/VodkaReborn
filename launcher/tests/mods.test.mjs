@@ -125,7 +125,7 @@ test('Mods safely renders every language and keeps file actions tied to their or
   for (const [language] of LAUNCHER_LANGUAGES.slice(1)) {
     await setLanguage(language)
     const html = renderMods(fixture(), 'other', false, false)
-    assert.ok(html.includes(t('Native mods')))
+    assert.ok(html.includes(t('Classic mods')))
     assert.ok(html.includes(t('Inactive')))
     assert.ok(html.includes(t('Live reload is off.')))
     assert.ok(html.includes('LARP_NO_MODS=1'))
@@ -158,7 +158,7 @@ test('busy state prevents changes but leaves browsing and refresh available', ()
   assert.match(html, /data-action="mods-clear" disabled/)
   assert.match(html, /data-action="mods-browse" disabled/)
   assert.match(html, /data-action="mods-refresh">/)
-  assert.match(renderMods({ ...list, vise: null, mods: [] }, '', false, false), /No native mods found/)
+  assert.match(renderMods({ ...list, vise: null, mods: [] }, '', false, false), /No Classic mods found/)
 })
 
 test('mod profile buttons escape names, highlight one selection and respect locks', () => {

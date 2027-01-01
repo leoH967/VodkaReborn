@@ -13,14 +13,15 @@ use crate::{Launcher, config::{Config, Theme}, settings};
 pub(crate) enum ThemeIcon {
     Tidal,
     Obsidian,
+    Void,
 }
 
 impl ThemeIcon {
     pub(crate) fn for_theme(theme: Option<&Theme>) -> Self {
-        if theme.is_none_or(|theme| theme.preset == "obsidian") {
-            Self::Obsidian
-        } else {
-            Self::Tidal
+        match theme.map(|theme| theme.preset.as_str()) {
+            Some("void") => Self::Void,
+            None | Some("obsidian") => Self::Obsidian,
+            _ => Self::Tidal,
         }
     }
 
@@ -28,6 +29,7 @@ impl ThemeIcon {
         let rgba = match self {
             Self::Tidal => include_bytes!("../../../icons/tidal.rgba"),
             Self::Obsidian => include_bytes!("../../../icons/obsidian.rgba"),
+            Self::Void => include_bytes!("../../../icons/void.rgba"),
         };
         Image::new(rgba, 64, 64)
     }
@@ -36,6 +38,7 @@ impl ThemeIcon {
         match self {
             Self::Tidal => ("tidal-r2.ico", include_bytes!("../../../icons/tidal.ico")),
             Self::Obsidian => ("obsidian-r2.ico", include_bytes!("../../../icons/obsidian.ico")),
+            Self::Void => ("void-r1.ico", include_bytes!("../../../icons/void.ico")),
         }
     }
 
@@ -44,7 +47,8 @@ impl ThemeIcon {
         // and the taskbar. Cache one process-owned handle per theme.
         static TIDAL: OnceLock<Option<usize>> = OnceLock::new();
         static OBSIDIAN: OnceLock<Option<usize>> = OnceLock::new();
-        let cache = match self { Self::Tidal => &TIDAL, Self::Obsidian => &OBSIDIAN };
+        static VOID: OnceLock<Option<usize>> = OnceLock::new();
+        let cache = match self { Self::Tidal => &TIDAL, Self::Obsidian => &OBSIDIAN, Self::Void => &VOID };
         let Some(icon) = *cache.get_or_init(|| {
             let (_, bytes) = self.asset();
             let entry = bytes[6..].chunks_exact(16).take(7)
@@ -100,3 +104,30 @@ fn sync_shortcut(app: &AppHandle) -> Result<()> {
     let icon = ThemeIcon::for_theme(config.as_ref().map(|config| &config.theme));
     super::shortcut::set_launcher_icon(&path, &exe, || icon.shortcut_asset(&state.base))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_material_has_a_distinct_complete_window_and_shortcut_icon() {
+        for (preset, expected) in [("ember", ThemeIcon::Tidal), ("obsidian", ThemeIcon::Obsidian), ("void", ThemeIcon::Void)] {
+            let theme = Theme { preset: preset.into(), colors: Default::default() };
+            let icon = ThemeIcon::for_theme(Some(&theme));
+            assert!(icon == expected);
+            let (_, ico) = icon.asset();
+            assert_eq!(u16::from_le_bytes([ico[4], ico[5]]), 7);
+            for size in [16u8, 24, 32, 48, 64, 128, 0] {
+                let entry = ico[6..].chunks_exact(16).take(7).find(|e| e[0] == size && e[1] == size).unwrap();
+                let length = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
+                let offset = u32::from_le_bytes(entry[12..16].try_into().unwrap()) as usize;
+                assert!(length > 0 && ico.get(offset..offset + length).is_some());
+            }
+        }
+        assert!(ThemeIcon::for_theme(None) == ThemeIcon::Obsidian);
+        let (name, _) = ThemeIcon::Void.asset();
+        assert_eq!(name, "void-r1.ico");
+        assert_eq!(include_bytes!("../../../icons/void.rgba").len(), 64 * 64 * 4);
+    }
+}
+

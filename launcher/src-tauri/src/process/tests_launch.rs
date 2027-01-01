@@ -869,6 +869,7 @@ const OPTIONAL_OVERRIDES: &[&str] = &[
     "LARP_ONE_QUEUE",
     "LARP_HEAP_DIRECT",
     "LARP_OBJECT_DIRECT",
+    "LARP_NAME_OBJECTS",
 ];
 
 /// Every `"LARP_*"` key literal in `prepare_command`'s source, so a key added there later

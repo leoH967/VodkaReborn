@@ -286,7 +286,7 @@ fn changing_the_launcher_icon_preserves_arguments_and_other_shortcuts() {
     let before = std::fs::read(&elsewhere).unwrap();
     set_launcher_icon(&elsewhere, &exe, || panic!("A foreign shortcut must be ignored")).unwrap();
     assert_eq!(std::fs::read(&elsewhere).unwrap(), before);
-    for name in ["tidal.ico", "obsidian.ico"] {
+    for name in ["tidal.ico", "obsidian.ico", "void.ico"] {
         let icon = dir.path().join(name);
         set_launcher_icon(&path, &exe, || Ok(icon.clone())).unwrap();
         with_link(|link, file| {

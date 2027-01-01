@@ -40,6 +40,7 @@ use crate::list::{WorkerSlot, pack_owner, unpack_owner};
 use super::{Shader, headroom};
 use super::host::{GraphicsState, HostPipeline};
 
+mod hot;
 mod prebind;
 
 /// Startup preload priority tiers for graphics pipelines kept resident in RAM.
@@ -685,6 +686,9 @@ impl Pending {
                 &KEPT_FOR_DRAWS
             };
             kept.fetch_add(u64::from(made.is_some()), Ordering::Relaxed);
+            if keep_preload && made.is_some() && self.asked.load(Ordering::Relaxed) == u64::MAX {
+                hot::note_kept(self.key());
+            }
             if self.drawn.enabled && let Some(pipeline) = &made {
                 index_pipeline_name(&pipeline.name);
             }
@@ -1960,7 +1964,9 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
             && preload_floor_for(preload_no_depth_mode(), TIER_DRAWN).is_some()
             && (!prior_draws().is_empty() || !prior_quads().is_empty());
         let predict_list = plan.cuts || (plan.siblings && !prior_draws().is_empty());
-        if lazy && !replay_drawn && !predict_list {
+        let hot_replay = lazy && preload_floor_for(preload_no_depth_mode(), TIER_DRAWN).is_some()
+            && hot::init(prior_draws());
+        if lazy && !replay_drawn && !predict_list && !hot_replay {
             set_worker_phase(&HOLD, true);
             tracing::info!(drawn = prior_draws().len(), "pipelines: selective startup for lazy compilation");
             progress(baseline);
@@ -2012,15 +2018,18 @@ fn select_lazy(
     history: Option<(&HashSet<String>, &HashSet<String>)>,
     siblings: &HashSet<String>,
     predict_cuts: bool,
+    hot_enabled: bool,
+    hot_match: impl Fn(&str) -> bool,
 ) {
     let mut cuts = 0;
     list.retain(|record| {
         if record.shaders.is_empty() || matches!(record.shaders.as_slice(), [only] if only.0 == "compute") {
             return false;
         }
-        if history.is_some() || !siblings.is_empty() {
+        if history.is_some() || !siblings.is_empty() || hot_enabled {
             let key = record.key();
-            if siblings.contains(&key) || history.is_some_and(|(drawn, quads)| drawn_history(&key, drawn, quads).0) {
+            if (hot_enabled && (hot_match(&key) || hot_match(&quad_key(&key)))) || siblings.contains(&key)
+                || history.is_some_and(|(drawn, quads)| drawn_history(&key, drawn, quads).0) {
                 return true;
             }
         }
@@ -2065,14 +2074,29 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
         }
         let predict = (plan.cuts || plan.siblings)
             && prediction_room(avail_memory_headroom(), crate::cardmem::fresh_figures());
-        if lazy && !replay_drawn && !predict {
+        if lazy && !replay_drawn && !predict && !hot::active() {
             tracing::info!("pipelines: skipped prediction replay for lack of memory headroom");
             return;
         }
-        let mut list = super::created::list();
+        let profile_only = lazy && !replay_drawn && !predict && hot::active();
+        let (mut list, count) = if profile_only {
+            let (mut list, count) = super::created::selected_list(|key| {
+                hot::contains(key) || hot::contains(&quad_key(key))
+            });
+            // Most expensive prior stalls appear first; this is only a small
+            // selected list, not a sort or second full copy of all records.
+            list.sort_by_cached_key(|record| {
+                let key = record.key();
+                hot::rank(&key).min(hot::rank(&quad_key(&key)))
+            });
+            (list, count)
+        } else {
+            let list = super::created::list();
+            let count = list.len();
+            (list, count)
+        };
         let with_variant = prior_quads();
         let drawn_keys = prior_draws();
-        let count = list.len();
         let siblings = if predict && plan.siblings {
             super::created::sibling_keys(&list, drawn_keys, SIBLING_LIMIT)
         } else {
@@ -2084,7 +2108,9 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
         // neither a container nor a shared Pending for the entire session.
         let mut containers = if lazy {
             let history = replay_drawn.then_some((drawn_keys, with_variant));
-            select_lazy(&mut list, history, &siblings, predict && plan.cuts);
+            if !profile_only {
+                select_lazy(&mut list, history, &siblings, predict && plan.cuts, hot::active(), hot::contains);
+            }
             let hashes = list.iter().flat_map(|record| record.shaders.iter().map(|(_, h)| h.as_str())).collect();
             super::created::selected_containers(&hashes)
         } else {
@@ -2154,6 +2180,9 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
         if lazy {
             for p in resolved {
                 let (_, variant) = drawn_history(p.key(), drawn_keys, with_variant);
+                // In a profile-only replay, a prior masked sibling is not
+                // another prediction unless its exact key also stalled.
+                let variant = variant && (!profile_only || hot::contains(&quad_key(p.key())));
                 enqueue(p, variant);
             }
         } else if with_variant.is_empty() {
@@ -2172,6 +2201,7 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
         tracing::info!(
             listed = count,
             drawn_only = lazy && replay_drawn && !predict,
+            profile_only,
             related_preloads,
             selected,
             stored_shaders,
@@ -2390,6 +2420,7 @@ pub fn wait_until_all_made() {
         kept_compute = KEPT_COMPUTE.load(Ordering::Relaxed),
         preload_ram_skipped = PRELOAD_RAM_SKIPPED.load(Ordering::Relaxed),
         kept_preloaded = KEPT_PRELOADED.load(Ordering::Relaxed),
+        kept_hot_preloaded = hot::kept(),
         cut_preloads = CUTS.load(Ordering::Relaxed),
         predictions_skipped = PREDICTIONS_SKIPPED.load(Ordering::Relaxed),
         "pipelines: the title's render phases are built, it was held until every queued pipeline was made"
@@ -2868,8 +2899,10 @@ struct Queue {
     /// Compute pipelines, made ahead of the graphics variants: the slowest
     /// to make start with every worker free, not as the last few.
     compute_queued: VecDeque<Arc<Pending>>,
-    /// Previously drawn, bake, and cull graphics pipelines (highest graphics
-    /// preload priority).
+    /// Exact graphics PSOs with an observed prior stall, still subject to
+    /// the same drawn-preload admission rules.
+    preload_hot: VecDeque<Arc<Pending>>,
+    /// Previously drawn, bake, and cull graphics pipelines.
     preload_drawn: VecDeque<Arc<Pending>>,
     /// Depth-only shadow casters (`graphics_no_depth`, `rts == 0`).
     preload_shadows: VecDeque<Arc<Pending>>,
@@ -2898,6 +2931,7 @@ impl Queue {
     const fn new() -> Self {
         Self {
             compute_queued: VecDeque::new(),
+            preload_hot: VecDeque::new(),
             preload_drawn: VecDeque::new(),
             preload_shadows: VecDeque::new(),
             preload_other: VecDeque::new(),
@@ -2919,7 +2953,7 @@ impl Queue {
 
     fn has_jobs(&self) -> bool {
         !(self.requested.is_empty() && self.compute_queued.is_empty()
-            && self.preload_drawn.is_empty() && self.preload_shadows.is_empty()
+            && self.preload_hot.is_empty() && self.preload_drawn.is_empty() && self.preload_shadows.is_empty()
             && self.preload_other.is_empty() && self.queued.is_empty())
     }
 
@@ -3067,10 +3101,12 @@ impl Queue {
         // Match pop's treatment of promoted and title-claimed entries.
         // Stale priority entries cannot bypass the grace or trigger it
         // when the last drawn pipeline was already claimed.
-        while self.preload_drawn.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != QUEUED) {
-            self.preload_drawn.pop_front();
+        for lane in [&mut self.preload_hot, &mut self.preload_drawn] {
+            while lane.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != QUEUED) {
+                lane.pop_front();
+            }
         }
-        if self.preload_drawn.is_empty() {
+        if self.preload_hot.is_empty() && self.preload_drawn.is_empty() {
             return None;
         }
         while self.requested.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != REQUESTED) {
@@ -3102,6 +3138,10 @@ impl Queue {
     /// Queues a pipeline, or puts a queued one among those asked for.
     /// Returns whether it is new to the queue, or `None` if nothing changed.
     fn push(&mut self, p: &Arc<Pending>, priority: u8) -> Option<bool> {
+        self.push_with_hot(p, priority, hot::contains(p.key()))
+    }
+
+    fn push_with_hot(&mut self, p: &Arc<Pending>, priority: u8, hot: bool) -> Option<bool> {
         let prev = p.queue_state.load(Ordering::Relaxed);
         // A worker can release the PSO between queue()'s fast check and this lock.
         if prev >= priority || (priority == QUEUED && p.warmed.load(Ordering::Relaxed)) {
@@ -3114,6 +3154,7 @@ impl Queue {
             self.compute_queued.push_back(p.clone());
         } else {
             match p.preload_tier() {
+                TIER_DRAWN if hot => self.preload_hot.push_back(p.clone()),
                 TIER_DRAWN => self.preload_drawn.push_back(p.clone()),
                 TIER_NO_DEPTH_SHADOW => self.preload_shadows.push_back(p.clone()),
                 TIER_NO_DEPTH_OTHER | TIER_PREDICTED => self.preload_other.push_back(p.clone()),
@@ -3164,6 +3205,7 @@ impl Queue {
                 std::iter::from_fn(|| self.compute_queued.pop_front())
                     .find(|p| p.queue_state.load(Ordering::Relaxed) == QUEUED)
             })
+            .or_else(|| Self::pop_from_graphics(&mut self.preload_hot, &self.compiling))
             .or_else(|| Self::pop_from_graphics(&mut self.preload_drawn, &self.compiling))
             .or_else(|| Self::pop_from_graphics(&mut self.preload_shadows, &self.compiling))
             .or_else(|| Self::pop_from_graphics(&mut self.preload_other, &self.compiling))
@@ -4310,7 +4352,7 @@ fn say_drained() {
     use super::blobs::{LOADED, MADE};
     let peak = PEAK.swap(0, Ordering::Relaxed);
     if peak >= 10 {
-        super::shed_dxil();
+        super::shed_dxil_after_drain();
         tracing::debug!(
             made = MADE.load(Ordering::Relaxed),
             loaded = LOADED.load(Ordering::Relaxed),
@@ -5244,17 +5286,27 @@ mod tests {
         let records = || vec![replay_record(&material), replay_record(&base)];
         let empty = HashSet::new();
         let mut list = records();
-        select_lazy(&mut list, None, &empty, false);
+        select_lazy(&mut list, None, &empty, false, false, |_| false);
         assert!(list.is_empty());
         let mut list = records();
-        select_lazy(&mut list, None, &empty, true);
+        select_lazy(&mut list, None, &empty, true, false, |_| false);
         assert_eq!(list.len(), 1);
         let live = Pending::new(vec![mesh.clone()], Some(Arc::new(GraphicsState::default())));
         assert_eq!(list[0].key(), live.key());
         let mut list = records();
         let drawn = HashSet::from([list[0].key()]);
-        select_lazy(&mut list, Some((&drawn, &empty)), &empty, true);
+        select_lazy(&mut list, Some((&drawn, &empty)), &empty, true, false, |_| false);
         assert_eq!(list.len(), 2);
+        let mut list = records();
+        let exact = list[0].key();
+        select_lazy(&mut list, None, &empty, false, true, |key| key == exact);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].key(), exact);
+        let mut list = records();
+        let exact_quad = quad_key(&list[0].key());
+        select_lazy(&mut list, None, &empty, false, true, |key| key == exact_quad);
+        assert_eq!(list.len(), 1);
+        assert_eq!(quad_key(&list[0].key()), exact_quad);
     }
 
     #[test]
@@ -6185,6 +6237,28 @@ mod tests {
         });
         assert_eq!(result, 42);
         assert!(!scope.enabled(false));
+    }
+
+    #[test]
+    fn hot_preloads_win_only_over_other_graphics_and_follow_the_same_grace() {
+        let mut queue = Queue::new();
+        let drawn = Arc::new(Pending::new(vec![test_shader("vertex", "drawn")], None));
+        let hot = Arc::new(Pending::new(vec![test_shader("vertex", "hot")], None));
+        let compute = Arc::new(Pending::new(vec![test_shader("compute", "compute")], None));
+        let requested = Arc::new(Pending::new(vec![test_shader("vertex", "requested")], None));
+        drawn.mark_preload_drawn();
+        hot.mark_preload_drawn();
+        queue.push_with_hot(&drawn, QUEUED, false);
+        queue.push_with_hot(&hot, QUEUED, true);
+        assert_eq!(queue.preload_delay(PRELOAD_DRAWN_FLOOR_BYTES, Instant::now(), || Some((8 * GIB, GIB))),
+            Some(Duration::from_millis(100)));
+        queue.push_with_hot(&compute, QUEUED, true);
+        queue.push_with_hot(&requested, REQUESTED, false);
+        assert_eq!(queue.preload_delay(PRELOAD_DRAWN_FLOOR_BYTES, Instant::now(), || panic!("urgent work first")), None);
+        for expected in [&requested, &compute, &hot, &drawn] {
+            assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), expected));
+        }
+        assert!(!queue.has_jobs());
     }
 
     #[test]

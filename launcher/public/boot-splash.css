@@ -3,6 +3,8 @@ html[data-material="tidal"] { --wallpaper:url(/brand/tidal.jpg); }
 html[data-material="tidal"][data-wall="alternate"] { --wallpaper:url(/brand/tsunami.jpg); }
 html[data-material="obsidian"] { --wallpaper:url(/brand/obsidian.jpg); }
 html[data-material="obsidian"][data-wall="alternate"] { --wallpaper:url(/brand/curve.jpg); }
+html[data-material="void"] { background:#000; --wallpaper:url(/brand/void.png); }
+html[data-material="void"][data-wall="alternate"] { --wallpaper:url(/brand/event-horizon.png); }
 .reborn-icon { display:inline-block; width:1em; height:1em; position:relative; flex:none; }
 .reborn-icon::before {
   content:""; position:absolute; inset:-21%; background:url(/brand/icon-t-transparent.png) center/contain no-repeat;
@@ -11,6 +13,9 @@ html[data-material="obsidian"][data-wall="alternate"] { --wallpaper:url(/brand/c
 [data-material="obsidian"] .reborn-icon::before {
   inset:-5.5%; background-image:url(/brand/icon-o-transparent.png);
 }
+[data-material="void"] .reborn-icon::before { inset:-5.5%; background-image:url(/brand/icon-v-transparent.png); }
+[data-material="void"] .boot-splash-lockup { background:#00000070; }
+[data-material="void"] #startup-error { background:#0b0b0b; box-shadow:0 0 0 100vmax #000000df; }
 .boot-splash { position:fixed; inset:0; z-index:2147483646; background:#10121a var(--wallpaper) center/cover; transition:opacity .2s; }
 .boot-splash-lockup { display:flex; align-items:center; justify-content:center; gap:18px; height:100%; color:white; background:#0b0c1299; backdrop-filter:blur(2vw); font:600 clamp(22px,3vw,56px) "Segoe UI",sans-serif; }
 .boot-splash .reborn-icon { font-size:1.6em; }

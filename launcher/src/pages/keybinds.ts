@@ -1,6 +1,7 @@
 import { settingCopy } from './settings/copy'
 import { renderSubviewLink } from './settings/links'
 import { bindingConflicts, bindingKeyId, shortcutConflict } from './settings/bindings'
+import { authoritativeClassicConflict } from './settings/legacy-shortcuts'
 import { backendText } from '../backend-text'
 import {
   autoCenterOptions,
@@ -113,7 +114,7 @@ function domKeyToToken(event: KeyboardEvent): string | null {
     ArrowDown: 'Down',
   }
   if (named[code]) return named[code]
-  if (/^F([1-9]|1[0-2])$/.test(code)) {
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) {
     return code
   }
   const extraVk: Record<string, number> = {
@@ -274,16 +275,27 @@ function scheduleBindingsSave(label = t('Saved'), delay = 180): void {
   }, delay)
 }
 
-function commitCapturedKey(token: string): void {
+async function commitCapturedKey(token: string): Promise<void> {
   if (!state.capturingBind || !state.bindingsState) return
   const { action, index } = state.capturingBind
+  const bindings = state.bindingsState
+  const revision = state.bindingsRevision
   state.capturingBind = null
+  const vk = bindingKeyId(token)
+  const alreadyBound = (bindings.keys[action] ?? []).some(existing => bindingKeyId(existing) === vk)
+  const needsCheck = !alreadyBound && typeof vk === 'number' && ((vk >= 0x70 && vk <= 0x87) || [0x2d,0x24,0x23,0x21,0x22,0x13,0x91,0x2c,0xdb,0xdd].includes(vk))
+  let mapped: boolean | undefined = alreadyBound ? false : undefined
+  if (needsCheck) {
+    views.drawSettingsTabContent()
+    mapped = await authoritativeClassicConflict(token)
+    if (state.bindingsState !== bindings || state.bindingsRevision !== revision || state.capturingBind || state.tab !== 'Settings') return
+  }
   const current = [...(state.bindingsState.keys[action] ?? [])]
   if (index === null && current.length && state.boot.singleKeyActions.includes(action)) {
     views.drawSettingsTabContent()
     return
   }
-  if (shortcutConflict(state.values, token)) {
+  if (mapped ?? shortcutConflict(state.values, token)) {
     setNotice(t('That key is already in use.'), true)
     views.drawSettingsTabContent()
     return

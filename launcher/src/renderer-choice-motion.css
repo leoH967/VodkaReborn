@@ -1,0 +1,86 @@
+/* The same lens surface and indicator as the primary navigation, scaled for
+   the two renderer buttons. The shared navigation-glass.ts draws the motion. */
+.renderer-choice.renderer-glass {
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0;
+  align-items:stretch;
+  min-width:0;
+  max-width:100%;
+  border-radius:99px;
+  padding:max(3px,.26vw);
+  background:var(--glass);
+  box-shadow:var(--sheen);
+  -webkit-backdrop-filter:var(--frost);
+  backdrop-filter:var(--frost);
+}
+.settings-renderer-choice .renderer-choice.renderer-glass {
+  display:grid;
+  width:100%;
+  flex-wrap:nowrap;
+}
+.renderer-choice.renderer-glass > .nav-pill {
+  position:absolute;
+  z-index:0;
+  top:max(3px,.26vw);
+  bottom:max(3px,.26vw);
+  padding:0;
+  border:0;
+  transition:none;
+  border-radius:99px;
+  pointer-events:none;
+  background:var(--highlight);
+  box-shadow:inset 0 0 0 1px #ffffff67,inset 0 0 .48vw #ffffff34,0 1px 8px #0003;
+}
+.renderer-choice.renderer-glass > button[data-renderer] {
+  position:relative;
+  z-index:1;
+  min-width:0;
+  width:100%;
+  margin:0;
+  padding:.5em .8em;
+  border:0;
+  border-radius:99px;
+  background:transparent !important;
+  box-shadow:none;
+  color:var(--fg-muted);
+  text-align:center;
+  white-space:nowrap;
+  outline:none;
+  transition:none;
+}
+.renderer-choice.renderer-glass > button[data-renderer][aria-pressed=true] {
+  color:var(--accent-fg);
+  font-weight:650;
+  outline:none;
+}
+.renderer-choice.renderer-glass:not([data-renderer-motion-ready]) > .nav-pill { display:none; }
+.renderer-choice.renderer-glass:not([data-renderer-motion-ready]) > button[aria-pressed=true] {
+  background:var(--highlight) !important;
+}
+.renderer-choice.renderer-glass > button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.renderer-choice.renderer-glass > button:disabled { opacity:.55; cursor:not-allowed; }
+:is([data-material=obsidian],[data-material=void]) .renderer-choice.renderer-glass > .nav-pill {
+  color:#101118;
+  box-shadow:0 0 1vw #fff3,inset 0 0 0 1px #fffd;
+}
+:is([data-material=obsidian],[data-material=void]) .renderer-choice.renderer-glass > button[aria-pressed=true] {
+  color:#101118;
+}
+[data-material=tidal] .renderer-choice.renderer-glass {
+  background:linear-gradient(165deg,#dbeaff20,#d0e0ff0b),#2b344945;
+}
+[data-material=tidal] .renderer-choice.renderer-glass > .nav-pill {
+  background:linear-gradient(160deg,#dbe6ff27,#838fa916),#2d374532;
+}
+[data-material=tidal] .renderer-choice.renderer-glass > button[aria-pressed=true] {
+  color:var(--fg);
+}
+[data-material=void] .renderer-choice.renderer-glass {
+  box-shadow:inset 0 0 0 1px #ffffff30;
+}
+@media (prefers-reduced-motion: reduce) {
+  .renderer-choice.renderer-glass, .renderer-choice.renderer-glass * { animation:none !important; transition:none !important; }
+}

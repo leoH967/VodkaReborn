@@ -113,6 +113,7 @@ pub struct LaunchOptions {
     pub vsync: bool,
     pub async_compute: bool,
     pub steadier_sound: bool,
+    pub trophies: bool,
     pub weather_fix: bool,
     /// Restore missing rainfall during free roam.
     pub rain_fix: bool,
@@ -158,6 +159,7 @@ impl LaunchOptions {
             auto_minimize: defaults.auto_minimize,
             settings_overlay: defaults.settings_overlay,
             steadier_sound: defaults.steadier_sound,
+            trophies: defaults.trophies,
             auto_runtimes: defaults.auto_runtimes,
             gpu_crash_diagnostics: defaults.gpu_crash_diagnostics,
             gpu_crash_auto: defaults.gpu_crash_auto,
@@ -181,6 +183,7 @@ impl LaunchOptions {
             auto_minimize: local.auto_minimize,
             settings_overlay: local.settings_overlay,
             steadier_sound: local.steadier_sound,
+            trophies: local.trophies,
             auto_runtimes: local.auto_runtimes,
             gpu_crash_diagnostics: local.gpu_crash_diagnostics,
             gpu_crash_auto: local.gpu_crash_auto,
@@ -224,6 +227,7 @@ impl Default for LaunchOptions {
             vsync: false,
             async_compute: true,
             steadier_sound: false,
+            trophies: false,
             weather_fix: false,
             rain_fix: true,
             gpu_crash_diagnostics: false,
@@ -753,7 +757,7 @@ fn resolution_supported(value: &str) -> bool {
 fn theme_preset_supported(value: &str) -> bool {
     matches!(
         value,
-        "ember" | "obsidian" | "paper" | "vice" | "ocean" | "leonida" | "zinc" | "chalk"
+        "ember" | "obsidian" | "void" | "paper" | "vice" | "ocean" | "leonida" | "zinc" | "chalk"
     )
 }
 

@@ -1,6 +1,13 @@
 // The tabs keep their layout. Only the lens moves. Sample its presentation
 // position before replacing a flight so a second selection can redirect it.
-export function installNavigation(nav: HTMLElement, signal: AbortSignal): () => void {
+type NavigationSelection = {
+  selectedSelector?: string
+  itemSelector?: string
+  // A renderer switch remounts its pane. Start the new pill at the previous
+  // real selection in the freshly measured track to keep the same motion.
+  from?: HTMLElement | null
+}
+export function installNavigation(nav: HTMLElement, signal: AbortSignal, selection: NavigationSelection = {}): () => void {
   const pill = nav.querySelector<HTMLElement>('.nav-pill')!
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let selected: HTMLElement | null = null
@@ -8,8 +15,17 @@ export function installNavigation(nav: HTMLElement, signal: AbortSignal): () => 
   let pulse: Animation | undefined
   let pop: Animation | undefined
   let destination = ''
+  const selectedSelector = selection.selectedSelector ?? '[aria-selected=true]'
+  const itemSelector = selection.itemSelector ?? '[role=tab]'
+  const from = selection.from
+  if (from && nav.contains(from) && from.offsetWidth) {
+    pill.style.left = from.offsetLeft + 'px'
+    pill.style.width = from.offsetWidth + 'px'
+    selected = from
+    destination = from.offsetLeft + '/' + from.offsetWidth
+  }
   function sync(): void {
-    const tab = nav.querySelector<HTMLElement>('[aria-selected=true]')
+    const tab = nav.querySelector<HTMLElement>(selectedSelector)
     if (!tab || !tab.offsetWidth) return
     const x = tab.offsetLeft
     const width = tab.offsetWidth
@@ -54,15 +70,15 @@ export function installNavigation(nav: HTMLElement, signal: AbortSignal): () => 
       { transform: 'scale(1)' }], { duration:280, easing:'ease-out' })
   }
   nav.addEventListener('pointerdown', event => {
-    if (event.button === 0 && (event.target as Element).closest('[role=tab]')) press()
-  })
+    if (event.button === 0 && (event.target as Element).closest(itemSelector)) press()
+  }, { signal })
   reduced.addEventListener('change', () => {
     if (reduced.matches) { flight?.cancel(); pulse?.cancel(); pop?.cancel() }
   }, { signal })
   const observer = new ResizeObserver(sync)
-  signal.addEventListener('abort', () => observer.disconnect(), { once:true })
+  signal.addEventListener('abort', () => { observer.disconnect(); flight?.cancel(); pulse?.cancel(); pop?.cancel() }, { once:true })
   observer.observe(nav)
-  for (const tab of nav.querySelectorAll('[role=tab]')) observer.observe(tab)
+  for (const tab of nav.querySelectorAll(itemSelector)) observer.observe(tab)
   sync()
   return sync
 }

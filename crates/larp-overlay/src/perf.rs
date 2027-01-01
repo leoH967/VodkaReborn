@@ -208,6 +208,9 @@ mod tests {
                 assert_eq!(layout.size, Size::new(444.0, 243.0));
                 let picture = v.draw_with_opacity(&Theme::EMBER, 1.36, 80);
                 let smoked = v.draw_with_opacity(&Theme::OBSIDIAN, 1.36, 80);
+                let void = v.draw_with_opacity(&Theme::VOID, 1.36, 80);
+                assert_eq!((void.width, void.height, void.corner), (604, 330, 35));
+                assert_ne!(void.pixels, smoked.pixels);
                 assert_eq!((picture.width, picture.height, picture.corner), (604, 330, 35));
                 assert_eq!((smoked.width, smoked.height, smoked.corner), (604, 330, 35));
                 assert_ne!(picture.pixels, smoked.pixels);

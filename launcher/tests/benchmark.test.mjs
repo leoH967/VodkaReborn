@@ -23,7 +23,7 @@ function fixture(overrides = {}) {
   const api = load('pages/benchmark.ts', {
     resolutionOptions,
     esc: String, t: String, tx: String, formatChoiceLabel: String, getLanguage: () => 'en',
-    isBusyProcess: () => false, shadersReady: () => true, icons: {}, virageIcon: '',
+    isBusyProcess: () => false, shadersReady: () => true, nativeSelected: () => false, icons: {}, benchmarkIcon: '',
     config: { paths: { gameDir: 'game', larpExe: 'core', dataDir: 'data', cacheDir: 'cache' }, launch: { console: 'series-x' } },
     values: {}, confirmAction: async () => true,
     openBenchmarkRun: async id => calls.push(['open', id]),
@@ -31,7 +31,7 @@ function fixture(overrides = {}) {
     benchmarkHistory: async () => idle, updateChrome() {}, definitions: new Map(),
     flushPendingWrites: async () => calls.push('flush'), startBenchmark: async () => calls.push('start'),
     ...overrides,
-  }, '({ page, renderBenchmark, renderDetail, manageRun, refresh, start })')
+  }, '({ page, renderBenchmark, renderDetail, manageRun, refresh, start, reportRuns, selectable })')
   api.page.history = { ...idle }
   return { ...api, calls }
 }
@@ -95,6 +95,30 @@ test('Start waits for pending settings and aborts on write failure or Stop', asy
   assert.deepEqual(stopped.calls, [])
 })
 
+test('VIrage remains Classic-only even when global renderer changes during pending writes', async () => {
+  let native = true
+  const selected = fixture({ nativeSelected: () => native })
+  assert.match(selected.renderBenchmark(), /VIrage currently benchmarks Classic/)
+  assert.match(selected.renderBenchmark(), /data-bench-start disabled/)
+  await selected.start()
+  assert.deepEqual(selected.calls, [])
+  native = false
+  assert.doesNotMatch(selected.renderBenchmark(), /data-bench-start disabled/)
+  await selected.start()
+  assert.deepEqual(selected.calls, ['flush', 'start'])
+
+  let switched = false
+  const changing = fixture({
+    nativeSelected: () => switched,
+    flushPendingWrites: async () => { switched = true },
+  })
+  await changing.start()
+  assert.deepEqual(changing.calls, [])
+  assert.equal(changing.page.pending, false)
+  assert.match(changing.renderBenchmark(), /VIrage currently benchmarks Classic/)
+  assert.match(changing.renderBenchmark(), /data-bench-start disabled/)
+})
+
 test('Details show pacing, open the selected folder and drop deleted runs from comparisons', async () => {
   const { page, renderDetail, manageRun, calls } = fixture()
   const run = { id: 'run-1', started: 1, passes: [], track: 'atlantic', variant: 0, settings: { vsync: 'on', frame_pacing: 'off' } }
@@ -125,7 +149,7 @@ test('PNG report uses its translated heading and finite chart coordinates for in
   }, { get: (target, key) => target[key] ?? (() => {}) })
   const canvas = { getContext: () => ctx, toBlob: done => done({}) }
   const { renderReport, fpsAt } = load('pages/benchmark/report.ts', {
-    Image: class { async decode() {} }, virageIcon: '',
+    Image: class { async decode() {} }, benchmarkIcon: '',
     Path2D: class { addPath() {} }, document: { createElement: () => canvas },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
   }, '({ renderReport, fpsAt })')
@@ -137,4 +161,19 @@ test('PNG report uses its translated heading and finite chart coordinates for in
   })
   assert.ok(labels.includes('Rapport · Atlantic'))
   assert.ok(labels.some(label => label.startsWith('Avec VIrage')))
+})
+
+test('Do not compare old DXGI-present results with VIrage 1.0 native-engine results',()=>{
+  const {page,reportRuns,selectable,renderDetail}=fixture()
+  const base={id:'one',status:'complete',warmup:false,trackHash:'same',started:1,variant:0,settings:{},passes:[],summary:{fps_mean:40,frametime_p95_ms:null,frametime_p99_ms:null},virage:'1.0.0'}
+  const old={...base,id:'old',virage:'0.7.3.post1'}
+  const same={...base,id:'two'}
+  page.history.runs=[base,old,same]
+  page.selected=['one']
+  assert.equal(selectable(old),false)
+  assert.equal(selectable(same),true)
+  page.selected=['one','old']
+  assert.equal(reportRuns(),undefined)
+  page.selected=['one','two']
+  assert.equal(reportRuns().length,2)
 })

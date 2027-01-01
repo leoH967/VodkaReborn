@@ -14,6 +14,9 @@ use anyhow::{Context, Result, bail, ensure};
 #[allow(dead_code)]
 #[path = "../../../crates/larp-hle/src/modules/xgamesave/layout.rs"]
 pub(crate) mod save_layout;
+// Exactly the current Classic runtime's data lease; no alternative lock.
+#[path = "../../../apps/larp/src/shared_save_lease.rs"]
+pub(crate) mod shared_save_lease;
 
 pub(crate) const TITLE: &str = "7952987A";
 
@@ -29,7 +32,7 @@ use serde::{Deserialize, Serialize};
 mod backup;
 mod mission_art;
 pub(crate) mod commands;
-pub(crate) use backup::before_update;
+pub(crate) use backup::{before_update,before_shared_native};
 
 const IMPORT_BUSY: &str = "Stop the current operation before importing saves.";
 const SAVE_BUSY: &str = "Stop the current operation before changing saves.";
@@ -40,6 +43,7 @@ enum Reason {
     Import(String),
     Restore,
     Update(String),
+    SharedNative,
 }
 
 impl Reason {
@@ -49,6 +53,7 @@ impl Reason {
             Self::Import(source) => format!("Before import from {source}"),
             Self::Restore => "Before restore".into(),
             Self::Update(version) => format!("Before update to v{version}"),
+            Self::SharedNative => "Before sharing saves with Native".into(),
         }
     }
 

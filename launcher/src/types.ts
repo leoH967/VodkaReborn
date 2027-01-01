@@ -16,14 +16,14 @@ export type Language =
   | 'ja'
   | 'ko'
   | 'vi'
-export type Tab = 'Play' | 'Settings' | 'Benchmark' | 'Saves' | 'Mods' | 'System' | 'Logs'
+export type Tab = 'Play' | 'Settings' | 'Native' | 'Benchmark' | 'Saves' | 'Trophies' | 'Mods' | 'System' | 'Logs'
 export type ProcessKind = 'play' | 'shaders' | 'profile'
-export type SettingsTab = 'graphics' | 'display' | 'controls' | 'game' | 'launcher' | 'advanced' | 'experimental' | 'keybinds' | 'buttons' | 'version'
+export type SettingsTab = 'graphics' | 'display' | 'controls' | 'game' | 'launcher' | 'advanced' | 'experimental' | 'keybinds' | 'buttons' | 'version' | 'hotkeys'
 export type SprintMode = 'click' | 'hold' | 'tap' | 'holda'
 export type PromptStyle = 'auto' | 'keys' | 'xbox' | 'playstation'
 export type AutoCenterMode = 'auto' | 'off' | 'on'
 export type LogFilter = 'all' | 'game' | 'shaders' | 'launcher' | 'problems'
-export type BackendPresetId = 'ember' | 'obsidian' | 'paper' | 'vice' | 'ocean' | 'leonida' | 'zinc' | 'chalk'
+export type BackendPresetId = 'ember' | 'obsidian' | 'void' | 'paper' | 'vice' | 'ocean' | 'leonida' | 'zinc' | 'chalk'
 export type PresetId = BackendPresetId | 'ink'
 
 export interface Paths {
@@ -66,6 +66,7 @@ export interface LaunchOptions {
   vsync: boolean
   asyncCompute: boolean
   steadierSound: boolean
+  trophies: boolean
   weatherFix: boolean
   rainFix: boolean
   gpuCrashDiagnostics: boolean

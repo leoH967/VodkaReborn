@@ -14,6 +14,9 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
+mod startup;
+pub use startup::{finish_startup_naps, install_startup_naps};
+
 use super::apu::workers;
 use crate::{HleModule, hle_export, runtime};
 
@@ -107,8 +110,15 @@ extern "system" fn sleep_from<const TIMED: bool>(ms: u32, caller: usize) {
     if skip_task_yield(ms, place) {
         return;
     }
-    // SAFETY: plain wait.
-    let sleep = || unsafe { windows_sys::Win32::System::Threading::Sleep(ms) };
+    let shortened = startup::shorten(place, ms);
+    let sleep = || {
+        if shortened {
+            startup::brief_nap();
+        } else {
+            // SAFETY: plain wait.
+            unsafe { windows_sys::Win32::System::Threading::Sleep(ms) };
+        }
+    };
     larp_gpu::framewaits::title_sleep(place, ms, || {
         if TIMED {
             workers::timed_sleep(place, ms, sleep);

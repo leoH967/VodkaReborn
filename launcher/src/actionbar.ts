@@ -7,6 +7,7 @@ import { updateShaderDrawer } from './pages/play'
 import { playWhenDone, shadersReady } from './preparation'
 import { el, formatDuration, tx } from './render'
 import { state } from './state'
+import { nativeSelected, nativeReady, nativeSummary, nativeCheckLabel, nativePrepared } from './pages/enginehook'
 import { esc } from './ui'
 import { updateMenu } from './updates'
 
@@ -35,9 +36,10 @@ function actionbar(): string {
       <div class="action-menu" popover id="launch-menu" role="group" aria-label="${tx('More launch options')}">
         <button type="button" data-process="play">${icons.play}<span id="launch-now">${tx('Play now (may stutter)')}</span></button>
         <button type="button" data-action="prepare-play" id="prepare-play">${icons.shaders}${tx('Prepare & play')}</button>
-        <button type="button" data-process="shaders">${icons.shaders}${tx('Prepare shaders only')}</button>
-        <button type="button" data-jump-settings="game">${icons.settings}${tx('Launch options')}</button>
-        <button type="button" data-tab="Mods">${icons.mods}${tx('Mods')}</button>
+        <button type="button" data-process="shaders" id="launch-prepare-only">${icons.shaders}<span id="launch-prepare-label">${tx('Prepare shaders only')}</span></button>
+        <button type="button" id="launch-classic-options" data-jump-settings="game">${icons.settings}${tx('Launch options')}</button>
+        <button type="button" id="launch-classic-mods" data-tab="Mods">${icons.mods}${tx('Mods')}</button>
+        <button type="button" id="launch-native-options" data-tab="Native" hidden>${icons.settings}${tx('Native settings')}</button>
       </div>
     </div>
   </footer>`
@@ -48,6 +50,7 @@ function statusText(): [string, string] {
   const activity = activityText()
   if (activity) return [activity, '']
   if (!firstRunReady()) return [firstRunPlayHint(), '']
+  if(nativeSelected())return [nativeCheckLabel(),nativeSummary()]
   const warning = gameFileWarning()
   if (warning) return [warning, [t('System'), t('Health')].join(' → ')]
   return [t('Ready to play'), homeSummary()]
@@ -97,6 +100,10 @@ function updateActionbar(): void {
   const main = el<HTMLButtonElement>('topbar-launch')
   if (!main) return
   const active = !!state.process?.active
+  const native = nativeSelected()
+  // This is only the caption: actual admission remains nativeReady() and
+  // the candidate preflight confirmation. Reuse the localized status caption.
+  const nativeLabel = native && nativeCheckLabel() === t('Validate & Start Test') ? t('Validate & Start Test') : t('Play Native')
   const playing = active && state.process?.kind === 'play'
   const preparing = active && state.process?.kind === 'shaders'
   // The Play handler joins an automatic download. Manual installs own the files exclusively.
@@ -105,10 +112,11 @@ function updateActionbar(): void {
     state.updateInstalling || !!state.setupBusy || !!state.benchmarkActive
   const label = active
     ? state.stopping ? (playing ? t('Stopping…') : t('Canceling…')) : playing ? t('Stop game') : t('Cancel')
-    : joining ? t('Play now') : state.starting ? t('Starting…') : t('Play')
+    : joining ? t('Play now') : state.starting ? t('Starting…') : native ? nativeLabel : t('Play Classic')
   main.innerHTML = `${active ? icons.stop : icons.play}<span>${esc(label)}</span>`
   main.classList.toggle('is-running', active)
   main.disabled = !!state.stopping || (active ? !!state.starting : !!blocked || !firstRunReady())
+  if(!active&&native)main.disabled=!!blocked||!nativeReady()||!firstRunReady()
   main.title = !active && !firstRunReady() ? firstRunPlayHint() : ''
 
   const more = el<HTMLButtonElement>('launch-more')!
@@ -117,13 +125,22 @@ function updateActionbar(): void {
   more.classList.toggle('primary', !main.disabled)
   if (active) el('launch-menu')?.hidePopover()
   const now = el('launch-now')
-  if (now) now.textContent = joining ? t('Play now') : shadersReady() ? t('Play') : t('Play now (may stutter)')
+  if (now) now.textContent = native ? nativeLabel : joining ? t('Play now') : shadersReady() ? t('Play Classic') : t('Play now (may stutter)')
+  const preparePlay=el<HTMLButtonElement>('prepare-play')!
+  preparePlay.hidden=native
+  el('launch-classic-options')!.hidden=native
+  el('launch-classic-mods')!.hidden=native
+  el('launch-native-options')!.hidden=!native
+  const prepareOnly=el<HTMLButtonElement>('launch-prepare-only')
+  // Actual private review may offer Play without claiming a prepared stock cache.
+  if(prepareOnly)prepareOnly.hidden=native&&nativeReady()&&!nativePrepared()
+  el('launch-prepare-label')!.textContent=native ? t(nativePrepared()?'Prewarm shaders & pipelines (standard)':'Prepare native data') : t('Prepare shaders only')
   el<HTMLButtonElement>('prepare-play')!.disabled = !!state.runtimeBusy || !!state.runtimeAuto?.active || blocked || active || !firstRunReady() || !pathsReady('shaders', state.pathStates)
   el('shader-progress')!.hidden = !preparing
-  el('play-after-label')!.hidden = !preparing
+  el('play-after-label')!.hidden = !preparing || nativeSelected()
   const after = el<HTMLInputElement>('play-after')!
   after.checked = playWhenDone()
-  after.disabled = !firstRunReady() || state.stopping
+  after.disabled = nativeSelected() || !firstRunReady() || state.stopping
   // The launcher can receive the first process event before or after start returns.
   if (focusAfterStart && preparing && !after.disabled) {
     focusAfterStart = false

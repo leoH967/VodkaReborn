@@ -14,6 +14,8 @@ async fn read<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'stat
 async fn change<T: Send + 'static>(
     state: State<'_, Launcher>,
     busy: &'static str,
+    save_data_dir:PathBuf,
+    source_data_dir:Option<PathBuf>,
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Reply<T> {
     let state = state.inner().clone();
@@ -22,6 +24,8 @@ async fn change<T: Send + 'static>(
             begin_operation(&state, "Another launcher operation is in progress")
                 .map_err(anyhow::Error::msg)?;
         ensure!(!state.runner.busy(), busy);
+        let _save_lease=shared_save_lease::acquire(&crate::config::absolute(&save_data_dir)?)?;
+        let _source_lease=source_data_dir.as_ref().map(|dir|crate::config::absolute(dir).and_then(|path|Ok(shared_save_lease::acquire(&path)?))).transpose()?;
         let _transaction = crate::updater::begin_file_transaction()?;
         work()
     })
@@ -50,7 +54,7 @@ pub(crate) async fn backup_saves(
     state: State<'_, Launcher>,
     data_dir: PathBuf,
 ) -> Reply<backup::Backup> {
-    change(state, SAVE_BUSY, move || {
+    change(state, SAVE_BUSY, data_dir.clone(), None, move || {
         backup::snapshot(&title(&data_dir)?, Reason::Manual)
     })
     .await
@@ -62,7 +66,7 @@ pub(crate) async fn restore_saves(
     data_dir: PathBuf,
     backup_id: String,
 ) -> Reply<Option<String>> {
-    change(state, SAVE_BUSY, move || {
+    change(state, SAVE_BUSY, data_dir.clone(), None, move || {
         backup::restore(&title(&data_dir)?, &backup_id)
     })
     .await
@@ -91,7 +95,7 @@ pub(crate) async fn import_save_slots(
     preview: ImportPreview,
     label: Option<String>,
 ) -> Reply<Imported> {
-    change(state, IMPORT_BUSY, move || {
+    change(state, IMPORT_BUSY, preview.data_dir.clone(), Some(preview.source.clone()), move || {
         import(
             &preview.source,
             &preview.data_dir,
@@ -109,7 +113,7 @@ pub(crate) async fn import_saves(
     source: PathBuf,
     data_dir: PathBuf,
 ) -> Reply<String> {
-    change(state, IMPORT_BUSY, move || {
+    change(state, IMPORT_BUSY, data_dir.clone(), Some(source.clone()), move || {
         super::import_saves(&source, &data_dir)
     })
     .await

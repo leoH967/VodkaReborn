@@ -233,6 +233,16 @@ fn act(s: &mut State, action: Action, now: Instant) -> bool {
     true
 }
 
+/// Only consume a physical first-person press that really changed the setting.
+pub(crate) fn hotkey_first_person()->bool{
+    let mut guard=super::state();
+    let Some(s)=guard.as_mut() else{return false};
+    let before=crate::firstperson::on();
+    change::flush(s);
+    change::first_person(s);
+    crate::firstperson::on()!=before
+}
+
 /// The shortcut always works for this session. An environment override
 /// selects the starting size without changing the player's saved preference.
 pub(crate) fn cycle_overlay() {

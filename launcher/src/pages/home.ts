@@ -14,6 +14,7 @@ import { esc } from '../ui'
 import type { Page } from '../views'
 import { refreshMods } from './mods'
 import { saveDate } from './saves/confirm'
+import { nativeSelected, nativeSummary, nativeCheckLabel } from './enginehook'
 
 function resolution(): string {
   const { console, resolution, ultrawide } = state.config.launch
@@ -29,11 +30,14 @@ function upscaling(): string {
 }
 
 export function homeSummary(): string {
+  if(nativeSelected())return nativeSummary()
   const fg = settingValue('frame_generation')
   return [resolution(), upscaling(), ...(/^[2-4]x$/.test(fg) ? [fg[0] + '× FG'] : [])].join(' · ')
 }
 
 function quickControls(): string {
+  if(nativeSelected())return `<div><strong>${esc(nativeSummary())}</strong><p>${esc(nativeCheckLabel())}</p>
+    <button type="button" class="btn sm" data-tab="Native">${tx('Native settings')}</button></div>`
   const locked = !state.settingsLoaded || state.hardwarePending || state.updateInstalling || state.editingProfile
   const presets = graphicsPresets()
   const selected = presets.find(matchesPreset)?.id ?? 'custom'
@@ -59,6 +63,7 @@ function updateHome(): void {
   if (lastControls === html && host.childElementCount) return
   lastControls = html
   replaceContent(host, html)
+  if(nativeSelected())return
   const preset = el<HTMLSelectElement>('home-preset')!
   preset.onchange = () => applyGraphicsPreset(preset.value)
   for (const [id, text] of [['home-up', upscaling()], ['home-size', resolution()]]) {
@@ -132,8 +137,8 @@ export const homePage: Page = {
     <div><button id="home-profile" data-action="manage-profiles">${esc(state.config.activeProfile)}</button><span id="home-time"></span></div>
     <div class="home-cards">
       <section class="lens"><h2>${tx('Quick settings')}</h2><div id="quick-controls"></div></section>
-      <section class="lens"><h2>${tx('Latest save')}</h2><button data-tab="Saves" class="home-slot"><span id="home-art" class="slot-art" aria-hidden="true">${navIcon('Saves')}</span><span id="home-save">…</span></button></section>
-      <section class="lens"><h2>${tx('Mods')}</h2><button id="home-count" data-tab="Mods">…</button><button class="browse-link" data-action="home-browse">${tx('Browse mods')} ${icons.arrowRight}</button></section>
+      <section class="lens"><h2>${tx(nativeSelected()?'Classic saves':'Latest save')}</h2><button data-tab="Saves" class="home-slot"><span id="home-art" class="slot-art" aria-hidden="true">${navIcon('Saves')}</span><span id="home-save">…</span></button></section>
+      <section class="lens"><h2>${tx(nativeSelected()?'Classic mods':'Mods')}</h2><button id="home-count" data-tab="Mods">…</button><button class="browse-link" data-action="home-browse">${tx('Browse mods')} ${icons.arrowRight}</button></section>
     </div>
   </section>`,
   mounted: refreshHome,

@@ -1,0 +1,7 @@
+# Reborn Trophy Explorer (optional local tracking)
+
+Source provenance: Tequila v0.8.2, source tree dc9231d5cbbde13a357e1c938f038ff3d7272c9a, https://github.com/recompdev/Tequila/tree/v0.8.2 (GPL-3.0-or-later). Tequila attributes the original event/capture and local store to VODKA v0.8.0 / larp-more-better v0.7.0 (862f596), and the catalog to Darner. Reborn uses their bounded JSON parser, catalog strings/points and known title count-event schema with a separate local recorder and independently designed launcher view. No upstream audio or artwork assets are included.
+
+The Classic recorder is opt-in (Game settings, Enable trophy tracking). It only arms on the exact known retail title and verified prologue. It observes the title's own count events, never edits game saves, never awards a trophy itself, and writes a separate compatible achievements.json. Unknown first-import dates are not invented, progress only increases, and malformed files are preserved instead of overwritten. The synthetic local completion award is only recorded when all 54 observed base events are complete. The launcher lists the actual 54 catalog entries (1000 G), uses local event progress, and never claims account sync or measured global rarity. Unknown/unrecorded values remain unknown.
+
+Current checkpoint: TypeScript and launcher unit tests pass; pure local store tests pass. Runtime event-hook and actual launcher visual checks remain pending; do not claim gameplay validation. EngineHook's future backend requires its own independently validated event producer.

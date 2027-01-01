@@ -1,0 +1,31 @@
+#trophy-explorer[hidden],#trophy-native-status[hidden]{display:none!important}
+#trophy-native-status{padding:1.4rem;max-width:52rem}
+#trophy-native-status .btn{margin-top:1rem}
+
+/* The Tidal edge and glow belong to the stationary panel, not the scroller.
+   Keep the original grid item/padding and same content; only the inner column
+   scrolls. A bordered/radiused center also clips its existing inner list. */
+.trophy-explorer > .trophy-side {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  min-width:0;
+  overflow:hidden;
+}
+.trophy-side > .trophy-side-scroll {
+  display:flex;
+  flex-direction:column;
+  gap:inherit;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+.trophy-side-scroll > * { flex-shrink:0; }
+.trophy-explorer > .trophy-center {
+  min-height:0;
+  border-radius:var(--r, 18px);
+  overflow:hidden;
+}

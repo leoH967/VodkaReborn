@@ -189,6 +189,12 @@ pub(crate) fn shed_dxil() {
     if !shed_dxil_enabled() {
         return;
     }
+    // Explicit startup fences still complete reclamation before returning.
+    // Serialize them with the optional background sweep rather than probe
+    // the same disk payloads on two threads.
+    static SWEEP: Mutex<()> = Mutex::new(());
+    let _one = async_dxil_shed_enabled().then(|| SWEEP.lock().unwrap_or_else(|e| e.into_inner()));
+    let began = std::time::Instant::now();
     let snapshot: Vec<Arc<Shader>> = {
         let guard = SHADERS.lock().unwrap_or_else(|e| e.into_inner());
         guard.as_ref().map(|m| m.values().cloned().collect()).unwrap_or_default()
@@ -208,9 +214,92 @@ pub(crate) fn shed_dxil() {
         }
     }
     if count > 0 {
-        tracing::info!(count, freed_mb = format_args!("{:.1}", freed as f64 / (1024.0 * 1024.0)), "shader translations: shed DXIL blobs after warmup (reloaded from shader cache on demand)");
+        tracing::info!(count, elapsed_ms = began.elapsed().as_millis() as u64, freed_mb = format_args!("{:.1}", freed as f64 / (1024.0 * 1024.0)), "shader translations: shed DXIL blobs after warmup (reloaded from shader cache on demand)");
     }
 }
+// Finishing the last demanded PSO can happen on a title/translation thread.
+// Reading and comparing every cached DXIL payload there stalls its frame.
+// Queue a single pending background sweep; multiple rapid drains coalesce.
+// A failed worker or explicit opt-out uses the existing synchronous path.
+fn async_dxil_shed_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_ASYNC_DXIL_SHED").ok().is_some_and(|s| {
+            matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+        });
+        tracing::info!(on, "perf: background DXIL reclaim (LARP_ASYNC_DXIL_SHED)");
+        on
+    })
+}
+
+pub(crate) fn shed_dxil_after_drain() {
+    if !shed_dxil_enabled() {
+        return;
+    }
+    if !async_dxil_shed_enabled() {
+        shed_dxil();
+        return;
+    }
+    use std::sync::mpsc::{self, SyncSender};
+    static WORKER: OnceLock<Option<SyncSender<()>>> = OnceLock::new();
+    let worker = WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel::<()>(1);
+        std::thread::Builder::new().name("larp-dxil-shed".into()).spawn(move || {
+            // SAFETY: lower only this non-critical reclamation worker.
+            unsafe {
+                use windows::Win32::System::Threading::{
+                    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+                };
+                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            }
+            while rx.recv().is_ok() {
+                shed_dxil();
+            }
+        }).ok().map(|_| tx)
+    });
+    request_shed(worker.as_ref(), shed_dxil);
+}
+
+fn request_shed(
+    worker: Option<&std::sync::mpsc::SyncSender<()>>,
+    fallback: impl FnOnce(),
+) {
+    use std::sync::mpsc::TrySendError;
+    match worker.map(|tx| tx.try_send(())) {
+        Some(Ok(()) | Err(TrySendError::Full(()))) => {}
+        // A failed spawn/disconnected worker cannot silently drop reclaim.
+        None | Some(Err(TrySendError::Disconnected(()))) => fallback(),
+    }
+}
+
+#[cfg(test)]
+mod async_shed_tests {
+    use super::request_shed;
+    use std::sync::mpsc;
+
+    #[test]
+    fn bursts_coalesce_without_blocking_the_last_pipeline_request() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        for _ in 0..100 {
+            request_shed(Some(&tx), || panic!("a full queue means the worker has a pending sweep"));
+        }
+        assert_eq!(rx.try_recv(), Ok(()));
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        request_shed(Some(&tx), || panic!("the next drain must be accepted"));
+        assert_eq!(rx.try_recv(), Ok(()));
+    }
+
+    #[test]
+    fn unavailable_worker_keeps_the_original_reclamation_path() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        drop(rx);
+        let mut count = 0;
+        request_shed(None, || count += 1);
+        request_shed(Some(&tx), || count += 1);
+        assert_eq!(count, 2);
+    }
+}
+
 /// The shared container for `bytes`.
 fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
     shared_shader(stage, blake3::hash(bytes), Cow::Borrowed(bytes))

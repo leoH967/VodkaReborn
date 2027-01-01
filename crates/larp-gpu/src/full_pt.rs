@@ -422,24 +422,10 @@ impl Control {
     }
 }
 static CONTROL: Mutex<Control> = Mutex::new(Control::START);
-/// F3 turns ours on and off, F2 shows both halves. VODKA has F5 to F11.
-const KEYS: [i32; 2] = [0x72, 0x71];
-
-#[link(name = "user32")]
-unsafe extern "system" {
-    fn GetAsyncKeyState(key: i32) -> i16;
-}
-/// The game's window is in front: a key pressed elsewhere is not for it.
-fn in_front() -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
-    let mut process = 0;
-    // SAFETY: plain queries; no window at all gives process 0.
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process)) };
-    process == std::process::id()
-}
+// Set only after the real control path ran; HLE owns all physical PT keys.
+static CONTROL_READY: AtomicBool = AtomicBool::new(false);
 fn control(frame: u64) -> Control {
     static TEXT: Mutex<String> = Mutex::new(String::new());
-    static DOWN: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
     let mut c = CONTROL.lock().unwrap_or_else(|e| e.into_inner());
     if frame % 8 == 0
         && let Some(text) = folder().and_then(|d| std::fs::read_to_string(d.join("control.txt")).ok())
@@ -452,20 +438,7 @@ fn control(frame: u64) -> Control {
             *last = text;
         }
     }
-    for (key, down) in KEYS.into_iter().zip(&DOWN) {
-        // SAFETY: reads the state of one key.
-        let now = unsafe { GetAsyncKeyState(key) } as u16 & 0x8000 != 0;
-        if !now {
-            down.store(false, Relaxed);
-        } else if !down.swap(true, Relaxed) && in_front() {
-            if key == KEYS[0] {
-                c.on = !c.on;
-            } else {
-                c.split = if c.split > 0.0 { 0.0 } else { 0.5 };
-            }
-            tracing::info!(on = c.on, split = c.split, "PT full: key");
-        }
-    }
+    CONTROL_READY.store(true, Release);
     *c
 }
 

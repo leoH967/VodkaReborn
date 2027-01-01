@@ -28,7 +28,7 @@
 
 mod file;
 mod menu;
-pub(crate) use menu::cycle_overlay;
+pub(crate) use menu::{cycle_overlay,hotkey_first_person};
 mod panels;
 
 use std::path::{Path, PathBuf};
@@ -776,6 +776,7 @@ pub fn prepare_options(path: &Path) {
 /// if there is none, and says in the log what it changes. Call before the
 /// title runs.
 pub fn load(path: PathBuf) {
+    crate::modules::gameinput::reborn_hotkeys::begin_load();
     let text = match read_ini(&path) {
         Ok(Some(text)) => text,
         Ok(None) => {
@@ -810,6 +811,7 @@ pub fn load(path: PathBuf) {
         }
         note_manual_mip_bias(o);
     }
+    crate::modules::gameinput::reborn_hotkeys::install(&path);
     larp_gpu::cardmem::observe_settings(&path, vram_choices);
     install(path, file, opts);
 }

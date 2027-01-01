@@ -217,6 +217,7 @@ export const settingCopy: Record<string, SettingCopy> = {
   menuMouse: { label: 'Mouse cursor in menus', description: 'Click menus and drag the map with the mouse.' },
   wheelWeaponSwitch: { label: 'Scroll wheel switches weapons' },
   keybinds: { label: 'Key bindings' },
+  hotkeys: { label: 'Hotkeys', description: 'Remap or disable Reborn shortcuts for Classic and Native.' },
   buttons: { label: 'Controller buttons' },
   prompts: { label: 'Button icons', description: 'Which button icons the game shows.' },
   nativeActions: { label: 'Extra PC keys' },

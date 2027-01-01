@@ -6,6 +6,7 @@ mod budget;
 mod config;
 mod cpu;
 mod diagnostics;
+mod enginehook;
 mod displays;
 mod first_run;
 mod hardware;
@@ -19,10 +20,19 @@ mod process;
 mod profiles;
 mod quick_play;
 mod runtimes;
+mod native_sr_setup;
+#[cfg(any(feature = "native-sr-private-review", all(test, reborn_local_sr_tests)))]
+mod native_sr_contract;
 mod save_import;
 mod settings;
+mod hotkeys_io;
+mod hotkey_record_browser;
+#[cfg(test)]
+#[path = "hotkey_pin_build.rs"]
+mod hotkey_pin_build_tests;
 mod shortcut;
 mod updater;
+mod trophies;
 mod window_state;
 
 #[cfg(test)]
@@ -46,6 +56,7 @@ struct Launcher {
     base: PathBuf,
     operations: Arc<Mutex<()>>,
     runtime_batch: Arc<Mutex<(u64, Option<runtimes::InstallBatch>)>>,
+    native_sr_private: Arc<Mutex<native_sr_setup::Status>>,
     auto_runtime: Arc<(Mutex<usize>, Condvar)>,
     pc_checks: Arc<Mutex<()>>,
     settings_io: Arc<Mutex<bool>>,
@@ -60,6 +71,7 @@ impl Launcher {
             base,
             operations: Arc::default(),
             runtime_batch: Arc::default(),
+            native_sr_private: Arc::new(Mutex::new(native_sr_setup::Status::initial())),
             auto_runtime: Arc::default(),
             pc_checks: Arc::default(),
             settings_io: Arc::default(),
@@ -443,6 +455,32 @@ fn load_settings(state: State<'_, Launcher>, data_dir: PathBuf) -> Reply<Values>
     reply(config::data_dir(&data_dir).and_then(|dir| settings::load(&dir)))
 }
 
+// Only a renderer enum and existing checked Native options cross IPC. No
+// caller-supplied settings file, capability boolean, or runtime receipt.
+#[tauri::command]
+async fn get_hotkeys(state:State<'_,Launcher>,renderer:hotkeys_io::ChoiceRenderer,native_options:Option<enginehook::Options>)->Reply<hotkeys_io::Snapshot>{
+    let state=state.inner().clone();
+    async_runtime::spawn_blocking(move||{
+        match hotkeys_io::resolve(&state.base,renderer,native_options.as_ref()).and_then(|target|hotkeys_io::load(&target)){
+            Ok(snapshot)=>Ok(snapshot),
+            Err(error)=>Ok(hotkeys_io::unavailable(renderer,format!("{error:#}"))),
+        }
+    }).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+async fn save_hotkeys(state:State<'_,Launcher>,renderer:hotkeys_io::ChoiceRenderer,native_options:Option<enginehook::Options>,expected_revision:String,change:hotkeys_io::Change,confirm_game_conflicts:bool)->Reply<hotkeys_io::Snapshot>{
+    let state=state.inner().clone();
+    async_runtime::spawn_blocking(move||{
+        let (_operation,_settings)=begin_operation(&state,"Another installation or update is already in progress")?;
+        if state.runner.busy(){return Err("Stop Vodka Reborn before editing renderer hotkeys".into())}
+        #[cfg(all(windows,feature="native-menu-private-review"))]
+        let _private_hotkey_lock=if matches!(renderer,hotkeys_io::ChoiceRenderer::Native){
+            Some(enginehook::private_menu_review::hotkey_edit_lock().map_err(|e|e.to_string())?)
+        }else{None};
+        reply(hotkeys_io::save(&expected_revision,change,confirm_game_conflicts,||hotkeys_io::resolve(&state.base,renderer,native_options.as_ref())))
+    }).await.map_err(|e|e.to_string())?
+}
+
 #[tauri::command]
 fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
     if !data_dir.is_absolute() { return None; }
@@ -453,6 +491,7 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
 fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
     let _lock = settings_write(&state.settings_io)?;
     reply(config::data_dir(&data_dir).and_then(|dir| {
+        hotkeys_io::refuse_legacy_shortcut_edit(&state.base,&dir,&changes)?;
         if changes.iter().any(|(k, v)| v != settings::DEFAULT && matches!(k.as_str(), "panel_key" | "first_person_key"))
             && let Some(config) = Config::read_saved(&state.base)?
         {
@@ -488,7 +527,8 @@ fn save_bindings(
     reply(bindings::write_resolved(
         &bindings_path, &game_dir, &data_dir, &state.base, Some(&expected),
         |path| {
-            bindings::check_shortcuts(path, &data_dir, &bindings)?;
+            let active=hotkeys_io::classic_active(&state.base,&data_dir)?;
+            bindings::check_shortcuts(path, &data_dir, &bindings, active.as_ref())?;
             bindings::edit(path, &expected, Some(bindings.clone()))
         },
     ))
@@ -531,6 +571,9 @@ fn launch_process(
 ) -> Reply<()> {
     let quick_play = config.is_none();
     guarded_start(state, config, |config| {
+        // Exact copied Classic candidate hotkey profile (if selected) is
+        // revalidated under the actual existing operation/settings lease.
+        reply(hotkeys_io::verify_classic_candidate_launch(&state.base,&config))?;
         reply(state.runner.start(app, &state.base, config, kind, changes, quick_play))
     })
 }
@@ -738,6 +781,74 @@ async fn install_runtimes(
 }
 
 #[tauri::command]
+fn native_sr_private_status(state: State<'_, Launcher>) -> native_sr_setup::Status {
+    state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).clone()
+}
+
+// Prerequisite setup is user-initiated through System > Runtimes, not automatic.
+#[tauri::command]
+async fn install_native_base(
+    app: AppHandle, state: State<'_, Launcher>, root: PathBuf,
+) -> Reply<Option<enginehook::native_base_install::Outcome>> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        cancel_and_wait_automatic_runtimes(&state, Duration::from_secs(5))?;
+        let (_operation, _settings) = begin_operation(&state, "Another installation or update is already in progress")?;
+        if state.runner.busy() || state.benchmark.active.load(Ordering::Acquire) {
+            return Err("Stop Vodka Reborn or the benchmark before installing Native prerequisites.".into());
+        }
+        // Use authoritative saved Classic/game paths, not arbitrary webview
+        // paths. The user chooses only the new Native workspace.
+        let config = reply(Config::read_saved(&state.base))?
+            .ok_or_else(|| "Finish the Classic launcher setup before installing Native prerequisites.".to_owned())?;
+        let launcher = shortcut::launcher_path(&app).map_err(|e| e.to_string())?;
+        reply(enginehook::native_base_install::install(&app, &state.base, &launcher, &config, root))
+    }).await.map_err(|e| e.to_string())?
+}
+
+// Explicit developer/private review action only. No terms acceptance is
+// received via IPC, and no receipt can activate Native or modify settings.
+#[tauri::command]
+async fn prepare_native_sr_private(
+    app: AppHandle,
+    state: State<'_, Launcher>,
+    larp_exe: PathBuf,
+) -> Reply<native_sr_setup::Status> {
+    let state=state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        if !native_sr_setup::Status::initial().review_enabled {
+            return Err("Private Native SR setup is not enabled in this build.".into());
+        }
+        let (_operation, settings) = begin_operation(&state, "Another installation or update is already in progress")?;
+        drop(settings);
+        if state.runner.busy() || state.benchmark.active.load(Ordering::Acquire) {
+            return Err("Stop the game or benchmark before private Native SR setup.".into());
+        }
+        let result=(|| -> Result<native_sr_setup::Status> {
+            platform::validate_runtime(&larp_exe)?;
+            let root=process::runtime_dir(&larp_exe)?;
+            let launcher=shortcut::launcher_path(&app)?;
+            let mut installation=instance::lock_runner(&app,&root,&launcher)?;
+            *state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner()) =
+                native_sr_setup::Status::make("preparing","Follow the visible private console. Only you can review and accept the exact terms; close the console to cancel.");
+            native_sr_setup::run(&app.path().local_data_dir()?,&mut installation)
+        })();
+        match result {
+            Ok(status)=>{
+                *state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner())=status.clone();
+                Ok(status)
+            }
+            Err(error)=>{
+                let status=native_sr_setup::Status::make("failed",format!("Private setup not completed: {error:#}. No provider was activated."));
+                *state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner())=status.clone();
+                Ok(status)
+            }
+        }
+    }).await.map_err(|e|e.to_string())?
+}
+
+
+#[tauri::command]
 async fn import_runtime(
     app: AppHandle,
     state: State<'_, Launcher>,
@@ -796,10 +907,14 @@ const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("releases", "https://github.com/leoH967/VodkaReborn/releases"),
     ("report-issue", diagnostics::ISSUE_URL),
     ("website", "https://github.com/leoH967/VodkaReborn"),
-    ("fluxer", "https://fluxer.gg/KWtkSeP9"),
+    ("fluxer", "https://fluxer.gg/u5D0SriY"),
     ("kofi", "https://ko-fi.com/skuza"),
     ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
+    ("native-base-agility-license", "https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.621.0"),
+    ("native-base-storage-license", "https://www.nuget.org/packages/Microsoft.Direct3D.DirectStorage/1.4.0"),
+    ("native-sr-nvidia-license", "https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt"),
+    ("native-sr-amd-license", "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/docs/license.md"),
     ("virage", "https://github.com/VIrage-bench/VIrage"),
 ];
 
@@ -1025,12 +1140,18 @@ fn finish_close(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Launcher>,
 ) -> Result<bool, String> {
-    if state.runner.busy() || !updater::begin_close() {
+    if state.runner.busy() || state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).busy() || !updater::begin_close() {
         return Ok(false);
     }
     window_state::flush_window(&window.as_ref().window());
     window.destroy().map_err(|error| error.to_string())?;
     Ok(true)
+}
+
+#[tauri::command]
+async fn hotkey_record_browser_accelerators(window:tauri::WebviewWindow,state:State<'_,Launcher>,token:String,active:bool)->Result<bool,String>{
+    if active&&state.runner.busy(){return Ok(false)}
+    hotkey_record_browser::set(window,token,active).await
 }
 
 fn setup_launcher(app: &AppHandle) -> Result<()> {
@@ -1087,9 +1208,13 @@ fn main() {
             }
             Ok(())
         })
+        .on_page_load(|webview, _| {
+            if webview.label()=="main"{hotkey_record_browser::cancel_all();}
+        })
         .on_window_event(|window, event| {
+            if window.label()=="main"&&matches!(event,WindowEvent::Focused(false)|WindowEvent::Destroyed){hotkey_record_browser::cancel_all();}
             if let WindowEvent::CloseRequested { api, .. } = event
-                && (window.state::<Launcher>().runner.busy() || updater::busy())
+                && (window.state::<Launcher>().runner.busy() || window.state::<Launcher>().native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).busy() || updater::busy())
             {
                 api.prevent_close();
             }
@@ -1118,6 +1243,9 @@ fn main() {
             edit_profile,
             export_profile,
             load_settings,
+            get_hotkeys,
+            save_hotkeys,
+            hotkey_record_browser_accelerators,
             load_vram_observed,
             playtime::playtime_seconds,
             playtime::reset_playtime,
@@ -1126,6 +1254,9 @@ fn main() {
             save_bindings,
             reset_bindings,
             start_process,
+            enginehook_status,
+            start_enginehook,
+            rollback_enginehook,
             stop_process,
             benchmark_history,
             open_benchmark_run,
@@ -1141,6 +1272,9 @@ fn main() {
             cancel_runtime_batch,
             install_runtimes,
             import_runtime,
+            native_sr_private_status,
+            prepare_native_sr_private,
+            install_native_base,
             check_update,
             previous_releases,
             install_update,
@@ -1171,6 +1305,8 @@ fn main() {
             pc_setup_apply,
             find_saves,
             save_import::commands::import_saves,
+            trophies::list_trophies,
+            list_native_trophies,
             save_import::commands::current_saves,
             save_import::commands::list_save_backups,
             save_import::commands::backup_saves,
@@ -1317,4 +1453,69 @@ async fn save_benchmark_report(app: AppHandle, png: Vec<u8>) -> Reply<bool> {
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+
+#[tauri::command]
+async fn list_native_trophies(
+    state:State<'_,Launcher>,config:Config,root:PathBuf,candidate_test:bool,
+)->Reply<trophies::Trophies>{
+    let state=state.inner().clone();
+    async_runtime::spawn_blocking(move||{
+        let _operation=state.operations.try_lock().map_err(|_|"A launcher update is in progress".to_owned())?;
+        if state.runner.busy(){return Err("Stop the active game before refreshing Native trophies".to_owned())}
+        reply(enginehook::native_trophies(&state.base,&config,root,candidate_test))
+    }).await.map_err(|error|error.to_string())?
+}
+
+#[tauri::command]
+async fn enginehook_status(
+    state: State<'_, Launcher>,
+    config: Config,
+    options: enginehook::Options,
+) -> Reply<enginehook::Status> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || enginehook::status(&state.base, &config, &options))
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn rollback_enginehook(
+    app: AppHandle, state: State<'_, Launcher>, config: Config, options: enginehook::Options,
+) -> Reply<()> {
+    platform::authorize_update()?;
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        let (_operation, settings) = begin_operation(&state, "Another installation or update is already in progress")?;
+        if state.runner.busy() { return Err("Stop Vodka Reborn before rolling back Native".into()); }
+        drop(settings);
+        let result = (|| -> Result<()> {
+            let _transaction = updater::begin_file_transaction()?;
+            let launcher = shortcut::launcher_path(&app)?;
+            enginehook::rollback_runtime(&state.base, &config, &options, &launcher)
+        })();
+        reply(result)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn start_enginehook(
+    app: AppHandle,
+    state: State<'_, Launcher>,
+    config: Config,
+    options: enginehook::Options,
+    action: enginehook::Action,
+) -> Reply<()> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        guarded_start(&state, Some(config), |config| {
+            reply(
+                state
+                    .runner
+                    .start_enginehook(app, &state.base, config, options, action),
+            )
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

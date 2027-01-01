@@ -81,6 +81,29 @@ export const PALETTE_PRESETS: PalettePreset[] = [
       danger: '#bf7575',
     },
   },
+  {
+    id: 'void',
+    backendPreset: 'void',
+    name: 'Void',
+    tagline: 'True OLED black & silver glass',
+    scheme: 'dark',
+    tokens: {
+      bg: '#000000',
+      'bg-elevated': '#090909',
+      surface: '#111111',
+      'surface-hover': '#1c1c1c',
+      border: '#252525',
+      'border-strong': '#4d4d4d',
+      fg: '#f8f8f8',
+      'fg-muted': '#b8b8b8',
+      'fg-subtle': '#8c8c8c',
+      accent: '#cccccc',
+      'accent-fg': '#080808',
+      ok: '#71d892',
+      warn: '#e8c37a',
+      danger: '#e39393',
+    },
+  },
 ]
 
 const PREVIOUS_PRESETS: PalettePreset[] = [
@@ -331,11 +354,13 @@ export function applyThemeToDocument(theme: Theme): void {
   const root = document.documentElement
   const active = detectActivePreset(theme)
   root.dataset.theme = active
-  const material = active === 'obsidian' || active === 'ink' ? 'obsidian' : 'tidal'
+  const material = active === 'void' ? 'void' : active === 'obsidian' || active === 'ink' ? 'obsidian' : 'tidal'
+  if (root.dataset.material !== material) root.style.removeProperty('--wallpaper')
   root.dataset.material = material
   try {
     localStorage.setItem('reborn-material', material)
-    root.dataset.wall = localStorage.getItem('reborn-wall-' + material) === 'alternate' ? 'alternate' : 'v'
+    const savedWall = localStorage.getItem('reborn-wall-' + material)
+    root.dataset.wall = savedWall === 'alternate' || savedWall === 'custom' ? savedWall : 'v'
   } catch { root.dataset.wall = 'v' }
   const resolved = resolveEffectiveTokens(theme)
   for (const { key } of THEME_TOKENS) {

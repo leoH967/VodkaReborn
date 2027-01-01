@@ -3,8 +3,9 @@ import type { Config } from '../types'
 
 export interface BenchmarkSummary {
   fps_mean: number
-  frametime_p95_ms: number
-  frametime_p99_ms: number
+  /** v1.0 runner's aggregate omits percentiles; only actual values are shown. */
+  frametime_p95_ms: number | null
+  frametime_p99_ms: number | null
 }
 
 export interface BenchmarkVariant {

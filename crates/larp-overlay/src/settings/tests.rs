@@ -265,7 +265,7 @@ fn opacity_preserves_transparent_corners_and_opaque_ink() {
         headline: "Preparing shaders".into(), detail: None, done: Some((1, 2)), warning: None,
     };
     let perf = PerfView { fps: Some(60.0), frames_ms: vec![16.7; 120], ..Default::default() };
-    for preset in ["paper", "ember", "obsidian"] {
+    for preset in ["paper", "ember", "obsidian", "void"] {
         let theme = Theme::parse(preset);
         for (opacity, alpha) in [(40, 56), (80, 107), (100, 255)] {
             let hud = perf.draw_with_opacity(&theme, 1.0, opacity);

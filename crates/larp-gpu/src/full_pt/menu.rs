@@ -34,6 +34,7 @@ pub const TAKEN: [(&str, &str, &str); 14] = [
 
 /// What becomes of this setting now, if path tracing takes it over.
 pub fn takes(key: &str) -> Option<&'static str> {
+    if using_vipt040() { return None; }
     let c = enabled().then(|| *CONTROL.lock().unwrap_or_else(|e| e.into_inner())).filter(|c| c.on)?;
     let how = TAKEN.iter().find(|t| t.0 == key)?.1;
     let ours = how == "Forced on" || c.strength > 0.0 && hindered().is_none();
@@ -68,11 +69,49 @@ fn with(c: &Control, i: usize) -> Control {
 
 /// Whether this run has path tracing, on or off.
 pub fn there() -> bool {
-    enabled()
+    vipt_reborn::active() || enabled()
 }
+
+/// The runtime reached its real control path; selection alone does not take keys.
+pub fn hotkeys_ready() -> bool {
+    if using_vipt040() { return vipt_reborn::hotkeys_ready(); }
+    enabled() && super::CONTROL_READY.load(std::sync::atomic::Ordering::Acquire)
+}
+/// A synchronous nonblocking control change. Never hide a press that did not act.
+pub fn hotkey(split: bool) -> bool {
+    if using_vipt040() { return vipt_reborn::hotkey(split); }
+    if !hotkeys_ready() { return false; }
+    let Ok(mut c) = CONTROL.try_lock() else { return false; };
+    if split { c.split = if c.split > 0.0 { 0.0 } else { 0.5 }; }
+    else { c.on = !c.on; }
+    let (on,split)=(c.on,c.split);
+    drop(c);
+    tracing::info!(on,split,"PT full: remapped key");
+    true
+}
+
+/// Before the graphics device exists. No side effects when PT is off.
+pub fn initialize_vipt040() -> Result<(), &'static str> {
+    if std::env::var("VODKA_VIPT040").as_deref() != Ok("1") { return Ok(()) }
+    let dir = std::env::var_os("VODKA_VIPT040_OUT")
+        .map(std::path::PathBuf::from)
+        .ok_or("VIPT 0.4.0 launch settings are missing")?;
+    vipt_reborn::initialize(dir)
+}
+
+pub fn using_vipt040() -> bool { vipt_reborn::active() }
+pub fn version() -> &'static str { if using_vipt040() { "0.4.0" } else { "0.3.4" } }
 
 /// `None` when this run has no path tracing at all.
 pub fn status() -> Option<Status> {
+    if using_vipt040() {
+        let s = vipt_reborn::status()?;
+        return Some(Status {
+            on: s.on, running: s.running, hindered: s.hindered, split: s.split,
+            profile: s.profile, paths: s.paths, bounces: s.bounces,
+            denoised: s.denoised, sizes: s.sizes, busy: crate::overlay::card_busy(),
+        });
+    }
     if !enabled() {
         return None;
     }
@@ -92,11 +131,13 @@ pub fn status() -> Option<Status> {
 }
 
 pub fn turn(on: bool) {
+    if using_vipt040() { vipt_reborn::turn(on); return; }
     CONTROL.lock().unwrap_or_else(|e| e.into_inner()).on = on;
     tracing::info!(on, "PT full: menu");
 }
 
 pub fn side_by_side(split: bool) {
+    if using_vipt040() { vipt_reborn::side_by_side(split); return; }
     CONTROL.lock().unwrap_or_else(|e| e.into_inner()).split = if split { 0.5 } else { 0.0 };
     tracing::info!(split, "PT full: menu");
 }
@@ -111,6 +152,7 @@ fn merged(text: &str, new: &str) -> String {
 
 /// Takes a profile from the next frame on.
 pub fn take(i: usize) {
+    if using_vipt040() { vipt_reborn::take(i); return; }
     let Some((name, _, values)) = PROFILES.get(i) else { return };
     CONTROL.lock().unwrap_or_else(|e| e.into_inner()).read(values);
     tracing::info!(profile = name, "PT full: menu");

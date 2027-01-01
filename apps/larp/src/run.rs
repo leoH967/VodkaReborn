@@ -379,6 +379,9 @@ pub fn run(
     larp_hle::mapmark::install_for(&hash, image.base());
     larp_hle::vehicle::install_for(&hash, image.base());
     larp_hle::native_actions::install_for(&hash, image.base());
+    larp_hle::reborn_achievements::install_for(&hash, image.base());
+    // SAFETY: exact hash and mapped/bound title image, before title execution.
+    unsafe { larp_hle::modules::waits::install_startup_naps(&hash, image.base()) };
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());

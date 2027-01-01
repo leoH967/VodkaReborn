@@ -33,6 +33,7 @@ function launcher(hardware, saved) {
       ['hdr', { label: 'HDR' }], ['display_mode', { label: 'Display mode' }], ['texture_detail', { label: 'Texture detail' }],
     ]),
     bindingKeyId, shortcutConflict, settingCopy, friendlyDescriptions, hdrSliderFields, segmentedTitleControls, titleSwitchOff, t: text => text, flashes: [],
+    legacyShortcutState: () => 'legacy',
     vendor, hardware, hardwarePending: true,
     flushSettingWrites(message) {
       state.flashes.push(message)
@@ -81,6 +82,22 @@ test('the camera hint advertises F7 only while it switches views', () => {
   assert.doesNotMatch(render(), /F7/)
   app.values = { first_person_key: 'off' }
   assert.doesNotMatch(render(), /F7/)
+  app.values = {}; app.legacyShortcutState = () => 'managed'
+  assert.doesNotMatch(render(), /F7/)
+  assert.match(render(), /Controls > Hotkeys/)
+})
+
+test('an active or unreadable renderer shortcut profile leaves legacy writes unchanged', () => {
+  const app = launcher(undefined, { panel_key: 'f9', first_person_key: 'f7' })
+  app.setNotice = message => { app.notice = message }; app.drawSettingsTabContent = () => {}
+  for (const authority of ['managed', 'checking', 'unavailable']) {
+    app.legacyShortcutState = () => authority
+    app.saveTitleSetting('panel_key', 'f5')
+    app.saveTitleSetting('first_person_key', 'off')
+    assert.deepEqual(app.pendingSettingWrites, {})
+    assert.deepEqual(app.values, { panel_key: 'f9', first_person_key: 'f7' })
+    assert.equal(app.batch, undefined)
+  }
 })
 
 const intel = { vendorId: 0x8086 }, amd = { vendorId: 0x1002 }, nvidia = { vendorId: 0x10de }

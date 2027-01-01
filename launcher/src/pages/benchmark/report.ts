@@ -1,5 +1,5 @@
 import type { BenchmarkRun, BenchmarkSummary } from '../../api/benchmark'
-import virageIcon from '../../assets/virage-icon.png'
+import benchmarkIcon from '../../assets/benchmark-neutral.svg'
 
 export interface ReportLocale {
   title: string
@@ -9,7 +9,7 @@ export interface ReportLocale {
   /** The chart's three groups: mean FPS, FPS at the p95 frame time, FPS at the p99 frame time. */
   metrics: [string, string, string]
   name: (run: BenchmarkRun) => string
-  number: (value: number) => string
+  number: (value: number | null) => string
   settings: (run: BenchmarkRun) => string[]
 }
 
@@ -20,7 +20,8 @@ const HEIGHT = 810
 const MARGIN = 52
 const SERIES = ['#60a5fa', '#c084fc']
 
-function fpsAt(ms: number): number {
+function fpsAt(ms: number | null): number | null {
+  if (ms === null) return null
   const fps = ms > 0 ? 1000 / ms : 0
   return Number.isFinite(fps) ? fps : 0
 }
@@ -49,7 +50,7 @@ export async function renderReport(
   locale: ReportLocale,
 ): Promise<{ blob: Blob; canvas: HTMLCanvasElement }> {
   const icon = new Image()
-  icon.src = virageIcon
+  icon.src = benchmarkIcon
   await icon.decode()
   const theme = palette()
   const colors = [theme.accent, ...SERIES]
@@ -163,7 +164,7 @@ export async function renderReport(
     fpsAt(run.summary.frametime_p95_ms),
     fpsAt(run.summary.frametime_p99_ms),
   ])
-  const peak = Math.max(...values.flat(), 1)
+  const peak = Math.max(...values.flat().map(value => value ?? 0), 1)
   const step = peak > 500 ? Math.ceil(peak / 10) : peak > 200 ? 50 : peak > 80 ? 20 : 10
   const scale = Math.ceil(peak / step) * step
   const plotX = chartX + 58
@@ -185,9 +186,13 @@ export async function renderReport(
     const groupX = plotX + group * groupWidth + (groupWidth - barWidth * runs.length - 6 * (runs.length - 1)) / 2
     ctx.textAlign = 'center'
     values.forEach((row, index) => {
-      const value = row[group] ?? 0
-      const height = ((plotBottom - plotTop) * value) / scale
+      const value = row[group] ?? null
       const x = groupX + index * (barWidth + 6)
+      if (value === null) {
+        text('—', x + barWidth / 2, plotBottom - 8, `13px ${theme.sans}`, theme.muted)
+        return
+      }
+      const height = ((plotBottom - plotTop) * value) / scale
       ctx.fillStyle = colors[index] ?? theme.fg
       ctx.beginPath()
       ctx.roundRect(x, plotBottom - height, barWidth, height, [4, 4, 0, 0])
@@ -199,7 +204,7 @@ export async function renderReport(
     ctx.textAlign = 'left'
   })
 
-  // Footer: VIrage's icon, then the credit and its link.
+  // Footer: Neutral benchmark icon, then VIrage credit and its link.
   const iconSize = 44
   ctx.drawImage(icon, MARGIN, HEIGHT - 72, iconSize, iconSize)
   const footX = MARGIN + iconSize + 14

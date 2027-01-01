@@ -1395,6 +1395,7 @@ static INGAME_TICK: AtomicUsize = AtomicUsize::new(0);
 /// Start Reflex simulation after the driver's sleep. The frame heap flip
 /// ends it before render synchronization. Tick return covers ticks with no flip.
 extern "system" fn ingame_ticking(state: usize) -> usize {
+    larp_hle::modules::waits::finish_startup_naps();
     // SAFETY: the function as it was; its caller passes the state alone.
     let original: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(INGAME_TICK.load(Ordering::Acquire)) };
     #[cfg(feature = "diagnostics")]

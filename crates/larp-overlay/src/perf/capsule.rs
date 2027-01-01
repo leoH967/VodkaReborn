@@ -15,8 +15,12 @@ fn tidal(t: &Theme) -> bool {
     t.bg == Theme::EMBER.bg
 }
 
+fn void_material(t: &Theme) -> bool {
+    t.bg == Theme::VOID.bg && t.panel == Theme::VOID.panel
+}
+
 fn graphite(t: &Theme) -> bool {
-    t.bg == Theme::OBSIDIAN.bg
+    t.bg == Theme::OBSIDIAN.bg || void_material(t)
 }
 
 pub(super) fn glass(size: Size, scale: f32, t: &Theme, opacity: u32) -> Canvas {
@@ -27,6 +31,8 @@ pub(super) fn glass(size: Size, scale: f32, t: &Theme, opacity: u32) -> Canvas {
     let tint = 70 + (opacity.clamp(40, 100) - 40) / 2;
     let [bg, a, b] = if tidal(t) {
         [0x10141a, 0x404752, 0x14202b]
+    } else if void_material(t) {
+        [0x000000, 0x151515, 0x080808]
     } else {
         [0x101012, 0x242327, 0x1b1c21]
     };
@@ -87,6 +93,11 @@ pub(super) fn finish(mut c: Canvas, t: &Theme, size: Size, r: f32) -> Picture {
                     Rgb::hex(0xc2cbd7).mix(tint, light),
                     lip * (0.22 + light * 0.46) + halo * light * 0.26,
                 )
+            } else if void_material(t) {
+                (
+                    Rgb::hex(0x969696).mix(Rgb::hex(0xe8e8e8), corner),
+                    lip * (0.20 + corner * 0.36) + halo * corner * 0.08,
+                )
             } else {
                 (
                     Rgb::hex(0xadb1bb).mix(Rgb::hex(0xffd0bb), corner),
@@ -108,6 +119,14 @@ pub(super) fn emblem(c: &mut Canvas, t: &Theme, x: f32, y: f32, w: f32) {
             .map(|&(a, b)| Point::new(x + a * w, y + (b - 0.5) * w * 0.73))
             .collect::<Vec<_>>();
         c.polygon(&points, colour);
+        if void_material(t) {
+            // Silver edge, black-glass interior, matching the Void launcher mark.
+            let count = points.len() as f32;
+            let cx = points.iter().map(|p| p.x).sum::<f32>() / count;
+            let cy = points.iter().map(|p| p.y).sum::<f32>() / count;
+            let inner = points.iter().map(|p| Point::new(cx + (p.x - cx) * 0.58, cy + (p.y - cy) * 0.58)).collect::<Vec<_>>();
+            c.polygon(&inner, t.panel);
+        }
     };
     if graphite(t) {
         path(
@@ -306,18 +325,7 @@ pub(super) fn draw(c: &mut Canvas, t: &Theme, view: &PerfView) {
         || "//   TELEMETRY".to_owned(),
         |key| format!("//   {key}   TELEMETRY"),
     );
-    right(c, 398.0, 33.0, &tag, LABEL, t.muted);
-    c.circle(
-        Point::new(413.0, 33.0),
-        5.8,
-        if view.fps.is_none() {
-            t.subtle
-        } else if graphite(t) {
-            Rgb::hex(0x49d4e8)
-        } else {
-            t.ok
-        },
-    );
+    right(c, END, 33.0, &tag, LABEL, t.muted);
 
     let fps = number(view.frame_generation.as_ref().map(|fg| fg.fps).or(view.fps));
     let mut digits = TextStyle::new(Face::Bold, 60.0);

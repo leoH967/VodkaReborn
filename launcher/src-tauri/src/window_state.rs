@@ -261,6 +261,7 @@ fn preset_caption(preset: &str) -> Option<u32> {
     Some(match preset {
         "ember" => 0x000a_0b0c,
         "obsidian" => 0x000c_0c0c,
+        "void" => 0x0000_0000,
         "paper" => 0x00f3_f6f7,
         "vice" => 0x0014_070b,
         "ocean" => 0x001a_1106,
@@ -1435,6 +1436,7 @@ mod tests {
         for (preset, [r, g, b], dark) in [
             ("ember", [0x0c, 0x0b, 0x0a], true),
             ("obsidian", [0x0c, 0x0c, 0x0c], true),
+            ("void", [0x00, 0x00, 0x00], true),
             ("paper", [0xf7, 0xf6, 0xf3], false),
             ("vice", [0x0b, 0x07, 0x14], true),
             ("ocean", [0x06, 0x11, 0x1a], true),

@@ -157,7 +157,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'pathTracing',
     label: 'Path tracing',
-    description: 'VIPT 0.3.4 · NVIDIA RTX, 8 GB or more. Uses DLSS Ray Reconstruction. F2 split view, F3 toggle. Restart to change launch preset.',
+    description: 'VIPT 0.4.0 · NVIDIA RTX, 8 GB or more. Requires DLSS and Ray Reconstruction enabled. F2 split view, F3 toggle. Restart to change launch preset.',
     control: 'select',
     choices: [['off', 'Off'], ['light', 'Light · 3 bounces'], ['normal', 'Normal · 6 bounces'], ['high', 'High · 2 samples'], ['max', 'Max · 8 bounces']],
   },
@@ -231,6 +231,12 @@ export const launchFields: LaunchFieldMeta[] = [
     key: 'skipIntro',
     label: 'Skip Intro Movies',
     description: '',
+    control: 'toggle',
+  },
+  {
+    key: 'trophies',
+    label: 'Enable trophy tracking',
+    description: 'Trophy tracking applies next launch.',
     control: 'toggle',
   },
   {
@@ -748,7 +754,7 @@ export const upscalingTabFields: string[] = [
 ]
 
 /** Game & everyday paths tab (launch preference + core user directories). */
-export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'steadierSound', 'weatherFix', 'rainFix']
+export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'trophies', 'steadierSound', 'weatherFix', 'rainFix']
 export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']
 
 /** Advanced tuning fields moved cleanly out of everyday tabs. */
@@ -908,6 +914,7 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: 'off', label: 'Off', matches: ['default', 'off'] },
     { value: 'simple', label: 'Simple' },
     { value: 'full', label: 'Full' },
+    { value: 'custom', label: 'Custom' },
   ],
   perf_alerts: [
     { value: 'auto', label: 'Auto', matches: ['default', 'auto'] },

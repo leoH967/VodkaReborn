@@ -206,6 +206,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_THROTTLE_NV_COMPILER",
     "LARP_LAZY_PIPELINES",
     "LARP_LAZY_DRAWN_REPLAY",
+    "LARP_HOT_PSO_PRELOAD_PROFILE",
     "LARP_CUT_PSO_PRELOAD",
     "LARP_WARM_SIBLINGS",
     "LARP_IN_WORLD_PIPELINE_WORKERS",
@@ -286,6 +287,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_SWAPCHAIN_BUFFERS",
     "LARP_NO_TEARING",
     "LARP_PERF_OVERLAY",
+    "LARP_ACHIEVEMENTS",
     "LARP_PANEL_SCALE",
     "LARP_PANEL_POSITION",
     "LARP_MENU_SCALE",
@@ -366,6 +368,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_HEAP_GAP",
     // Which queue runs the same upload copies.
     "LARP_PRELUDE_UPLOADS",
+    "LARP_COALESCE_OBJECT_UPLOADS",
     "LARP_COPY_QUEUE_PARALLEL",
     "LARP_COMPUTE_RUN",
     "LARP_WINE_STATIC_SAMPLER_ORDER", "LARP_WINE_RESERVED_PAGES",
@@ -392,6 +395,10 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_VIEW_STRIPES",
     "LARP_UPLOAD_TAILS",
     "LARP_SHED_DXIL",
+    "LARP_ASYNC_DXIL_SHED",
+    "LARP_TRIM_IDLE_CURRENT_UPLOADS",
+    "LARP_TRIM_TEXTURE_UPLOAD_SPARES",
+    "LARP_STARTUP_SHORT_NAPS",
     "LARP_COMPACT_TEXTURES",
     "LARP_COMPACT_TIMING",
     "LARP_GPU_DETILE",
@@ -1346,6 +1353,26 @@ mod tests {
         let env = blob_env(vars.iter().rev().map(|k| (OsString::from(k), OsString::from("v"))));
         let names: Vec<&[u8]> = env.iter().map(|(k, _)| k.as_slice()).collect();
         assert_eq!(names, [&b"LARP_PRELOADX"[..], b"LARP_SHADER_REPLACE", b"Larp_Pipeline_Blobs", b"VKD3D_CONFIG"]);
+    }
+
+    #[test]
+    fn overnight_performance_flags_reuse_the_exact_pipeline_identity() {
+        let base = parts();
+        for (key, value) in [
+            ("LARP_COALESCE_OBJECT_UPLOADS", "1"),
+            ("LARP_ASYNC_DXIL_SHED", "1"),
+            ("LARP_TRIM_IDLE_CURRENT_UPLOADS", "1"),
+            ("LARP_TRIM_TEXTURE_UPLOAD_SPARES", "1"),
+            ("LARP_STARTUP_SHORT_NAPS", "1"),
+            ("LARP_HOT_PSO_PRELOAD_PROFILE", "D:/benchmark/hot-profile.txt"),
+        ] {
+            let mut changed = base.clone();
+            changed.env.extend(blob_env([(OsString::from(key), OsString::from(value))].into_iter()));
+            assert_eq!(changed.identity(), base.identity(), "{key} only changes runtime work");
+        }
+        let mut changed = base.clone();
+        changed.env.extend(blob_env([(OsString::from("LARP_STARTUP_SHORT_NAPS_UNKNOWN"), OsString::from("1"))].into_iter()));
+        assert_ne!(changed.identity(), base.identity(), "do not ignore unknown options by prefix");
     }
 
     #[test]

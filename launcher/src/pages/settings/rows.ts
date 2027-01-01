@@ -18,6 +18,8 @@ import { renderRemapNote, renderRemapRow } from '../remap'
 import { renderLauncherRows } from '../settings-launcher-rows'
 import { renderPresetRow, consoleField, renderConsoleProfileControl } from './presets'
 import type { Section } from './sections'
+import { renderHotkeysPage } from './hotkeys'
+import { legacyShortcutState, type LegacyShortcutState } from './legacy-shortcuts'
 
 function renderAppearanceSection(): string {
   const active = detectActivePreset(state.config.theme)
@@ -96,8 +98,29 @@ function renderAppearanceSection(): string {
     </div>`
 }
 
+// Only genuinely launcher-global preferences: no Classic runtime path,
+// launch-profile fields, title settings, or quick-play shortcut here.
+export function renderNativeLauncherGlobals(): string {
+  return renderAppearanceSection() + group('Behavior', renderLauncherRows(false))
+}
+
+function legacyShortcutRow(key: string, status: LegacyShortcutState): string {
+  const label = state.definitions.get(key)?.label ?? (key === 'panel_key' ? 'Performance overlay key' : 'First-person key')
+  const note = status === 'managed' ? 'Managed in Controls > Hotkeys.'
+    : status === 'checking' ? 'Reading renderer hotkeys...' : 'Unable to read hotkeys. Refresh to retry.'
+  return `<div class="setting-row" data-row-key="${esc(key)}" data-hotkey-managed="${esc(status)}">
+    <div class="setting-info"><span class="setting-label">${tx(label)}</span><p class="setting-desc">${tx(note)}</p></div>
+    <div class="setting-control-cell">
+      <button type="button" class="sub-link" data-settings-tab="hotkeys" aria-label="${tx('Hotkeys')}">${tx('Hotkeys')}${icons.chevron}</button>
+    </div></div>`
+}
+
 function fields(keys: string[], filtering = false): string {
   return `<div class="flat-rows">${keys.map(key => {
+    if (key === 'panel_key' || key === 'first_person_key') {
+      const status = legacyShortcutState(key)
+      if (status !== 'legacy') return legacyShortcutRow(key, status)
+    }
     if (key === 'rain_fix' && settingValue(key) === 'default') return ''
     // The launcher never sets the light details for a Linux runner.
     if (key === 'gpuCrashAuto' && state.boot?.platform?.profile === false) return ''
@@ -115,6 +138,7 @@ function fields(keys: string[], filtering = false): string {
       case 'console': return renderLaunchFieldRow(consoleField, renderConsoleProfileControl())
       case 'experimental': return renderSubviewLink('experimental')
       case 'buttons': return renderSubviewLink('buttons')
+      case 'hotkeys': return renderSubviewLink('hotkeys')
       case 'shaderReplace': return renderPathSettingRow('shaderReplace')
       case 'driverProfile': return state.boot?.platform?.profile !== false && isNvidiaGpu() ? `<div class="setting-row" data-row-key="driverProfile">
         <div class="setting-info">
@@ -139,7 +163,9 @@ function group(label: string, contents: string): string {
 export function renderSection(section: Section, filtering: boolean): string {
   switch (section.id) {
     case 'controls':
-      return renderKeybindsTab(false) + groups.controls!.slice(3).map(([label, keys]) => group(label, fields(keys, filtering))).join('')
+      return group('Reborn shortcuts', renderSubviewLink('hotkeys')) + renderKeybindsTab(false) + groups.controls!.slice(3).map(([label, keys]) => group(label, fields(keys, filtering))).join('')
+    case 'hotkeys':
+      return filtering ? '' : renderHotkeysPage()
     case 'keybinds':
       return renderKeybindsTab()
     case 'buttons':

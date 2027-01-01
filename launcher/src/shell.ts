@@ -21,6 +21,7 @@ import { benchmarkPage } from './pages/benchmark'
 import { modsPage, refreshMods, runModAction } from './pages/mods'
 import { gameFileWarning, launchNotices, playHeading, playPage, updateFactsBar, updateQuickGraphics, updateShaderDrawer } from './pages/play'
 import { refreshSaveSources, runSaveAction, savesPage } from './pages/saves'
+import { trophiesPage } from './pages/trophies'
 import {
   drawSettingsTabContent,
   flushPendingWrites,
@@ -72,13 +73,17 @@ import { type ProcessKind, type Tab } from './types'
 import { esc } from './ui'
 import { connectViews, type Page } from './views'
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { nativePage, bindNativeStart, nativeSelected, nativeReady, nativePrepared, nativeCanPrepare, ensureNativeStatus, preflightNative, nativeLaunchMatches, nativeSettingsApplied, type EngineHookAction } from './pages/enginehook'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { firstRunReady } from './pages/first-run'
 
 const pages: Record<Tab, { label: string; icon: string; page: Page }> = {
   Play: { label: 'Home', icon: icons.play, page: playPage },
   Settings: { label: 'Settings', icon: icons.settings, page: settingsPage },
+  Native: { label: 'Native', icon: '', page: nativePage },
   Benchmark: { label: 'Benchmark', icon: icons.benchmark, page: benchmarkPage },
   Saves: { label: 'Saves', icon: icons.folder, page: savesPage },
+  Trophies: { label: 'Trophies', icon: '', page: trophiesPage },
   Mods: { label: 'Mods', icon: icons.mods, page: modsPage },
   System: { label: 'System', icon: icons.setup, page: systemPage },
   Logs: { label: 'Logs', icon: icons.console, page: logsPage },
@@ -148,6 +153,7 @@ function getTopbarSubtitle(): string {
   switch (state.tab) {
     case 'Play':
       return playHeading()[1]
+    case 'Native':
     case 'System':
       return ''
     case 'Settings':
@@ -160,6 +166,8 @@ function getTopbarSubtitle(): string {
       return t('Changes apply the next time you play.')
     case 'Benchmark':
       return t('Measure frame rates with VIrage and compare runs.')
+    case 'Trophies':
+      return ''
     case 'Saves':
       return t('Vodka Reborn backs up your saves before every import or update.')
     case 'Logs':
@@ -230,6 +238,7 @@ function updateChrome(): void {
   const consoleDot = el('nav-dot-console')
   if (consoleDot) consoleDot.hidden = !state.process?.active
 
+  ensureNativeStatus()
   updateActionbar()
   updateFactsBar()
   const titleEl = el('topbar-title')
@@ -255,16 +264,18 @@ function updateChrome(): void {
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-process]')) {
     const kind = btn.dataset.process as ProcessKind
-    const valid = pathsReady(kind, state.pathStates) && (kind === 'profile' || !requiredSetupFailure())
+    const native = nativeSelected() && (kind === 'play' || kind === 'shaders' && !!btn.closest('#launch-menu'))
+    const valid = native ? firstRunReady() && (kind === 'play' ? nativeReady() : nativeCanPrepare())
+      : pathsReady(kind, state.pathStates) && (kind === 'profile' || !requiredSetupFailure())
     const installing = !!state.runtimeAuto?.active
     btn.disabled = state.editingProfile || !!state.process?.active || state.benchmarkActive || state.runtimeBusy ||
       (kind === 'play' ? state.starting && (!installing || !!state.runtimeAuto?.canceling) : state.starting || installing) ||
       !!state.setupBusy || state.updateInstalling || !valid
     if (kind === 'shaders') {
-      btn.title = valid ? t("Translate and cache the game's shaders ahead of play") : t('Finish setup to play')
+      btn.title = native ? t(nativePrepared()?'Prewarm shaders & pipelines':'Prepare native data') : valid ? t("Translate and cache the game's shaders ahead of play") : t('Finish setup to play')
     }
   }
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-runtime]')) {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-runtime], [data-action="prepare-native-sr-private"], [data-action="install-native-base"]')) {
     btn.disabled = isBusyProcess() || state.runtimeBusy || !!state.runtimeAuto?.active || !!state.setupBusy || state.updateInstalling || btn.dataset.unavailable === 'true'
   }
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-action="install-dlss-fg"]')) {
@@ -414,7 +425,11 @@ function applyTokenColorChange(tokenKey: string, hexValue: string, fromCoreAccen
   scheduleColorSave()
 }
 
-const primary: Tab[] = ['Play', 'Settings', 'Saves', 'Mods', 'System']
+const primary: Tab[] = ['Play', 'Settings', 'Saves', 'Trophies', 'Mods', 'System', 'Native']
+function visibleTabs(): Tab[] {
+  return state.config?.linux ? primary.filter(tab => tab !== 'Native') : primary
+}
+
 const subTabs: Partial<Record<Tab, string[]>> = {
   get System() {
     return state.boot?.platform.actions.includes('benchmark')
@@ -500,8 +515,10 @@ function updateHints(): void {
 
 export function navigate(event: KeyboardEvent): boolean {
   if (event.isComposing || event.altKey || state.editingProfile) return false
-  if (event.ctrlKey && /^[1-5]$/.test(event.key)) {
-    selectTab(primary[Number(event.key) - 1], true)
+  if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
+    const tab = visibleTabs()[Number(event.key) - 1]
+    if (!tab) return false
+    selectTab(tab, true)
   } else if (!event.ctrlKey && !event.metaKey && !event.shiftKey && /^[qe]$/i.test(event.key) &&
       !(event.target as Element).closest('input:not([type=range],[type=checkbox]), textarea, select, :is([contenteditable], :popover-open)')) {
     const items = [...document.querySelectorAll<HTMLButtonElement>('.tab-track [role=tab]')]
@@ -551,7 +568,24 @@ function renderPane(): void {
   updateChrome()
 }
 
-async function launchProcess(kind: ProcessKind, playAfter = false): Promise<void> {
+async function launchNative(action: EngineHookAction): Promise<void> {
+  const confirmed=await preflightNative(action);if(!confirmed)return
+  if(state.process?.active||state.starting||state.runtimeBusy||state.updateInstalling||(action==='play'&&!firstRunReady()))return
+  state.starting=true;updateChrome()
+  try{
+    await flushPendingWrites()
+    if(state.process?.active||!nativeLaunchMatches(confirmed,action))return
+    setPlayWhenDone(false)
+    await invoke<void>("start_enginehook",{config:state.config,options:confirmed.options,action})
+    if(action!=='update'&&action!=='full-known')nativeSettingsApplied()
+  }
+  catch(error){setNotice(error,true)}finally{state.starting=false;updateChrome()}
+}
+async function launchProcess(kind: ProcessKind, playAfter = false, rendererAware = true): Promise<void> {
+  if(nativeSelected()&&(kind==='play'||kind==='shaders'&&rendererAware)){
+    // Native is never a fallback to Classic and vice versa.
+    await launchNative(kind==='shaders'?(nativePrepared()?'prewarm':'prepare'):'play');return
+  }
   const installing = kind === 'play' ? state.runtimeAuto?.active : undefined
   if (state.starting && installing) {
     const stopped = state.runtimeAuto!.stop(true)
@@ -623,6 +657,7 @@ async function stopProcess(): Promise<void> {
 
 function normalizeTab(value: string): Tab {
   switch (value) {
+    case 'Native': return state.config?.linux ? 'Play' : 'Native'
     case 'Setup':
     case 'Runtimes': return 'System'
     case 'Console': return 'Logs'
@@ -630,6 +665,7 @@ function normalizeTab(value: string): Tab {
     case 'Play':
     case 'Settings':
     case 'Saves':
+    case 'Trophies':
     case 'Mods':
     case 'System':
     case 'Logs': return value
@@ -786,7 +822,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       selectSettingsSection('graphics', selectTab)
       break
     case 'prepare-play':
-      if (!state.ready || isBusyProcess()) return
+      if (nativeSelected() || !state.ready || isBusyProcess()) return
       await launchProcess('shaders', true)
       break
     case 'hero-play':
@@ -932,6 +968,8 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'open-link':
       await invoke<void>('open_link', { name: triggerBtn?.dataset.link ?? '' })
       break
+    case 'install-native-base':
+    case 'prepare-native-sr-private':
     case 'setup-recheck':
     case 'setup-pagefile':
     case 'setup-review':
@@ -1027,6 +1065,7 @@ function fitShell(): void {
 }
 
 function mountShell(): void {
+  bindNativeStart(launchNative)
   state.tab = normalizeTab(state.tab)
   listenForClose()
   installRefraction()
@@ -1040,12 +1079,13 @@ function mountShell(): void {
         <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>Vodka Reborn</b></div>
         <nav class="nav lens" role="tablist" aria-label="${tx('Primary views')}">
           <span class="nav-pill" aria-hidden="true"></span>
-          ${primary.map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"
+          ${visibleTabs().map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"
             aria-selected="${id === primaryTab()}">${navIcon(id)}<span>${id === 'Play' && getLanguage() !== 'en' ? tx('Home page') : tx(pages[id].label)}</span>
             ${id === 'System' ? '<span class="badge" id="nav-badge-system" aria-hidden="true" hidden></span>' : ''}
           </button>`).join('')}
         </nav>
         <div class="titlebar" data-tauri-drag-region>
+          <button type="button" class="btn sm ghost" data-action="open-link" data-link="fluxer" title="Fluxer" aria-label="Fluxer">${icons.fluxer}<span>Fluxer</span></button>
           <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
             <button type="button" class="win-btn" data-action="win-min" title="${tx('Minimize')}" aria-label="${tx('Minimize window')}">${icons.winMin}</button>
             <button type="button" class="win-btn" id="win-max-btn" data-action="win-max" title="${tx('Maximize')}" aria-label="${tx('Maximize window')}">${icons.winMax}</button>

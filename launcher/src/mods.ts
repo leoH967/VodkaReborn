@@ -113,7 +113,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
       ${vise.scripts.length ? `<p class="mod-note">${esc(t('Scripts require vise-luau.asi.'))} ${vise.watch ? '' : esc(t('Live reload is off.'))}</p>` : ''}
     </section>` : ''
   const on = list.mods.filter(file => file.enabled && !file.conflict && !file.shadowed).length
-  const summary = !list.mods.length ? t('No native mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length)
+  const summary = !list.mods.length ? t('No Classic mods found.') : disabled ? t('Mods are off') : t('{0} of {1} mods are on', on, list.mods.length)
   return `<div class="mods-page">
     <div class="mod-layout">
     <div class="mod-list">
@@ -125,7 +125,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
     <section class="mod-group mod-native frost${disabled ? ' is-off' : ''}">
       <div class="mod-head">
       <h2>Installed mods</h2>
-      ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? summary + ' · LARP_NO_MODS=1' : summary, list.noMods)}
+      ${row(t('Classic mods'), { kind: 'native' }, !disabled, list.noMods ? summary + ' · LARP_NO_MODS=1' : summary, list.noMods)}
       </div>
       ${!list.mods.length && list.folders.length ? `<p class="mod-note">${icons.folder} Browse mods to install your first mod. Use switches to choose what loads next time you play.</p>` : ''}
       ${list.folders.length ? native : `<p class="mod-note">${esc(t('Check the game folder and Vodka Reborn core in Settings → Launcher → Folders.'))}</p>`}

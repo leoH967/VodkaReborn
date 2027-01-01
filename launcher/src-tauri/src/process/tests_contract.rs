@@ -543,7 +543,7 @@ const MANAGED: &str = "
     KEPT_MIPS_MB DSTORAGE_CACHE_GB DISPLAY RESOLUTION DISPLAY_MODE HDR HDR_PAPER_WHITE FRAME_RATE FRAME_PACING UPSCALER
     UPSCALER_SCALE SHARPENING SHARPENER RR RR_RAW FRAME_GENERATION FRAME_GENERATOR REFLEX
     FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
-    HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER";
+    HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER ACHIEVEMENTS";
 
 #[test]
 fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {
@@ -614,6 +614,16 @@ fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {
                     })
                     .collect();
                 assert_eq!(actual, expected, "{kind:?} {mode} translate={translate}");
+                // Existing trophy preference is opt-in and must never leak
+                // into shader preparation or profile commands.
+                config.launch.trophies = true;
+                let mut opted = prepare_command(&config, root, kind).unwrap();
+                append_action_args(&mut opted, &config, kind, translate);
+                let achievement = opted.get_envs()
+                    .find(|(key, _)| key.to_str().is_some_and(|s| s.eq_ignore_ascii_case("LARP_ACHIEVEMENTS")))
+                    .unwrap().1.and_then(|value| value.to_str());
+                assert_eq!(achievement, if kind == Kind::Play { Some("1") } else { None });
+                config.launch.trophies = false;
             }
         },
     );
@@ -712,8 +722,12 @@ fn path_tracing_preserves_int8_and_uses_one_frame_provider() {
     let child = prepare_command_for_adapter(&config, root, Kind::Play, None).unwrap();
     let vars: BTreeMap<_,_> = child.get_envs().filter_map(|(k,v)| Some((k.to_str()?,v?.to_str()?))).collect();
     assert_eq!(settings::load(&config.paths.data_dir).unwrap()["frame_generation"], "4x");
-    assert_eq!(vars["VODKA_PT_FULL"], "1");
-    assert_eq!(vars["VODKA_PT_RR"], "1");
+    assert_eq!(vars["VODKA_VIPT040"], "1");
+    assert_eq!(vars["LARP_NAME_OBJECTS"], "1");
+    assert!(!vars.contains_key("VODKA_PT_FULL"));
+    assert!(!vars.contains_key("VODKA_PT_RR"));
+    let pt = std::path::Path::new(vars["VODKA_VIPT040_OUT"]).join("settings.txt");
+    assert!(std::fs::read_to_string(pt).unwrap().starts_with("on=1 samples=1 bounces=6"));
     for key in ["LARP_ONE_QUEUE", "LARP_HEAP_DIRECT", "LARP_OBJECT_DIRECT"] {
         assert_eq!(vars[key], "1");
     }

@@ -1717,3 +1717,7 @@ fn the_blob_count_keeps_old_and_empty_saves_readable() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(all(test,windows))]
+#[path = "xgamesave/shared_interop_fixture.rs"]
+mod shared_interop_fixture;

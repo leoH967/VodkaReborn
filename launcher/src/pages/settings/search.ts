@@ -39,7 +39,7 @@ export function searchAliases(key: string, def?: Definition): string[] {
   if (key === 'pathTracing') parts.push('PT', 'path tracing')
   if (key === 'frame_generation' || key === 'frame_generator') parts.push('FG', 'MFG')
   if (key === 'frame_rate') parts.push('FPS cap', 'FPS limit')
-  if (key === 'theme') parts.push('Appearance', 'Wallpaper', 'Background', 'Tidal', 'Obsidian')
+  if (key === 'theme') parts.push('Appearance', 'Wallpaper', 'Background', 'Tidal', 'Obsidian', 'Void', 'OLED', 'Event Horizon')
   if (key === 'gameDisplay') parts.push('Monitor')
   if (key === 'importSaves') parts.push('Import saves')
   if (key === 'version') parts.push('Other versions', 'Previous versions')

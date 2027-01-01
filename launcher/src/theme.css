@@ -59,6 +59,24 @@
   --danger: #bf7575;
 }
 
+:root[data-theme="void"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elevated: #090909;
+  --surface: #111111;
+  --surface-hover: #1c1c1c;
+  --border: #252525;
+  --border-strong: #4d4d4d;
+  --fg: #f8f8f8;
+  --fg-muted: #b8b8b8;
+  --fg-subtle: #8c8c8c;
+  --accent: #cccccc;
+  --accent-fg: #080808;
+  --ok: #71d892;
+  --warn: #e8c37a;
+  --danger: #e39393;
+}
+
 :root[data-theme="paper"] {
   color-scheme: light;
   --bg: #f7f6f3;

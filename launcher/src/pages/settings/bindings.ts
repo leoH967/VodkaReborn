@@ -61,11 +61,12 @@ const virtualKeys: Record<string, number> = {
   SHIFT: 16, CTRL: 17, ALT: 18, CAPSLOCK: 20, ESC: 27, SPACE: 32, PAGEUP: 33, PAGEDOWN: 34,
   PAUSE: 19, SCROLLLOCK: 145, PRINTSCREEN: 44, END: 35, HOME: 36, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, INSERT: 45, DELETE: 46,
   LSHIFT: 160, RSHIFT: 161, LCTRL: 162, RCTRL: 163, LALT: 164, RALT: 165,
+  LBRACKET: 0xdb, RBRACKET: 0xdd,
 }
 
 export function bindingKeyId(token: string): number | string {
   const key = token.toUpperCase()
-  if (/^F([1-9]|1[0-2])$/.test(key)) return 111 + Number(key.slice(1))
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) return 111 + Number(key.slice(1))
   if (/^NUM\d$/.test(key)) return 96 + Number(key.slice(3))
   if (key.length === 1) return key.charCodeAt(0)
   return /^0X[0-9A-F]{1,2}$/.test(key) ? Number(key) : virtualKeys[key] ?? key

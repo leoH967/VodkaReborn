@@ -42,6 +42,13 @@ const RELEASE_API: &str = "https://api.github.com/repos/leoH967/VodkaReborn/rele
 const RELEASE_PAGE: &str = "https://github.com/leoH967/VodkaReborn/releases";
 pub const ASSET_NAME: &str = "vodka-reborn-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
+pub(crate) const NATIVE_ASSET_NAME: &str = "vodka-reborn-native-win64.zip";
+pub(crate) const NATIVE_LEGACY_ASSET_NAME: &str = "vodka-reborn-native-win64-legacy-stock.zip";
+
+fn native_asset_name_allowed(asset: &str) -> bool {
+    matches!(asset, NATIVE_ASSET_NAME | NATIVE_LEGACY_ASSET_NAME)
+}
+const MAX_NATIVE_ZIP: u64 = 512 * 1024 * 1024;
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const MAX_RELEASE_ZIP: u64 = 256 * 1024 * 1024;
@@ -249,7 +256,7 @@ fn allowed_redirect(previous: &[Url], next: &Url) -> bool {
         return false;
     };
     path.split_once('/').is_some_and(|(tag, name)| {
-        history::stable(tag).is_some() && matches!(name, CHECKSUMS_NAME | ASSET_NAME)
+        history::stable(tag).is_some() && (matches!(name, CHECKSUMS_NAME | ASSET_NAME) || native_asset_name_allowed(name))
     }) && github_asset(next)
 }
 
@@ -456,6 +463,46 @@ fn download_verified_zip(
         total,
     );
     verify_checksum(hasher, &expected_hash)?;
+    Ok(temp)
+}
+
+/// Native packages are separate release assets so Classic-only clients do
+/// not download them. Trust comes from an exact reviewed archive hash in
+/// this launcher, not mutable metadata or a supplied manifest.
+pub(crate) fn download_native_package(
+    tag: &str, asset: &str, hash: &str, bytes: u64, dir: &Path,
+    mut cancelled: impl FnMut() -> Result<()>,
+) -> Result<NamedTempFile> {
+    ensure!(history::stable(tag).is_some() && native_asset_name_allowed(asset) && hash.len() == 64
+        && hash.bytes().all(|b| b.is_ascii_hexdigit()) && bytes > 0 && bytes <= MAX_NATIVE_ZIP,
+        "Invalid compiled Native release pin");
+    let url = format!("{RELEASE_PAGE}/download/{tag}/{asset}");
+    ensure!(allowed_update_url(&url), "Unexpected Native download origin");
+    let client = http_client(Duration::from_secs(300))?;
+    cancelled()?;
+    let mut response = retry_interrupted_get(|| client.get(&url).send())?;
+    ensure!(response.status().is_success() && allowed_response_url(response.url()),
+        "Unable to download pinned Native release");
+    if let Some(length) = response.content_length() {
+        ensure!(length == bytes, "Native release length differs from compiled pin");
+    }
+    let mut temp = NamedTempFile::new_in(dir)?;
+    let mut hasher = Sha256::new();
+    let mut total = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        cancelled()?;
+        let n = response.read(&mut buffer)?;
+        if n == 0 { break; }
+        total = total.checked_add(n as u64).context("Native ZIP length overflow")?;
+        ensure!(total <= bytes, "Native release exceeds pinned length");
+        hasher.update(&buffer[..n]);
+        temp.write_all(&buffer[..n])?;
+    }
+    ensure!(total == bytes && format!("{:x}", hasher.finalize()).eq_ignore_ascii_case(hash),
+        "Native release archive hash/length mismatch");
+    temp.as_file().sync_all()?;
+    temp.as_file_mut().seek(SeekFrom::Start(0))?;
     Ok(temp)
 }
 
@@ -1588,5 +1635,19 @@ mod tests {
         let zip = client.head(info.asset_url.unwrap()).send().unwrap();
         assert!(zip.status().is_success());
         assert!(allowed_response_url(zip.url()));
+    }
+}
+
+#[cfg(test)]
+mod native_asset_scope_tests {
+    use super::*;
+    #[test]
+    fn only_two_exact_stock_bound_native_asset_names_are_allowed() {
+        assert!(native_asset_name_allowed(NATIVE_ASSET_NAME));
+        assert!(native_asset_name_allowed(NATIVE_LEGACY_ASSET_NAME));
+        assert_ne!(NATIVE_ASSET_NAME, NATIVE_LEGACY_ASSET_NAME);
+        for bad in ["native-win64.zip", "../vodka-reborn-native-win64.zip", "vodka-reborn-win64.zip", "vodka-reborn-native-win64.zip?x=1"] {
+            assert!(!native_asset_name_allowed(bad));
+        }
     }
 }

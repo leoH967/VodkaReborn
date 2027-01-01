@@ -32,6 +32,7 @@ use super::xgameruntime::{HRESULT, S_OK};
 use crate::{HleExport, HleModule};
 
 mod edge;
+pub(crate) mod reborn_hotkeys;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod endpoint;
 mod engine_haptics;
@@ -753,18 +754,19 @@ pub(crate) fn set_menu_key(vk: u8) {
 }
 
 pub(crate) fn set_first_person_key(vk: u8) {
+    if reborn_hotkeys::explicit_profile(){return}
     if FIRST_PERSON_KEY.swap(vk, Ordering::Relaxed) != vk {
         mnk::refresh_flight_keys();
     }
 }
 
-/// F2 and F3 belong to the path tracing in a run that has it.
+/// Legacy fixture query; real routing only suppresses accepted presses.
 pub(crate) fn path_tracing_key(vk: u8) -> bool {
-    matches!(vk, 0x71..=0x72) && larp_gpu::path_tracing::there()
+    reborn_hotkeys::pt_reserved(vk)
 }
 
 pub(crate) fn shortcut(vk: u8) -> bool {
-    vk != 0 && (path_tracing_key(vk) || vk == FIRST_PERSON_KEY.load(Ordering::Relaxed) || is_perf_key(vk))
+    reborn_hotkeys::reserved(vk)
 }
 
 pub(crate) fn is_perf_key(vk: u8) -> bool {
@@ -772,8 +774,9 @@ pub(crate) fn is_perf_key(vk: u8) -> bool {
 }
 
 pub(crate) fn set_perf_key(vk: u8) {
+    if reborn_hotkeys::explicit_profile(){return}
     larp_gpu::overlay::advisor::set_panel_key(vk);
-    larp_gpu::overlay::advisor::set_dismiss_overridden(vk == ALERT_KEY);
+    larp_gpu::overlay::advisor::set_dismiss_overridden(vk!=0&&vk==larp_gpu::overlay::advisor::dismiss_key_vk());
     if PERF_KEY.swap(vk, Ordering::Relaxed) != vk {
         mnk::refresh_flight_keys();
     }
@@ -782,6 +785,7 @@ pub(crate) fn set_perf_key(vk: u8) {
 /// Track physical edges on the poll thread, even while disabled or capturing.
 /// A key held across a live change must be released before it can toggle.
 /// While F10 is open, keep Page Up / Page Down working as its tab keys.
+#[cfg(test)]
 fn perf_key(mut keys: Vec<KeyState>, toggle: impl FnOnce()) -> Vec<KeyState> {
     thread_local! {
         static HELD: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -816,6 +820,7 @@ const ALERT_KEY: u8 = 0x7A;
 /// The layer's keys, then the settings menu, then the advisor's key: F10's
 /// key rebinding hears F11 first (the advisor shows nothing over the menu
 /// anyway), and the advisor only gets it with the menu closed.
+#[cfg(test)]
 fn hotkeys_and_menu(
     pad: PadState,
     keys: Vec<KeyState>,
@@ -827,6 +832,7 @@ fn hotkeys_and_menu(
     (pad, alert_key(keys), menu_block)
 }
 
+#[cfg(test)]
 fn alert_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1020,7 +1026,7 @@ fn alert_key_waits_for_the_settings_menu() {
 /// (`larp_gpu::capture::key`); F8, while the pass recorder is on
 /// (`larp_gpu::passrec`), starts or stops its continuous recording. The
 /// title is not given a key taken here.
-#[cfg(feature = "diagnostics")]
+#[cfg(all(test,feature = "diagnostics"))]
 fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const KEYS: [u8; 2] = [0x75, 0x77];
     static HELD: [std::sync::atomic::AtomicBool; 2] = [const { std::sync::atomic::AtomicBool::new(false) }; 2];
@@ -1257,9 +1263,12 @@ fn menu_back_sources_remain_distinct() {
 
 // B is joined across devices. Leave it down if any visible source is a
 // fresh press, including a script sharing slot zero with a physical pad.
-fn filter_menu_input(pad: &mut PadState, keys: &mut Vec<KeyState>, back: u32, closing: u32, chord: bool) -> u32 {
-    keys.retain(|key| key.virtual_key != FIRST_PERSON_KEY.load(Ordering::Relaxed)
-        && !path_tracing_key(key.virtual_key) && !mnk::closing_key(key.virtual_key, closing));
+#[cfg(test)]
+fn filter_menu_input(pad:&mut PadState,keys:&mut Vec<KeyState>,back:u32,closing:u32,chord:bool)->u32{
+    filter_menu_input_mode(pad,keys,back,closing,chord,true)
+}
+fn filter_menu_input_mode(pad: &mut PadState, keys: &mut Vec<KeyState>, back: u32, closing: u32, chord: bool,legacy_shortcuts:bool) -> u32 {
+    keys.retain(|key| (!legacy_shortcuts||key.virtual_key != FIRST_PERSON_KEY.load(Ordering::Relaxed)&&!path_tracing_key(key.virtual_key)) && !mnk::closing_key(key.virtual_key, closing));
     let mut pad_block = if back != 0 && back & !closing == 0 { B } else { 0 };
     if chord && closing & crate::settings::TOGGLE != 0 {
         pad_block |= VIEW | MENU;
@@ -1270,13 +1279,19 @@ fn filter_menu_input(pad: &mut PadState, keys: &mut Vec<KeyState>, back: u32, cl
 
 /// None blocks gameplay input for the entire poll. During startup the
 /// advisor can still receive hotkeys that the settings menu left over.
-fn menu_input(
+#[cfg(test)]
+fn menu_input(pad:PadState,keys:Vec<KeyState>,back:crate::settings::BackPads,chord:bool)->(Option<PadState>,Vec<KeyState>,u32){
+    menu_input_mode(pad,keys,back,chord,true)
+}
+fn menu_input_mode(
     mut pad: PadState,
     mut keys: Vec<KeyState>,
     back: crate::settings::BackPads,
     chord: bool,
+    legacy_shortcuts:bool,
 ) -> (Option<PadState>, Vec<KeyState>, u32) {
     let mut held = menu_held(&pad, &keys, back.held, chord);
+    if !legacy_shortcuts {held &= !crate::settings::FIRST_PERSON;}
     if !larp_gpu::overlay::advisor::settings_overlay_enabled() {
         held &= !crate::settings::TOGGLE;
     }
@@ -1285,7 +1300,7 @@ fn menu_input(
     // The buttons themselves, before any remap: what a remap row binds.
     let buttons = remap::held(&pad);
     let (taken, closing) = crate::settings::input_with_pad_ids(held, anything, &raw_vks, back.ids, buttons);
-    let pad_block = filter_menu_input(&mut pad, &mut keys, back.held, closing, chord);
+    let pad_block = filter_menu_input_mode(&mut pad, &mut keys, back.held, closing, chord,legacy_shortcuts);
     mnk::CLOSING_INPUTS.store(closing, Ordering::Release);
     mnk::set_menu_open(taken);
     if !taken {
@@ -3123,8 +3138,10 @@ impl Hub {
         follow_pad_in_use(&mut targets, last_input(), &connected, &ps_slots, reports.first().map(|&(id, _)| id));
         *lock(&self.motor_targets) = targets;
         stats::host_pads(&pads, now());
-        #[cfg(feature = "diagnostics")]
-        let keys = record_keys(keys);
+        // Looked up once a poll, only where a real input action needs it.
+        let (asked, known) = (std::cell::Cell::new(Some(gameplay)), std::cell::OnceCell::new());
+        let gameplay = || *known.get_or_init(|| asked.take().is_some_and(|look| look()));
+        let keys=reborn_hotkeys::poll(keys,focused,&gameplay);
         let host_pad = joined_input(mode, &pads, hid_ps_pad);
         let back = if host_pad.buttons & B != 0 {
             menu_back(&pads, host_ids, hid, physical_zero, script_b)
@@ -3136,11 +3153,8 @@ impl Hub {
         let (mut pad, keys, menu_block) = if !focused && crate::settings::suspend() {
             (None, Vec::new(), 0)
         } else {
-            hotkeys_and_menu(host_pad, keys, back, chord)
+            menu_input_mode(host_pad, keys, back, chord,false)
         };
-        // Looked up once a poll, and only where something asks.
-        let (asked, known) = (std::cell::Cell::new(Some(gameplay)), std::cell::OnceCell::new());
-        let gameplay = || *known.get_or_init(|| asked.take().is_some_and(|look| look()));
         seat::sample(&gameplay);
         // F10 sees the original combined input. Route SDL, XInput and native
         // PlayStation buttons individually before merging them with keyboard input:

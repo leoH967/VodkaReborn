@@ -1,5 +1,6 @@
 import { closeDropdown, dropdownTarget, syncDropdowns } from './dropdown'
 import { backendText } from './backend-text'
+import { legacyShortcutState } from './pages/settings/legacy-shortcuts'
 import {
   allowsNative,
   automaticSwitchOptions,
@@ -652,6 +653,8 @@ function renderTitleSettingRow(def: Definition): string {
   const id = 'setting-' + def.key
   // An enabled row can carry a hint too, such as a saved preference that is paused.
   const desc = dim.offHint ? dim.offHint
+    : def.key === 'first_person' && legacyShortcutState('first_person_key') === 'managed'
+      ? 'Switches views using the shortcut configured in Controls > Hotkeys.'
     : def.key === 'first_person' && (settingValue('first_person_key') === 'off' || settingValue('panel_key') === 'f7')
       ? 'Switches between first-person and third-person camera views.'
     : def.key === 'upscaler_mode' && isSeriesS() && !nativeAvailable()

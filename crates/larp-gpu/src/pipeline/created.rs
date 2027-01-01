@@ -1199,9 +1199,56 @@ pub(crate) fn list() -> Vec<Listed> {
     parse(&std::fs::read(dir.join(FILE)).unwrap_or_default()).0
 }
 
+/// Replay a bounded selection without retaining the complete file or the
+/// state of the other ~90k title pipelines. Match the save index's exact
+/// keys and validation, and keep the record buffer for the next read.
+pub(super) fn selected_list(wanted: impl FnMut(&str) -> bool) -> (Vec<Listed>, usize) {
+    let Some(dir) = super::blobs::dir() else { return (Vec::new(), 0) };
+    let Ok(file) = std::fs::File::open(dir.join(FILE)) else { return (Vec::new(), 0) };
+    parse_selected(BufReader::with_capacity(IO_BUFFER, file), wanted)
+        .map(|(records, count, _)| (records, count)).unwrap_or_default()
+}
+
+fn parse_selected(input: impl Read, mut wanted: impl FnMut(&str) -> bool) -> io::Result<(Vec<Listed>, usize, u64)> {
+    let mut records = Vec::new();
+    let mut count = 0;
+    let whole = read_records(input, TAG, |body| {
+        let Some(key) = indexed_key(body) else { return false };
+        count += 1;
+        if wanted(&key) {
+            let Some(record) = listed(body, &mut HashMap::new()) else { return false };
+            records.push(record);
+        }
+        true
+    })?;
+    Ok((records, count, whole))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn targeted_pipeline_replay_matches_full_index_and_stops_at_torn_tail() {
+        let mut bytes = TAG.to_vec();
+        for n in 1u64..=12 {
+            let mut record = Record::new(false);
+            record.count = 1;
+            record.shaders.push(0);
+            record.shaders.extend_from_slice(&n.to_le_bytes());
+            let body = record.body();
+            bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&body);
+        }
+        let complete = bytes.len() as u64;
+        bytes.extend_from_slice(&[30, 0, 0, 0, 2, 0]);
+        let all = parse(&bytes).0;
+        let wanted = HashSet::from([all[1].key(), all[7].key()]);
+        let (selected, count, whole) = parse_selected(bytes.as_slice(), |k| wanted.contains(k)).unwrap();
+        assert_eq!(count, all.len());
+        assert_eq!(whole, complete);
+        assert_eq!(selected.iter().map(Listed::key).collect::<Vec<_>>(), [all[1].key(), all[7].key()]);
+    }
 
     #[test]
     fn saving_indexes_the_same_complete_shaders_as_replay() {

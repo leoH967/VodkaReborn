@@ -124,15 +124,54 @@ test('Arabic VRAM ranges isolate both ends together while each value stays isola
 })
 
 test('the search box advertises all three shortcuts', () => {
-  const s = { search: '', settingsTabs: [], config: {}, icons: {}, tx: String, esc: String,
+  const s = { search: '', settingsTabs: [], config: {}, chosen: false, busy: () => false, icons: {}, tx: String, esc: String,
     profileLabel: String, renderProfileControls: () => '' }
-  runHandlers(s, 'renderSettings')
+  runHandlers(s, 'renderSettings', 'nativeSelected', 'settingsRendererChoice', 'rendererChoice')
   assert.match(s.renderSettings(), /id="setting-search"[^>]*aria-keyshortcuts="\/ Control\+k Control\+f"/)
+})
+
+test('changing settings section or renderer never leaves a hidden Classic input capture', () => {
+  const s = {
+    chosen: false, config: {}, tab: 'Settings', settingsTab: 'keybinds', search: 'jump', changedOnly: true,
+    capturingBind: { action: 'jump', index: 0 }, capturingRemap: { action: 'jump' },
+    nativeSettingsCategories: ['display', 'graphics', 'controls', 'advanced', 'launcher'], nativeSettingsCategory: 'controls',
+    el: () => null, document: { querySelector: () => null },
+    drawSettingsTabContent() { assert.equal(s.capturingBind, null); assert.equal(s.capturingRemap, null) },
+    drawNativeMainSettings() { assert.equal(s.capturingBind, null); assert.equal(s.capturingRemap, null) },
+    busy: () => false, nativePendingDraft: null, nativeDraftState: 'none', dirtySettings: false, candidateTest: false, candidateSelection: null, candidateGraphicsRevision: null, candidateProfilesView: null, candidateInspectionText: '', dlssRequested: false, request: 0, status: null, pending: false, failed: false, statusKey: '',
+    customFpsEditing: false, sharedFieldView: null, remember() {}, renderPane() {
+      assert.equal(s.capturingBind, null); assert.equal(s.capturingRemap, null)
+    },
+  }
+  runHandlers(s, 'selectSettingsSection', 'nativeSelected', 'nativeCategory', 'selectRenderer', 'endCandidateTest', 'clearDlssIntent', 'clearCandidateSelection')
+  s.selectSettingsSection('graphics', () => assert.fail('unexpected tab change'))
+  assert.equal(s.settingsTab, 'graphics')
+  assert.equal(s.capturingBind, null)
+  assert.equal(s.capturingRemap, null)
+  s.capturingBind = { action: 'jump', index: 0 }; s.capturingRemap = { action: 'jump' }
+  s.selectRenderer('native')
+  assert.equal(s.nativeSelected(), true)
+  assert.equal(s.capturingBind, null)
+  assert.equal(s.capturingRemap, null)
+  s.capturingBind = { action: 'jump', index: 0 }; s.capturingRemap = { action: 'jump' }
+  s.selectSettingsSection('display', () => assert.fail('unexpected tab change'))
+  assert.equal(s.nativeSettingsCategory, 'display')
+  assert.equal(s.settingsTab, 'graphics', 'Native navigation must preserve Classic settings selection')
+  assert.equal(s.capturingBind, null)
+  assert.equal(s.capturingRemap, null)
+  s.capturingBind = { action: 'jump', index: 0 }; s.capturingRemap = { action: 'jump' }
+  s.dlssRequested = true; s.candidateSelection = { upscaler: 'dlss-sr', quality: 'performance', frameGeneration: 'off' }; s.candidateGraphicsRevision = { revision: 'synthetic' }
+  s.selectRenderer('classic')
+  assert.equal(s.dlssRequested, false); assert.equal(s.candidateSelection, null); assert.equal(s.candidateGraphicsRevision, null)
+  assert.equal(s.nativeSelected(), false)
+  assert.equal(s.capturingBind, null)
+  assert.equal(s.capturingRemap, null)
 })
 
 test('each editable launcher, title, path and binding setting has exactly one section', () => {
   const sections = settingsSections(definitions)
-  assert.equal(sections.length, 10)
+  assert.equal(sections.length, 11)
+  assert.deepEqual(sections.find(s => s.id === 'hotkeys').keys, [])
   assert.equal(raw.length, 81)
   assert.deepEqual(sections.find(s => s.id === 'experimental').keys, raw.map(m => m[1]))
   const actions = [...bindings.match(/const ACTION_KEYS:[^=]+= &(\[[^;]+\]);/)[1].matchAll(/"(\w+)"/g)].map(m => m[1])
@@ -141,7 +180,7 @@ test('each editable launcher, title, path and binding setting has exactly one se
     ...[...launchFields, ...pathFields, ...definitions].map(f => f.key).filter(key => key !== 'menu_key' && !key.startsWith('controller_remap_')),
     ...padActions.map((_, at) => padKey(at)),
     ...actions, ...Object.keys(bindingDefaults),
-    'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'buttons', 'preset', 'driverProfile',
+    'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'buttons', 'hotkeys', 'preset', 'driverProfile',
     'rememberWindowState', 'playtime', 'desktopShortcut', 'aspectRatio',
   ]
   const keys = sections.flatMap(s => s.keys)
@@ -400,16 +439,21 @@ test('#278 Horn, driving, aircraft, crouch and dive respect seat-specific overri
   assert.deepEqual(bindingConflicts({ Horn: ['0x48'], Headlights: ['H'] }, singles).get('Horn'), [{ index: 0, others: ['Headlights'] }])
 })
 
-function captureKey(keys, index, token) {
-  let focused
+async function captureKey(keys, index, token, options = {}) {
+  let focused, notice, checks = 0
   const state = {
     shortcutConflict, values: {}, bindingKeyId, boot: { singleKeyActions: singles }, bindingsState: { keys: { B: keys } },
-    capturingBind: { action: 'B', index },
+    capturingBind: { action: 'B', index }, bindingsRevision: 1, tab: 'Settings',
+    authoritativeClassicConflict: async () => { checks++; return options.mapped },
+    setNotice: message => { notice = message },
     drawSettingsTabContent() {}, el: id => ({ focus() { focused = id } }), t: String, persistBindings() {},
   }
   runHandlers(state, 'commitCapturedKey')
-  state.commitCapturedKey(token)
-  return { keys: [...state.bindingsState.keys.B], focused }
+  const pending = state.commitCapturedKey(token)
+  if (options.invalidate) state.bindingsRevision++
+  await pending
+  const answer = { keys: [...state.bindingsState.keys.B], focused }
+  return options.details ? { ...answer, notice, checks } : answer
 }
 
 test('shortcuts share aliases and release F7 when disabled', () => {
@@ -421,39 +465,53 @@ test('shortcuts share aliases and release F7 when disabled', () => {
   assert.equal(shortcutConflict({}, '0x76'), true)
 })
 
-test('adding a key already bound by virtual key code focuses the existing slot', () => {
+test('adding a key already bound by virtual key code focuses the existing slot', async () => {
   for (const [saved, captured] of [['0x70', 'F1'], ['PageUp', '0x21'], ['0x64', 'Num4'], ['0x0E', 'WheelUp'], ['0x10', 'Shift']]) {
-    assert.deepEqual(captureKey(['R', saved], null, captured), { keys: ['R', saved], focused: 'bind-B-1' })
+    assert.deepEqual(await captureKey(['R', saved], null, captured), { keys: ['R', saved], focused: 'bind-B-1' })
   }
 })
 
-test('replacing a slot with an alias keeps the other slots and focuses the surviving key', () => {
-  assert.deepEqual(captureKey(['R', '0x05', 'Backspace'], 0, 'Mouse4'), {
+test('replacing a slot with an alias keeps the other slots and focuses the surviving key', async () => {
+  assert.deepEqual(await captureKey(['R', '0x05', 'Backspace'], 0, 'Mouse4'), {
     keys: ['0x05', 'Backspace'], focused: 'bind-B-0',
   })
-  assert.deepEqual(captureKey(['0x05', 'Backspace', 'R'], 2, 'Mouse4'), {
+  assert.deepEqual(await captureKey(['0x05', 'Backspace', 'R'], 2, 'Mouse4'), {
     keys: ['0x05', 'Backspace'], focused: 'bind-B-0',
   })
 })
 
-test('capture keeps distinct keys even when their modifier bindings overlap', () => {
+test('capture keeps distinct keys even when their modifier bindings overlap', async () => {
   for (const [saved, captured] of [['LShift', 'Shift'], ['0xA2', 'Ctrl'], ['Alt', 'RAlt'], ['4', 'Num4'], ['WheelDown', 'WheelUp']]) {
-    assert.deepEqual(captureKey([saved], null, captured), { keys: [saved, captured], focused: 'bind-B-1' })
+    assert.deepEqual(await captureKey([saved], null, captured), { keys: [saved, captured], focused: 'bind-B-1' })
   }
 })
 
-test('Clear removes one colliding slot and saves once, preserving unrelated keys and actions', () => {
+test('new title binding uses the verified renderer map, legacy fallback, and rejects a stale async response', async () => {
+  const allowed = await captureKey(['R'], null, 'F9', { mapped: false, details: true })
+  assert.deepEqual(allowed, { keys: ['R', 'F9'], focused: 'bind-B-1', notice: undefined, checks: 1 })
+  for (const mapped of [true, undefined]) {
+    const denied = await captureKey(['R'], null, 'F9', { mapped, details: true })
+    assert.deepEqual(denied, { keys: ['R'], focused: undefined, notice: 'That key is already in use.', checks: 1 })
+  }
+  const stale = await captureKey(['R'], null, 'F9', { mapped: false, invalidate: true, details: true })
+  assert.deepEqual(stale, { keys: ['R'], focused: undefined, notice: undefined, checks: 1 })
+  const existing = await captureKey(['0x78'], null, 'F9', { mapped: true, details: true })
+  assert.deepEqual(existing, { keys: ['0x78'], focused: 'bind-B-0', notice: undefined, checks: 0 })
+})
+
+test('Clear removes one colliding slot and saves once, preserving unrelated keys and actions', async () => {
   const handlers = statements.filter(n => ts.isFunctionDeclaration(n) && ['handleBindingClick', 'commitCapturedKey'].includes(n.name?.text))
   const saves = []
   const state = {
     boot: { singleKeyActions: singles }, bindingsState: { keys: { B: ['R', 'Space', 'Backspace'], X: ['Space'], Horn: ['H'] } },
+    bindingKeyId, shortcutConflict, values: {},
     drawSettingsTabContent() {}, el() {}, t: String, persistBindings(label) { saves.push(label) },
   }
   runInNewContext(launcherScript(handlers.map(h => h.getText()).join('\n')), state)
   assert.equal(state.handleBindingClick({ dataset: { kbRemove: 'B', kbIndex: '1' } }), true)
   assert.deepEqual(structuredClone(state.bindingsState.keys), { B: ['R', 'Backspace'], X: ['Space'], Horn: ['H'] })
   state.capturingBind = { action: 'Horn', index: null }
-  state.commitCapturedKey('N')
+  await state.commitCapturedKey('N')
   assert.deepEqual(state.bindingsState.keys.Horn, ['H'])
   assert.deepEqual(saves, ['Keybind removed'])
 })
@@ -464,6 +522,7 @@ function resetFixture() {
   const calls = []
   const state = {
     tab: 'Settings', settingsTab: 'graphics', search: '', changedOnly: false, t, settingsSections,
+    legacyShortcutState: () => 'legacy', legacyShortcutScope: () => null, refreshLegacyShortcutAuthority: async () => 'legacy',
     segmentedTitleControls: controls.segmentedTitleControls,
     definitions: new Map(definitions.map(d => [d.key, { ...d, launchOnly: d.key === 'resolution' }])),
     config: { launch: { console: 'series-x', resolution: 'default' }, language: 'auto', paths: { gameDir: 'game', bindings: 'custom.ini' } },
@@ -479,6 +538,46 @@ function resetFixture() {
   runInNewContext(launcherScript(handlers.map(node => node.getText().replace(/^export /, '')).join('\n')), state)
   return { state, calls, changed: () => [...state.changedSettings(settingsSections(definitions))].sort() }
 }
+
+test('Display reset leaves managed or unreadable renderer shortcut preferences alone', async () => {
+  for (const authority of ['managed', 'checking', 'unavailable']) {
+    const { state, changed, calls } = resetFixture()
+    state.settingsTab = 'display'; state.confirmSection = async () => true
+    state.legacyShortcutState = () => authority
+    let checks = 0
+    state.refreshLegacyShortcutAuthority = async () => { checks++; return authority }
+    state.values = { frame_rate: '30', panel_key: 'f12', first_person_key: 'off' }
+    state.pendingSettingWrites = {}
+    assert.ok(!changed().includes('panel_key') && !changed().includes('first_person_key'))
+    await state.resetActiveSettingsTab({})
+    assert.equal(checks, 1)
+    assert.equal(state.values.panel_key, 'f12')
+    assert.equal(state.values.first_person_key, 'off')
+    assert.equal(state.pendingSettingWrites.frame_rate, 'default')
+    assert.ok(!Object.hasOwn(state.pendingSettingWrites, 'panel_key'))
+    assert.ok(!Object.hasOwn(state.pendingSettingWrites, 'first_person_key'))
+    assert.ok(calls.length > 0)
+  }
+})
+
+test('legacy shortcut rows offer the actual old editor only for legacy authority', () => {
+  const context = {
+    definitions: new Map(), esc: String, tx: String, icons: { chevron: '' }, hdrSliderFields: [],
+    settingValue: () => 'default', unlockerRelevant: () => false,
+    legacyShortcutState: () => 'legacy', renderFieldByKey: key => '<select data-setting="' + key + '"></select>',
+  }
+  runHandlers(context, 'fields', 'legacyShortcutRow')
+  for (const key of ['panel_key', 'first_person_key']) {
+    assert.match(context.fields([key]), /<select/)
+    for (const status of ['managed', 'checking', 'unavailable']) {
+      context.legacyShortcutState = () => status
+      const html = context.fields([key])
+      assert.match(html, /data-settings-tab="hotkeys"/)
+      assert.doesNotMatch(html, /<select/)
+    }
+    context.legacyShortcutState = () => 'legacy'
+  }
+})
 
 test('Changed combines live edits, optional paths, bindings and raw settings without counting install paths', () => {
   const { state, changed } = resetFixture()
@@ -566,7 +665,7 @@ test('the six settings tabs link to distinct subviews and expose automatic runti
   const sections = settingsSections(definitions)
   assert.deepEqual(sections.filter(s => !parents[s.id]).map(s => s.label),
     ['Graphics', 'Display', 'Controls', 'Game', 'Launcher', 'Advanced'])
-  assert.deepEqual(parents, { keybinds: 'controls', buttons: 'controls', experimental: 'advanced', version: 'launcher' })
+  assert.deepEqual(parents, { keybinds: 'controls', buttons: 'controls', hotkeys: 'controls', experimental: 'advanced', version: 'launcher' })
   for (const [link, parent] of Object.entries(parents)) {
     assert.ok(sections.find(s => s.id === parent).keys.includes(link))
   }
@@ -906,19 +1005,20 @@ test('settings redraw stays at the top and keeps the selected row in place once 
   const row = top => ({ dataset: { rowKey: 'ray_reconstruction' }, getBoundingClientRect: () => ({ top, bottom: top + 40 }) })
   let next = row(290)
   const host = {
-    dataset: { viewKey: 'graphics|0|' }, scrollTop: 0, setAttribute() {}, addEventListener() {},
+    dataset: { viewKey: 'graphics|0|' }, scrollTop: 0, setAttribute() {}, addEventListener() {}, closest: () => null,
     getBoundingClientRect: () => ({ top: 100, bottom: 300, height: 200 }),
     querySelector: selector => selector === '.setting-row.focused' ? row(250) : null,
   }
   const s = {
-    settingsTab: 'graphics', changedOnly: false, search: '', definitions: new Map(), parents,
+    chosen: false, config: {}, settingsTab: 'graphics', changedOnly: false, search: '', definitions: new Map(), parents,
     el: id => id === 'settings-content' ? host : {}, searchTerms: () => [], settingsSections: () => [],
     document: { createDocumentFragment: () => ({ childElementCount: 1 }) },
     currentFit: () => ({}), replaceSettingsRows: () => next, syncSettingsCounts() {}, showRow() {},
     drawGraphicsTop() {}, showPreset() {}, drawVramCard() {}, drawSectionJump() {},
     renderInspectorNotes: () => '', focusRow() {}, updateSyncPill() {}, updateChrome() {}, watchPadLook() {},
+    mountHotkeys() {}, unmountHotkeys() {},
   }
-  runHandlers(s, 'drawSettingsTabContent')
+  runHandlers(s, 'drawSettingsTabContent', 'nativeSelected')
   s.drawSettingsTabContent()
   assert.equal(host.scrollTop, 0, 'first mount keeps the presets visible')
   s.drawSettingsTabContent()

@@ -863,7 +863,7 @@ impl FlightControls {
         let occupied = |vk, include_look| {
             // Host shortcuts and the sensitivity brackets run before gameplay sampling
             // or change modes. They cannot supply a reliable flight control.
-            if matches!(vk, 0x74 | 0x75 | 0x77 | 0xDB | 0xDD) || super::shortcut(vk) {
+            if super::shortcut(vk) {
                 return true;
             }
             yaw.into_iter().chain([b.right_stick_mouse])
@@ -1007,6 +1007,7 @@ fn key(name: &str) -> Option<u8> {
         }
         return u8::from_str_radix(hex, 16).ok().filter(|v| *v > 0 && *v < 255);
     }
+    if let Some(n)=name.strip_prefix("F").and_then(|s|s.parse::<u8>().ok()).filter(|n|(1..=24).contains(n)){return Some(0x6f+n)}
     Some(match name.as_str() {
         "MOUSE1" | "LMB" | "LEFTMOUSE" => 1,
         "MOUSE2" | "RMB" | "RIGHTMOUSE" => 2,
@@ -1115,7 +1116,7 @@ pub(crate) fn vk_name(vk: u8) -> String {
         0x2D => "Insert".to_owned(),
         0x2E => "Delete".to_owned(),
         0x60..=0x69 => format!("Num{}", vk - 0x60),
-        0x70..=0x7B => format!("F{}", vk - 0x6F),
+        0x70..=0x87 => format!("F{}", vk - 0x6F),
         0xBA => "Semicolon".to_owned(),
         0xBB => "Equals".to_owned(),
         0xBC => "Comma".to_owned(),
@@ -3825,6 +3826,38 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
     Some(0)
 }
 
+/// The only window-thread callbacks for mapped Classic shortcuts. Their
+/// result describes actual acceptance; the bridge handles async title input.
+fn window_action(hwnd:HWND,action:larp_game::hotkeys::Action)->bool{
+    use larp_game::hotkeys::Action;
+    if !enabled()||menu_open()||capturing_rebind(){return false}
+    match action{
+        Action::ForceOnFoot=>{
+            let next=!FORCE_ON_FOOT_MODE.fetch_xor(true,std::sync::atomic::Ordering::SeqCst);
+            tracing::info!(active=next,"mouse and keyboard: force on-foot shortcut");true
+        }
+        Action::CursorCapture=>{
+            let unlocked=!USER_UNLOCKED.fetch_xor(true,std::sync::atomic::Ordering::SeqCst);
+            if unlocked{crate::mouselook::set_captured(hwnd,false);show_arrow();}
+            tracing::info!(unlocked,"mouse and keyboard: cursor lock shortcut");true
+        }
+        Action::VehicleAutoCenter if crate::vehicle::auto_center_hook_active()=>{
+            match edit_vehicle_auto_center(AutoCenterMode::cycled){
+                Ok(_)=>{tracing::info!(mode=vehicle_auto_center_mode().as_str(),"vehicle controls: camera auto-center shortcut");true}
+                Err(error)=>{tracing::warn!(%error,"mouse and keyboard: could not save VehicleAutoCenter");false}
+            }
+        }
+        Action::SensitivityDown|Action::SensitivityUp if crate::mouselook::captured()=>{
+            let factor=if action==Action::SensitivityDown{1.0/1.15}else{1.15};
+            match step_aim_sensitivity(factor){
+                Ok(_)=>{tracing::info!(aim_sensitivity=aim_sensitivity(),"mouse and keyboard: AimSensitivity shortcut");true}
+                Err(error)=>{tracing::warn!(%error,"mouse and keyboard: could not save AimSensitivity");false}
+            }
+        }
+        _=>false,
+    }
+}
+
 /// The message handler shared by the title's window and our own.
 pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
     if message == WM_MENU_CURSOR && wparam == hwnd as usize {
@@ -3880,6 +3913,9 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
     if REBIND_CAPTURING.load(Acquire) && rebind_button(message, wparam, &SWALLOWED, &REBIND_MOUSE_VK) {
         return Some(isize::from(matches!(message, wm::WM_XBUTTONDOWN | wm::WM_XBUTTONDBLCLK)));
     }
+    // The message lane must see a taken key's release even when a menu or
+    // capture mode appeared during the hold. Rejected presses are not owned.
+    if super::reborn_hotkeys::window_event(hwnd,message,wparam,lparam,|a|window_action(hwnd,a)){return Some(0)}
     if menu_open() {
         return settings_message(hwnd, message, wparam, lparam);
     }
@@ -3938,46 +3974,6 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
         return None;
     }
     match message {
-        wm::WM_KEYDOWN => {
-            let is_repeat = (lparam & (1 << 30)) != 0;
-            if !is_repeat && !MENU_OPEN.load(Relaxed) && !super::is_perf_key(wparam as u8) {
-                match wparam {
-                    0x74 /* VK_F5 */ => {
-                        let next = !FORCE_ON_FOOT_MODE.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
-                        tracing::info!(active = next, "mouse and keyboard: force on-foot mode toggled (F5)");
-                    }
-                    0x75 /* VK_F6 */ => {
-                        let unlocked = !USER_UNLOCKED.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
-                        if unlocked {
-                            crate::mouselook::set_captured(hwnd, false);
-                            // Show the arrow immediately without waiting for the next WM_SETCURSOR.
-                            show_arrow();
-                        }
-                        tracing::info!(unlocked, "mouse and keyboard: cursor lock toggled (F6)");
-                    }
-                    0x77 /* VK_F8 */ if crate::vehicle::auto_center_hook_active() => {
-                        match edit_vehicle_auto_center(AutoCenterMode::cycled) {
-                            Ok(_) => tracing::info!(
-                                mode = vehicle_auto_center_mode().as_str(),
-                                "vehicle controls: camera auto-center cycled (F8)"
-                            ),
-                            Err(error) => tracing::warn!(
-                                %error,
-                                "mouse and keyboard: could not save VehicleAutoCenter"
-                            ),
-                        }
-                    }
-                    0xDB | 0xDD if crate::mouselook::captured() => {
-                        let factor = if wparam == 0xDB { 1.0 / 1.15 } else { 1.15 };
-                        match step_aim_sensitivity(factor) {
-                            Ok(_) => tracing::info!(aim_sensitivity = aim_sensitivity(), "mouse and keyboard: AimSensitivity adjusted"),
-                            Err(error) => tracing::warn!(%error, "mouse and keyboard: could not save AimSensitivity"),
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
         wm::WM_MOUSEWHEEL if !larp_gpu::pipeline::holding_input() => {
             wheel_scroll(hwnd, i32::from((wparam >> 16) as u16 as i16));
         }

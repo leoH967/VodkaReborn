@@ -62,14 +62,16 @@ fn on_demand(frame: u64) -> bool {
 /// between two presents, 93 were recorded before the first), so one
 /// stretch holds from a tenth of a frame's operations to nearly all. The
 /// stretch in hand is not taken: part of it is over.
-pub fn key() {
-    if folder().is_none() {
+pub fn hotkey_available()->bool{folder().is_some()}
+pub fn key() -> bool {
+    if !hotkey_available() {
         tracing::warn!("capture key: no capture folder (LARP_CAPTURE; CAPTURE=1 at the launch); nothing captured");
-        return;
+        return false;
     }
     let frame = crate::queue::presented() + 3;
     NOW.store(frame, std::sync::atomic::Ordering::Relaxed);
     tracing::debug!(frame, "capture key: this frame is captured with its targets");
+    true
 }
 
 /// The capture that what is recorded now belongs to, `window` being the

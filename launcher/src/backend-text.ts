@@ -62,6 +62,11 @@ const formattedMessages: readonly [RegExp, string][] = [
 ]
 
 export function backendText(source: string): string {
+  // Present the reviewed upstream fatal title-version message under this
+  // fork's product name. Preserve exact raw logs, hash, known-build list,
+  // technical identifiers and attribution; no blanket EngineHook rewrite.
+  const nativeTitle = /^(?:Error: )?EngineHook does not know this version of the game: its program file has BLAKE3 ([0-9a-fA-F]{64})\. It works with (.+)$/.exec(source)
+  if (nativeTitle) return t("Vodka Reborn Native does not support this game version. Program BLAKE3: {0}. Supported versions: {1}.", nativeTitle[1], nativeTitle[2])
   // Keep the launcher's initial label in every language until the scan reports counters.
   if (/^containers\s+scanning for shaders$/i.test(source)) {
     return t('Scanning game shader archives (~1–2 min on first pass)…')

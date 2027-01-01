@@ -1,0 +1,7 @@
+# VIPT 0.4.0 integration
+
+Source: https://github.com/noasden/VIPT/tree/v0.4.0 (04050fd6e499cd8962dada684a4a975eaad2716d). GPL-3.0-only; see third-party/vipt-0.4.0/LICENSE. Original shaders and algorithms are from noasden and the upstream contributors. The vendor directory includes upstream shader sources and compiled variants.
+
+Reborn links the engine as a Rust library with explicit initialization before its own graphics device. It does not install an external mod, overwrite game files, use a proxy DLL, or run two path tracing engines. Its old native VIPT 0.3.4 engine is retained only for direct diagnostic fallback. The launcher selects 0.4.0 with its own per-version settings, existing four presets, native pause menu, F2 split and F3 toggle, and matching F9 telemetry. The upstream F1/F4 window is not started. DLSS and Ray Reconstruction must be enabled in normal graphics settings; frame generation and other user choices are not forcibly changed. If shader mappings or graphics APIs are unavailable, the path tracer must not pretend to be active.
+
+The original upstream standalone implementation is preserved in the tagged source linked above; Reborn adaptations are limited to the build, explicit initialization, native UI bridge, and duplicate-mod prevention. As upstream cautions, real gameplay/driver/VRAM validation is required.

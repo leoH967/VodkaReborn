@@ -25,9 +25,9 @@ function readable(label, foreground, background) {
   assert.ok(contrast >= 4.5, label + ' contrast ' + contrast.toFixed(2))
 }
 
-test('both pickers offer two named materials that need no saved overrides', () => {
+test('both pickers offer three named materials that need no saved overrides', () => {
   assert.deepEqual(PALETTE_PRESETS.map(({ id, name }) => [id, name]), [
-    ['ember', 'Tidal'], ['obsidian', 'Obsidian'],
+    ['ember', 'Tidal'], ['obsidian', 'Obsidian'], ['void', 'Void'],
   ])
   for (const { id, tokens, scheme } of PALETTE_PRESETS) {
     const theme = buildThemeForPreset(id)

@@ -15,12 +15,14 @@ import { flushPendingWrites } from '../flush'
 import { t as profileText } from '../i18n'
 import type { Config } from '../types'
 import type { ModProfiles } from '../mods'
+import { nativeSelected } from './enginehook'
 
 function modsLocked(): boolean {
   return profileEditBlocked()
 }
 
 async function refreshMods(): Promise<void> {
+  if (nativeSelected()) return
   const id = ++state.modsRequest
   const root = state.config.paths.larpExe
   const extra = state.config.paths.modsDir
@@ -30,16 +32,16 @@ async function refreshMods(): Promise<void> {
       invoke<ModProfiles>('list_mod_profiles').catch(() => null),
     ])
     next.profiles = profiles
-    if (id !== state.modsRequest || root !== state.config.paths.larpExe || extra !== state.config.paths.modsDir) return
+    if (nativeSelected() || id !== state.modsRequest || root !== state.config.paths.larpExe || extra !== state.config.paths.modsDir) return
     state.mods = next
     if (state.tab === 'Mods') views.renderPane()
   } catch (error) {
-    if (id === state.modsRequest && state.tab === 'Mods') setNotice(error, true)
+    if (!nativeSelected() && id === state.modsRequest && state.tab === 'Mods') setNotice(error, true)
   }
 }
 
 async function changeMods(action: () => Promise<unknown>, status = ''): Promise<void> {
-  if (modsLocked()) { views.renderPane(); return }
+  if (nativeSelected() || modsLocked()) { views.renderPane(); return }
   state.modsBusy = true
   if (action !== checkUpdates) checks.clear()
   progress = status
@@ -60,11 +62,12 @@ async function changeMods(action: () => Promise<unknown>, status = ''): Promise<
 }
 
 async function setMod(change: ModChange, enabled: boolean): Promise<void> {
+  if (nativeSelected()) return
   switch (change.kind) {
     case 'native': {
       const previous = state.config.launch.disableNativeMods
       state.config.launch.disableNativeMods = !enabled
-      try { await saveConfig('Native mods') }
+      try { await saveConfig('Classic mods') }
       catch (error) { state.config.launch.disableNativeMods = previous; throw error }
       break
     }
@@ -160,6 +163,12 @@ const checks: ModChecks = new Map()
 let progress = ''
 
 function renderModsPage(): string {
+  // Native currently admits the separately managed built-in menu only.
+  // Do not expose the Classic catalogue, install actions, or profiles in
+  // Native mode. The global Play renderer remains the single source of truth.
+  if (nativeSelected()) return '<div class="mods-page"><section class="mod-group mod-native frost">' +
+    '<div class="mod-head"><h2>' + esc(t('Native mods')) + '</h2></div>' +
+    '<p class="mod-note" role="status">' + esc(t('Third-party Native mods are not supported yet. Support is planned for a future update. Switch to Classic to manage your Classic mods.')) + '</p></section></div>'
   return catalogPage(() => renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked(), { checks, progress }))
 }
 
@@ -222,6 +231,7 @@ async function checkUpdates(): Promise<void> {
 }
 
 function wireModKeys(): void {
+  if (nativeSelected()) return
   mountCatalog(refreshMods)
   for (const row of document.querySelectorAll<HTMLElement>('.mods-page .mod-row')) {
     row.onkeydown = event => {
@@ -243,6 +253,7 @@ const modsPage: Page = {
 }
 
 async function runModAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
+  if (nativeSelected()) return
   const path = triggerBtn?.dataset.path
   switch (name) {
     case 'mods-uninstall': {

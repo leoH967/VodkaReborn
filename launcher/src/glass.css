@@ -63,7 +63,7 @@
   --highlight:linear-gradient(155deg,#fff4,#ffffff15),#fff1;
   --header:max(62px,11.12vh); --footer:max(55px,9.1vh);
 }
-:root[data-material=obsidian] {
+:root:is([data-material=obsidian],[data-material=void]) {
   --glass:linear-gradient(135deg,#ffffff0a,#ffffff03),#17171987;
   --frost:blur(clamp(6px,.8vw,25px));
   --highlight:linear-gradient(#fff,#d5d5d9);
@@ -117,9 +117,9 @@ body { letter-spacing:normal; font-family:var(--font-sans); }
 }
 .top .nv[aria-selected=true] { color:white; -webkit-text-stroke:.018em; transition:none; }
 .top .nv[aria-selected=true] svg { stroke-width:1.9; }
-[data-material=obsidian] .top .nv { color:white; mix-blend-mode:difference; }
-[data-material=obsidian] .top .nv[aria-selected=false] { opacity:.89; }
-[data-material=obsidian] .top .nav-pill, [data-material=obsidian] #app-frame .launch-group { color:#101118; box-shadow:0 0 1vw #fff3,inset 0 0 0 1px #fffd; }
+:is([data-material=obsidian],[data-material=void]) .top .nv { color:white; mix-blend-mode:difference; }
+:is([data-material=obsidian],[data-material=void]) .top .nv[aria-selected=false] { opacity:.89; }
+:is([data-material=obsidian],[data-material=void]) .top .nav-pill, :is([data-material=obsidian],[data-material=void]) #app-frame .launch-group { color:#101118; box-shadow:0 0 1vw #fff3,inset 0 0 0 1px #fffd; }
 /* Keep the count in the tab's measured width, including during a pill flight. */
 #nav-badge-system:not([hidden]) {
   position:static;
@@ -138,7 +138,7 @@ body { letter-spacing:normal; font-family:var(--font-sans); }
   background:linear-gradient(155deg,#ffca7433,#ffb34818),#15172366;
   box-shadow:inset 0 0 0 1px #ffcf814d;
 }
-[data-material=obsidian] #nav-badge-system:not([hidden]) {
+:is([data-material=obsidian],[data-material=void]) #nav-badge-system:not([hidden]) {
   color:inherit;
   background:linear-gradient(#ffffff2e,#ffffff18);
   box-shadow:inset 0 0 0 1px #ffffff52;
@@ -181,7 +181,7 @@ body { letter-spacing:normal; font-family:var(--font-sans); }
 #app-frame .actionbar { height:var(--footer); min-height:0; gap:0; padding-inline:2.5vw; box-shadow:inset 0 1px var(--rim); font:400 max(13px,1.14vw)/1.2 var(--font-sans); }
 #app-frame .foot-status,#app-frame .rail-update-btn { flex:0 1 auto; align-items:center; justify-content:start; flex-direction:row; gap:0; padding:0; margin:0; font:inherit; color:var(--fg-muted); border:none; background:none; }
 #app-frame .foot-status::before { content:''; width:.7em; height:.7em; margin-inline-end:.6em; background:var(--warn); border-radius:50%; flex:none; }
-#app-frame .foot-status.is-ready::before { background:#33d766; box-shadow:0 0 .9em #32fa7399; }
+#app-frame .foot-status.is-ready::before { content:none; }
 #rail-status-text, #rail-status-detail, #app-frame .rail-update-ver { font:inherit; color:inherit; }
 #app-frame #rail-status-text { color:white; flex:none; }
 #app-frame .rail-update-btn { flex:none; }
@@ -201,9 +201,9 @@ body { letter-spacing:normal; font-family:var(--font-sans); }
   box-shadow:inset 0 1px 2px #fff1; border-radius:max(7px,.56vw); font-weight:400;
 }
 #app-frame .btn.primary:not(.btn-launch,#launch-more),.palette-drawer .btn.primary { background:var(--highlight); font-weight:600; }
-[data-material=obsidian] #app-frame .btn.primary:not(.btn-launch,#launch-more),
-[data-material=obsidian] #app-frame .actionbar .launch-group,
-[data-material=obsidian] .palette-drawer .btn.primary { color:#14141a; }
+:is([data-material=obsidian],[data-material=void]) #app-frame .btn.primary:not(.btn-launch,#launch-more),
+:is([data-material=obsidian],[data-material=void]) #app-frame .actionbar .launch-group,
+:is([data-material=obsidian],[data-material=void]) .palette-drawer .btn.primary { color:#14141a; }
 #app-frame .btn:not(#topbar-launch,#launch-more):enabled:hover, #app-frame .dropdown-trigger:enabled:hover,
 #quick-controls .dropdown-trigger:enabled:hover { background-color:#ffffff27; border-color:#fff7; }
 #app-frame .btn.danger { color:var(--danger); }
@@ -213,7 +213,7 @@ body { letter-spacing:normal; font-family:var(--font-sans); }
 .switch .switch-track::after { inset-block-start:10%; inset-inline-start:5.3%; width:auto; height:80%; aspect-ratio:1; background:white; box-shadow:0 1px 5px #0004; }
 .switch input:checked + .switch-track { background:#30b668; }
 .switch input:checked + .switch-track::after { background:white; transform:translateX(calc(110% * var(--inline-sign))); }
-[data-material=obsidian] .switch input:checked + .switch-track { background:#b6b6b9; }
+:is([data-material=obsidian],[data-material=void]) .switch input:checked + .switch-track { background:#b6b6b9; }
 #app-frame .top .nv { padding-inline:max(10px,1.12vw); }
 #app-frame .welcome, #app-frame .home-cards>section { font-weight:400; }
 #app-frame .welcome .slot-art svg { width:24%; height:auto; }
@@ -259,8 +259,8 @@ body { letter-spacing:normal; font-family:var(--font-sans); }
 }
 [data-material=tidal] #app-frame .actionbar { background:#19192529; }
 [data-material=tidal] .rail-update-label { background:linear-gradient(#c0d0ff25,#8897b915),#1f213747; }
-[data-material=obsidian] #app-frame .actionbar .launch-group { background:linear-gradient(#fcfcfd,#d3d3d7); }
-[data-material=obsidian] #app-frame .rail-update-label { background:#ffffff14; }
+:is([data-material=obsidian],[data-material=void]) #app-frame .actionbar .launch-group { background:linear-gradient(#fcfcfd,#d3d3d7); }
+:is([data-material=obsidian],[data-material=void]) #app-frame .rail-update-label { background:#ffffff14; }
 #app-frame #quick-controls .dropdown-trigger { background:#ffffff10; }
 [data-material=tidal] #app-frame #quick-controls .dropdown-trigger { background:linear-gradient(165deg,#ccdfff18,#f0e2ff0e),#16182422; }
 .top .nv:focus-visible { outline-offset:-2px; }
@@ -433,3 +433,40 @@ html, body, #app {
 }
 #canvas #notice.is-toast .notice-close { border-radius: 50%; }
 #canvas #notice.is-toast .notice-close:hover { background: rgb(246 249 255 / .13); }
+/* Void: pure OLED blacks with the same glass layout as the other materials.
+   Crucially the chrome bars remain translucent over the continuous wallpaper. */
+:root[data-material=void] {
+  --rim:#ffffff30;
+  --glint:#ffffff24;
+  --glass:linear-gradient(145deg,#ffffff08,#ffffff01),#070707cb;
+  --wash:#ffffff08;
+  --capsule:linear-gradient(145deg,#ffffff16,#ffffff0a),#08080865;
+  --highlight:linear-gradient(#f9f9f9,#cecece);
+  --frost:blur(16px) saturate(0%);
+  --active:#ffffff22;
+}
+html[data-material=void], html[data-material=void] body, html[data-material=void] #app,
+[data-material=void] #app-frame { background-color:#000; }
+[data-material=void] #app-frame .top, [data-material=void] #app-frame .actionbar {
+  background:linear-gradient(155deg,#ffffff0d,#ffffff05),#00000026;
+  backdrop-filter:blur(20px) saturate(0%);
+}
+[data-material=void] #app-frame .home-cards>section {
+  background:linear-gradient(150deg,#ffffff0b,#ffffff02),#030303c9;
+  box-shadow:inset 0 0 0 1px #ffffff25,inset 0 1px 0 #ffffff10;
+}
+[data-material=void] #app-frame #quick-controls .dropdown-trigger,
+[data-material=void] #app-frame .rail-update-label { background:#101010; border-color:#ffffff21; }
+[data-material=void] #app-frame .slot-art { background:#080808; box-shadow:inset 0 0 0 1px #ffffff13; }
+[data-material=void] #app-frame .top .nav, [data-material=void] #app-frame .actionbar .launch-group {
+  box-shadow:inset 0 0 0 1px #ffffff30;
+}
+[data-material=void] #canvas .settings-shell { --frost:blur(clamp(6px,.65vw,20px)) saturate(0%); --soft:#b8b8b8; --hair:1px solid #ffffff26; }
+[data-material=void] #canvas :is(.rb-item,.mod-native,.mod-loader > .frost,.mod-loader > .mod-entry) {
+  background:linear-gradient(130deg,#ffffff0b,#ffffff03),#050505b8;
+  backdrop-filter:var(--frost);
+}
+[data-material=void] #canvas .settings-shell .tab-track .tab[aria-selected=true] {
+  background:linear-gradient(139deg,#ffffff28,#ffffff0c 70%,#ffffff19);
+  box-shadow:inset 0 0 0 1px #ffffff35,inset 0 1px 3px #ffffff18;
+}

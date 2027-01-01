@@ -136,6 +136,24 @@ impl Theme {
         danger: Rgb::hex(0xbf7575),
     };
 
+    pub(crate) const VOID: Self = Self {
+        bg: Rgb::hex(0x000000),
+        panel: Rgb::hex(0x090909),
+        surface: Rgb::hex(0x111111),
+        hover: Rgb::hex(0x1c1c1c),
+        line: Rgb::hex(0x252525),
+        line_strong: Rgb::hex(0x4d4d4d),
+        fg: Rgb::hex(0xf8f8f8),
+        muted: Rgb::hex(0xb8b8b8),
+        subtle: Rgb::hex(0x8c8c8c),
+        accent: Rgb::hex(0xcccccc),
+        on_accent: Rgb::hex(0x080808),
+        ok: Rgb::hex(0x71d892),
+        warn: Rgb::hex(0xe8c37a),
+        danger: Rgb::hex(0xe39393),
+        on_warn: Rgb::hex(0x141004),
+    };
+
     const PAPER: Self = Self {
         bg: Rgb::hex(0xf7f6f3),
         panel: Rgb::hex(0xfdfdfc),
@@ -298,6 +316,7 @@ impl Theme {
                 theme = match value.to_ascii_lowercase().as_str() {
                     "ember" => Self::EMBER,
                     "obsidian" => Self::OBSIDIAN,
+                    "void" => Self::VOID,
                     "paper" => Self::PAPER,
                     "vice" => Self::VICE,
                     "ocean" => Self::OCEAN,
@@ -337,8 +356,8 @@ impl Theme {
 mod tests {
     use super::*;
 
-    const PRESETS: [&str; 9] = [
-        "ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink",
+    const PRESETS: [&str; 10] = [
+        "ember", "obsidian", "void", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink",
     ];
 
     #[test]
@@ -401,6 +420,7 @@ mod tests {
     fn mouse_accents_follow_the_last_preset_and_valid_overrides() {
         for (spec, expected) in [
             ("ember", 0x64d2ca),
+            ("void", 0xcccccc),
             ("vice", 0xff4d8d),
             ("ocean", 0x18e0d0),
             ("leonida", 0xff9442),

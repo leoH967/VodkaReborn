@@ -1138,8 +1138,10 @@ static TOGGLE: AtomicBool = AtomicBool::new(false);
 
 /// The recorder's key was pressed (`larp_hle`'s input, F8): start or
 /// stop continuous recording.
-pub fn key() {
+pub fn key() -> bool {
+    if !on(){return false}
     TOGGLE_ASKED.store(true, Relaxed);
+    true
 }
 
 struct Saves {

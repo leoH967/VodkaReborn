@@ -1,6 +1,8 @@
 // Match the last material while the launcher loads its saved configuration.
 try {
-  const material = localStorage.getItem('reborn-material') === 'tidal' ? 'tidal' : 'obsidian'
+  const saved = localStorage.getItem('reborn-material')
+  const material = saved === 'tidal' || saved === 'void' ? saved : 'obsidian'
   document.documentElement.dataset.material = material
-  document.documentElement.dataset.wall = localStorage.getItem('reborn-wall-' + material) === 'alternate' ? 'alternate' : 'v'
+  const wall = localStorage.getItem('reborn-wall-' + material)
+  document.documentElement.dataset.wall = wall === 'alternate' || wall === 'custom' ? wall : 'v'
 } catch { /* Default appearance. */ }

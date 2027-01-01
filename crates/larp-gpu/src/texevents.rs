@@ -2072,6 +2072,9 @@ struct Arena {
     buffer: ID3D12Resource,
     data: *mut u8,
     used: u64,
+    // Set on insertion in Queue::spares. A spare never has a cut;
+    // once installed as the current arena it can never become a spare.
+    spare_since: u64,
 }
 
 #[derive(Default)]
@@ -2128,7 +2131,7 @@ fn make_upload(want: Want) -> Option<Made> {
         Want::Arena => {
             let (buffer, data) = host.upload_buffer(crate::hostmem::Pool::Upload, ARENA)?;
             crate::host::name(&buffer, || "texture events' upload memory".into());
-            Made::Arena(Arena { buffer, data, used: 0 })
+            Made::Arena(Arena { buffer, data, used: 0, spare_since: 0 })
         }
     })
 }
@@ -2240,8 +2243,9 @@ fn ahead(used: Option<u64>, spares: usize, making: bool) -> bool {
 
 impl Queue {
     fn make_ahead(&mut self) -> bool {
-        let go = crate::perf_flags::upload_arena_ahead()
-            && ahead(self.arena.as_ref().map(|a| a.used), self.spares.len(), self.making);
+        let go = crate::perf_flags::upload_arena_ahead() && ahead_under_pressure(
+            spare_pressure(), self.arena.as_ref().map(|a| a.used), self.spares.len(), self.making,
+        );
         if go {
             self.making = true;
         }
@@ -2250,14 +2254,91 @@ impl Queue {
 
     /// An arena made ([`make_upload`]) kept as a spare; one past
     /// [`SPARES`] is handed back, to be let go after the lock.
-    fn keep_spare(&mut self, arena: Arena) -> Option<Arena> {
+    fn keep_spare(&mut self, mut arena: Arena) -> Option<Arena> {
         if self.spares.len() < SPARES {
+            debug_assert_eq!(arena.used, 0, "a cut arena cannot become a spare");
+            arena.spare_since = crate::host::now_ms();
             self.spares.push(arena);
             None
         } else {
             Some(arena)
         }
     }
+}
+
+/// Under sustained shared RAM pressure, don't refill ahead of demand.
+fn spare_pressure() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var_os("LARP_TRIM_TEXTURE_UPLOAD_SPARES").is_some_and(|v| v == "1");
+        tracing::info!(on, "perf: pressure trim never-used texture upload spares");
+        on
+    });
+    on && crate::ram::giving()
+}
+
+fn ahead_under_pressure(pressure: bool, used: Option<u64>, spares: usize, making: bool) -> bool {
+    !pressure && ahead(used, spares, making)
+}
+
+const SPARE_IDLE_MS: u64 = 5_000;
+
+fn cold_spare(used: u64, since: u64, now: u64) -> bool {
+    used == 0 && now.saturating_sub(since) >= SPARE_IDLE_MS
+}
+
+/// Offer a single unused spare, retaining its original position and age
+/// if the bounded release worker has no room. No caller waits for release.
+fn trim_spare<T>(spares: &mut Vec<T>, cold: impl Fn(&T) -> bool, offer: impl FnOnce(T) -> Option<T>) -> bool {
+    let Some(index) = spares.iter().position(cold) else { return false };
+    let spare = spares.remove(index);
+    if let Some(back) = offer(spare) {
+        spares.insert(index, back);
+        false
+    } else {
+        true
+    }
+}
+
+/// Only the owning COM reference goes to the release worker. The unused
+/// CPU mapping has never been returned to a cutter, and no list ever
+/// named the resource. Report logical staging bytes, not OS physical RAM:
+/// placement may return a piece to a heap which still holds other buffers.
+struct ReleasedSpare(Option<ID3D12Resource>);
+
+impl Drop for ReleasedSpare {
+    fn drop(&mut self) {
+        if let Some(buffer) = self.0.take() {
+            drop(buffer);
+            static RELEASED: AtomicU64 = AtomicU64::new(0);
+            let count = RELEASED.fetch_add(1, Relaxed) + 1;
+            if count <= 4 || count.is_power_of_two() {
+                tracing::info!(released = count, staging_mb = count.saturating_mul(ARENA >> 20),
+                    "texture events: idle unused upload spares released");
+            }
+        }
+    }
+}
+
+/// The once-per-second sweep gives up at most one unused spare while
+/// pressure persists. The current (possibly CPU/GPU referenced) arena
+/// is never a target. A refused offer leaves the spare ready for demand.
+pub(crate) fn trim_idle_spares(now: u64) {
+    if !spare_pressure() {
+        return;
+    }
+    let Some(release) = crate::host::release_queue() else { return };
+    let Ok(mut locked) = QUEUE.try_lock() else { return };
+    let Some(q) = locked.as_mut() else { return };
+    trim_spare(&mut q.spares, |a| cold_spare(a.used, a.spare_since, now), |a| {
+        let Arena { buffer, data, used, spare_since } = a;
+        // Offer only enqueues or returns the same resource, without a
+        // driver call or destruction under the queue lock.
+        release.offer(ReleasedSpare(Some(buffer)), ARENA).map(|mut back| Arena {
+            buffer: back.0.take().expect("a refused upload spare retains its resource"),
+            data, used, spare_since,
+        })
+    });
 }
 
 /// Woken when an arena being made ([`Queue::making`]) is there or failed.
@@ -2374,7 +2455,10 @@ fn make_ahead() {
         let work = move || {
             crate::host::frame_thread();
             for () in receive {
-                let made = make_upload(Want::Arena);
+                // Pressure can begin after the request was posted. Always
+                // publish completion/failure so a waiting demand cut can
+                // make its own arena; never cancel synchronous demand.
+                let made = if spare_pressure() { None } else { make_upload(Want::Arena) };
                 let mut g = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
                 let q = g.get_or_insert_with(Queue::default);
                 q.making = false;
@@ -5309,7 +5393,155 @@ static OBJECT_UPLOADS: Mutex<Vec<ObjectUpload>> = Mutex::new(Vec::new());
 /// texture from the layouts the lists submitted so far left it in and
 /// back).
 pub(crate) fn take_objects() -> Vec<ObjectUpload> {
-    std::mem::take(&mut *lock(&OBJECT_UPLOADS))
+    let mut uploads = std::mem::take(&mut *lock(&OBJECT_UPLOADS));
+    // Adapted from tempo 7c5d554e (GPL-3.0), for Reborn's separate object
+    // queue. The queue has already been cut for this submission: never
+    // coalesce across a drain. Each copy writes its whole subresource and
+    // object_send records nothing reading the texture between writes.
+    if uploads.len() > 1 && object_coalescing_enabled() {
+        let before = uploads.len();
+        let discarded = discard_superseded(&mut uploads, |earlier, later| {
+            Arc::ptr_eq(&earlier.host, &later.host)
+                && earlier.copies.iter().map(|c| c.0).eq(later.copies.iter().map(|c| c.0))
+        });
+        let removed = (before - uploads.len()) as u64;
+        // Dedicated staging buffers can be their last COM references.
+        // No superseded upload is submitted, but release can still enter
+        // the driver: use the existing worker (its fallback is deferred by
+        // the caller's submission ReleaseScope).
+        crate::host::release_each(discarded, |u| unsafe { u.buffer.GetDesc() }.Width);
+        if removed != 0 {
+            static REMOVED: AtomicU64 = AtomicU64::new(0);
+            let previous = REMOVED.fetch_add(removed, Relaxed);
+            let total = previous + removed;
+            // Sparse diagnostic evidence, no logging on the no-op path.
+            if previous == 0 || previous / 256 != total / 256 {
+                tracing::info!(total, "texture events: superseded object uploads removed");
+            }
+        }
+    }
+    uploads
+}
+
+// Experimental until a matched gameplay A/B verifies no image regression.
+fn object_coalescing_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_COALESCE_OBJECT_UPLOADS").ok().is_some_and(|s| {
+            matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+        });
+        tracing::info!(on, "perf: object upload coalescing (LARP_COALESCE_OBJECT_UPLOADS)");
+        on
+    })
+}
+
+/// Keeps the last exact-target upload, preserving the order of survivors.
+/// Compare only nearby later survivors to bound work during a large
+/// independent-texture burst. A missed duplicate costs an ordinary copy,
+/// not correctness. No allocation or destructor under the object upload
+/// queue's mutex. Allocate a retirement batch only when there are duplicates.
+fn discard_superseded<T>(uploads: &mut Vec<T>, same_target: impl Fn(&T, &T) -> bool) -> Vec<T> {
+    const WINDOW: usize = 8;
+    let len = uploads.len();
+    let mut keep = len;
+    for read in (0..len).rev() {
+        let end = keep.saturating_add(WINDOW).min(len);
+        if (keep..end).any(|later| same_target(&uploads[read], &uploads[later])) {
+            continue;
+        }
+        keep -= 1;
+        if read != keep {
+            uploads.swap(read, keep);
+        }
+    }
+    uploads.drain(..keep).collect()
+}
+
+#[cfg(test)]
+mod object_coalescing_tests {
+    use super::discard_superseded;
+    type Upload = (u64, Vec<u32>, u64);
+
+    fn compact(mut uploads: Vec<Upload>) -> Vec<Upload> {
+        drop(discard_superseded(&mut uploads, |a, b| a.0 == b.0 && a.1 == b.1));
+        uploads
+    }
+
+    #[test]
+    fn keeps_last_write_to_exact_target_without_reordering_other_writes() {
+        let a = |id, subresources, serial| (id, subresources, serial);
+        let input = vec![
+            a(1, vec![0, 1], 1),
+            a(2, vec![0, 1], 2),
+            a(1, vec![0], 3),
+            a(1, vec![0, 1], 4),
+            a(3, vec![0, 1], 5),
+            a(2, vec![0, 1], 6),
+        ];
+        assert_eq!(compact(input.clone()), vec![
+            input[2].clone(), input[3].clone(), input[4].clone(), input[5].clone(),
+        ]);
+        assert_eq!(compact(vec![]), vec![]);
+        assert_eq!(compact(vec![input[0].clone()]), vec![input[0].clone()]);
+    }
+
+    #[test]
+    fn each_drain_is_independent_and_partial_subresources_survive() {
+        let first = compact(vec![(1, vec![0, 1], 1)]);
+        let second = compact(vec![(1, vec![0, 1], 2), (1, vec![0], 3)]);
+        assert_eq!(first, vec![(1, vec![0, 1], 1)]);
+        assert_eq!(second, vec![(1, vec![0, 1], 2), (1, vec![0], 3)]);
+    }
+
+    #[test]
+    fn bounded_scan_keeps_the_final_bytes_for_each_resource_and_subresource() {
+        use std::collections::BTreeMap;
+        let input: Vec<Upload> = (0..256).map(|serial| {
+            let host = (serial * 13 + serial / 11) % 21;
+            let sub = match serial % 5 {
+                0 => vec![0, 1, 2],
+                1 => vec![0],
+                2 => vec![1, 2],
+                _ => vec![0, 1],
+            };
+            (host, sub, serial)
+        }).collect();
+        let final_bytes = |uploads: &[Upload]| {
+            let mut values = BTreeMap::new();
+            for (host, subresources, serial) in uploads {
+                for sub in subresources {
+                    values.insert((*host, *sub), *serial);
+                }
+            }
+            values
+        };
+        let actual = compact(input.clone());
+        assert_eq!(final_bytes(&input), final_bytes(&actual));
+        assert!(actual.windows(2).all(|pair| pair[0].2 < pair[1].2));
+        // Independent resources outside the bounded window stay intact.
+        let mut distant: Vec<Upload> = (0..16).map(|i| (i, vec![0], i)).collect();
+        distant.push((0, vec![0], 16));
+        assert_eq!(compact(distant.clone()), distant);
+    }
+
+    #[test]
+    fn every_replaced_hold_is_dropped_exactly_once() {
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        struct Held(u32, Arc<AtomicUsize>);
+        impl Drop for Held {
+            fn drop(&mut self) { self.1.fetch_add(1, Ordering::Relaxed); }
+        }
+        let drops = Arc::new(AtomicUsize::new(0));
+        let mut uploads = vec![Held(1, drops.clone()), Held(2, drops.clone()), Held(1, drops.clone())];
+        let retired = discard_superseded(&mut uploads, |a, b| a.0 == b.0);
+        assert_eq!(drops.load(Ordering::Relaxed), 0, "release worker still owns the discarded upload");
+        assert_eq!(retired.len(), 1);
+        drop(retired);
+        assert_eq!(drops.load(Ordering::Relaxed), 1);
+        assert_eq!(uploads.iter().map(|u| u.0).collect::<Vec<_>>(), [2, 1]);
+        drop(uploads);
+        assert_eq!(drops.load(Ordering::Relaxed), 3);
+    }
 }
 
 /// An upload a drain records.
@@ -8749,6 +8981,42 @@ mod arena_tests {
         // Nobody making, or waited out: make it.
         assert_eq!(short(0, false, false), Short::Make);
         assert_eq!(short(0, true, true), Short::Make);
+    }
+
+    #[test]
+    fn idle_upload_spare_relief_retains_recent_used_and_refused_entries() {
+        use super::{SPARE_IDLE_MS, cold_spare, trim_spare};
+        let now = 2 * SPARE_IDLE_MS;
+        let cold = |a: &(u64, u64, u64)| cold_spare(a.1, a.2, now);
+        let recent = (0, 0, now - SPARE_IDLE_MS + 1);
+        let cut = (1, 512, 0);
+        let old = (2, 0, now - SPARE_IDLE_MS);
+        let older = (3, 0, 0);
+        let mut spares = vec![recent, cut, old, older];
+        assert!(!cold_spare(0, now + 1, now), "clock moving back is not idle");
+        assert!(!trim_spare(&mut spares, cold, Some), "full worker returns the same spare");
+        assert_eq!(spares, vec![recent, cut, old, older], "same queue order and age");
+        assert!(trim_spare(&mut spares, cold, |removed| {
+            assert_eq!(removed, old);
+            None
+        }));
+        assert_eq!(spares, vec![recent, cut, older], "only one per sweep");
+        assert!(trim_spare(&mut spares, cold, |_| None));
+        assert!(!trim_spare(&mut spares, cold, |_| panic!("no cold unused spare")));
+        assert_eq!(spares, vec![recent, cut]);
+    }
+
+    #[test]
+    fn pressure_stops_only_speculation_not_synchronous_arena_demand() {
+        use super::ahead_under_pressure;
+        assert!(ahead_under_pressure(false, Some(ARENA / 2), 0, false));
+        assert!(!ahead_under_pressure(true, Some(ARENA / 2), 0, false));
+        assert!(!ahead_under_pressure(true, Some(0), 1, false));
+        assert_eq!(short(1, false, false), Short::Spare);
+        assert_eq!(short(0, false, false), Short::Make);
+        assert_eq!(short(0, true, false), Short::Wait);
+        assert_eq!(short(0, true, true), Short::Make);
+        assert!(ahead_under_pressure(false, Some(0), 1, false), "automatic recovery");
     }
 
     #[test]

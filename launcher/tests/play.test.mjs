@@ -19,11 +19,19 @@ const parts = statements.filter(node =>
   (ts.isVariableStatement(node) && variables.includes(node.declarationList.declarations[0].name.getText())))
 assert.equal(parts.length, names.length + variables.length)
 const script = launcherScript(parts.map(node => node.getText().replace(/^export /, '')).join('\n'))
+// Match the actual actionbar DOM; labels/visibility below are assertions,
+// not substitute control logic in the mock.
+const footerIds = ['topbar-launch', 'launch-more', 'launch-menu', 'launch-now',
+  'prepare-play', 'launch-classic-options', 'launch-classic-mods', 'launch-native-options',
+  'launch-prepare-label', 'shader-progress', 'play-after-label', 'play-after']
 
 function fixture(nvidia = true) {
   const elements = {}
   const writes = []
   const state = {
+    nativeSelected:()=>!!state.native, nativeReady:()=>!!state.nativeReadyState, nativePrepared:()=>!!state.nativePreparedState,
+    nativeSummary:()=> "Native 1440p Performance",
+    nativeCheckLabel:()=>state.nativeReadyState ? "Ready to play" : "Native data not prepared",
     homeSummary: () => '1920 × 1080 · DLSS Quality · 2× FG', listSeparator: () => ', ',
     graphicsPresets: () => [{ label: 'Balanced' }], matchesPreset: () => state.preset ?? true,
     hdrSliderFields, elements, writes, hardware: { arch: 'ada' },
@@ -186,8 +194,8 @@ test('footer shows the current setup, can cancel with missing data, and estimate
   s.ready = false
   assert.deepEqual([...s.statusText()], ['Finish setup to play', ''])
   s.process = { kind: 'shaders', active: true }
-  for (const id of ['topbar-launch', 'launch-more', 'prepare-play', 'shader-progress', 'play-after-label', 'play-after', 'shader-pct', 'shader-eta']) {
-    s.elements[id] = { classList: { toggle() {} } }
+  for (const id of [...footerIds, 'shader-pct', 'shader-eta']) {
+    s.elements[id] = { classList: { toggle() {} }, hidePopover() {} }
   }
   s.updateActionbar()
   assert.match(s.elements['topbar-launch'].innerHTML, /Cancel/)
@@ -212,8 +220,8 @@ test('first run keeps a secondary menu and keyboard preparation focuses the chec
   for (const moved of [false, true]) {
     const s = fixture()
     const doc = s.document = { body: {} }
-    for (const id of ['topbar-launch', 'launch-more', 'prepare-play', 'shader-progress', 'play-after-label', 'play-after']) {
-      s.elements[id] = { classList: { toggle(key, on) { this[key] = on } }, focus() { doc.activeElement = this } }
+    for (const id of footerIds) {
+      s.elements[id] = { classList: { toggle(key, on) { this[key] = on } }, hidePopover() {}, focus() { doc.activeElement = this } }
     }
     s.ready = false
     s.updateActionbar()
@@ -328,8 +336,8 @@ test('Play and Settings install only missing components and preserve a custom gr
 
 test('Play can join an automatic runtime download while manual installation and preparation stay exclusive', () => {
   const s = fixture()
-  for (const id of ['topbar-launch', 'launch-more', 'prepare-play', 'shader-progress', 'play-after-label', 'play-after']) {
-    s.elements[id] = { classList: { toggle() {} } }
+  for (const id of footerIds) {
+    s.elements[id] = { classList: { toggle() {} }, hidePopover() {} }
   }
   s.runtimeBusy = true
   s.updateActionbar()
@@ -341,7 +349,7 @@ test('Play can join an automatic runtime download while manual installation and 
   for (s.starting of [false, true]) {
     s.updateActionbar()
     assert.equal(s.elements['topbar-launch'].disabled, false)
-    assert.match(s.elements['topbar-launch'].innerHTML, s.starting ? /Play now/ : /Play</)
+    assert.match(s.elements['topbar-launch'].innerHTML, s.starting ? /Play now/ : /Play Classic</)
     assert.equal(s.statusText()[0], s.starting ? 'Installing… then starting · 44%' : 'Installing DLSS… · 44%')
     assert.equal(s.elements['prepare-play'].disabled, true)
   }
@@ -375,4 +383,53 @@ test('a failed game file check replaces idle readiness until the next successful
   s.setupChecks = [{ id: 'gamefiles', status: 'ok' }, { id: 'driver', status: 'bad' }]
   assert.equal(s.playHeading()[0], 'Ready to play')
   assert.equal(s.statusText()[0], 'Ready to play')
+})
+
+test('Native selection is global, uses its own readiness and preparation menu, and never offers Classic automatic prepare/play',()=>{
+  const s=fixture()
+  for(const id of footerIds)s.elements[id]={classList:{toggle(){}},hidePopover(){}}
+  s.native=true
+  s.tab='Native'
+  s.updateActionbar()
+  assert.equal(s.elements['topbar-launch'].disabled,true)
+  // Keep secondary Native setup accessible before data is prepared, but
+  // never offer Classic prepare-and-play or Classic-only menu entries.
+  assert.equal(s.elements['launch-more'].hidden,false)
+  assert.equal(s.elements['prepare-play'].hidden,true)
+  assert.equal(s.elements['launch-classic-options'].hidden,true)
+  assert.equal(s.elements['launch-classic-mods'].hidden,true)
+  assert.equal(s.elements['launch-native-options'].hidden,false)
+  assert.equal(s.elements['launch-prepare-label'].textContent,'Prepare native data')
+  assert.deepEqual([...s.statusText()],['Native data not prepared','Native 1440p Performance'])
+  s.nativePreparedState=true;s.updateActionbar()
+  assert.equal(s.elements['topbar-launch'].disabled,true)
+  assert.equal(s.elements['launch-prepare-label'].textContent,'Prewarm shaders & pipelines (standard)')
+  s.nativeReadyState=true
+  for(const tab of ['Native','Play','Settings','System']){
+    s.tab=tab;s.updateActionbar()
+    assert.equal(s.elements['topbar-launch'].disabled,false)
+    assert.match(s.elements['topbar-launch'].innerHTML,/Play Native</)
+    assert.equal(s.elements['launch-now'].textContent,'Play Native')
+    assert.equal(s.elements['prepare-play'].hidden,true)
+    assert.equal(s.elements['launch-classic-options'].hidden,true)
+    assert.equal(s.elements['launch-native-options'].hidden,false)
+  }
+  s.process={kind:'shaders',active:true}
+  s.updateActionbar()
+  assert.equal(s.elements['launch-more'].hidden,true)
+  assert.equal(s.elements['play-after-label'].hidden,true)
+  assert.match(s.elements['topbar-launch'].innerHTML,/Cancel/)
+  s.process={active:false,kind:'shaders'}
+  s.tab='Play';s.updateActionbar()
+  assert.equal(s.elements['launch-more'].hidden,false)
+  assert.match(s.elements['topbar-launch'].innerHTML,/Play Native</)
+  // Tab navigation does not change renderer. Only explicit Classic selection
+  // restores the original Classic preparation workflow and menu.
+  s.native=false;s.updateActionbar()
+  assert.match(s.elements['topbar-launch'].innerHTML,/Play Classic</)
+  assert.equal(s.elements['prepare-play'].hidden,false)
+  assert.equal(s.elements['launch-classic-options'].hidden,false)
+  assert.equal(s.elements['launch-classic-mods'].hidden,false)
+  assert.equal(s.elements['launch-native-options'].hidden,true)
+  assert.equal(s.elements['launch-prepare-label'].textContent,'Prepare shaders only')
 })

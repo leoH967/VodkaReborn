@@ -348,7 +348,7 @@ pub fn normalize_key(token: &str) -> Result<String> {
     }
     if let Some(rest) = upper.strip_prefix('F')
         && let Ok(n) = rest.parse::<u8>()
-        && (1..=12).contains(&n)
+        && (1..=24).contains(&n)
     {
         return Ok(format!("F{n}"));
     }
@@ -921,9 +921,22 @@ pub fn check_assigned_keys(path: &Path, changes: &settings::Values) -> Result<()
 
 /// Reject newly assigned shortcut collisions while allowing unrelated edits
 /// to an older file that already contains a shadowed binding.
-pub fn check_shortcuts(path: &Path, data_dir: &Path, next: &Bindings) -> Result<()> {
+pub fn check_shortcuts(path: &Path, data_dir: &Path, next: &Bindings, active: Option<&crate::hotkeys_io::Map>) -> Result<()> {
     let values = settings::load(data_dir)?;
     let original = load(path)?.bindings.unwrap_or_default();
+    if let Some(map)=active{
+        for a in crate::hotkeys_io::Action::ALL{
+            let Some(key)=map.key(a) else{continue};
+            let name=key.name();let code=key.vk();
+            let matches=|key:&String|matches_shortcut(&name,code,key);
+            for (action,keys) in &next.keys{
+                if keys.iter().any(matches)&&!original.keys.get(action).is_some_and(|old|old.iter().any(matches)){
+                    bail!("That key is assigned to a Reborn hotkey. Change it in Settings > Controls > Hotkeys.");
+                }
+            }
+        }
+        return Ok(())
+    }
     for def in settings::SETTINGS {
         let Some(default) = def.target.layer_default() else { continue };
         if !matches!(def.key, "panel_key" | "first_person_key") { continue }
@@ -1066,7 +1079,23 @@ mod tests {
         settings::save(dir.path(), &changes).unwrap();
         let mut next = Bindings::default();
         next.keys.insert("MoveDown".into(), vec!["F1".into()]);
-        assert!(check_shortcuts(&path, dir.path(), &next).is_err());
+        assert!(check_shortcuts(&path, dir.path(), &next, None).is_err());
+    }
+
+    #[test]
+    fn active_hotkey_profile_releases_old_key_but_downgrade_uses_legacy_reservation() {
+        use crate::hotkeys_io::{Map,Renderer,Action,Key};
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("bindings.ini");
+        fs::write(&path,"MoveUp = F1\n").unwrap();
+        let mut map=Map::defaults(Renderer::Classic);
+        map.update(&[(Action::Panel,None),(Action::PtToggle,Key::function(12))],&[],false).unwrap();
+        let mut next=load(&path).unwrap().bindings.unwrap();
+        next.keys.insert("MoveDown".into(),vec!["F9".into()]);
+        assert!(check_shortcuts(&path,dir.path(),&next,Some(&map)).is_ok());
+        assert!(check_shortcuts(&path,dir.path(),&next,None).is_err());
+        next.keys.insert("MoveDown".into(),vec!["F12".into()]);
+        assert!(check_shortcuts(&path,dir.path(),&next,Some(&map)).is_err());
     }
 
     #[test]

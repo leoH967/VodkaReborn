@@ -1,0 +1,2 @@
+# Keep the upstream CRLF fixture context verbatim in the unified diff.
+vise-menu.patch -text whitespace=cr-at-eol,-blank-at-eol

@@ -24,14 +24,15 @@ use crate::{
     settings::{self, DEFAULT, SETTINGS, Values},
 };
 
-const VERSION: &str = "0.7.3.post1";
-const PACKAGE: &str = "virage-v0.7.3.post1-win-x64";
-// Built from audited VIrage v0.7.3 source (commit 051e97ea + shutdown/warmup fixes)
-// and verified against the original release digest on the Lago mirror.
-const SHA256: &str = "6cf62eefc08fa4f4b754e2d645f490c2cffeb32c93f35244c0749e9d197d1423";
-
+const VERSION: &str = "1.0.0";
+const PACKAGE: &str = "virage-v1.0.0-win-x64";
+// Official VIrage v1.0.0 (ac46df24), archive digest published in SHA256SUMS
+// and release metadata. The manifest and official DLL were verified independently.
+const SHA256: &str = "c1528d92e49456b59666bdcc07e840b0df37a76dd3feefb3b68e2f5c16348767";
+const MANIFEST_SHA256: &str = "400ff90ee846305cee01ca1dc3ad0c041ba74ffcfcff2a2eb17155eeb152f16e";
+const DLL_SHA256: &str = "70644999ea08a82e110d578723323bcf7d325e634f3cecf2442ed403fce771fe";
 const PACKAGE_URL: &str =
-    "https://git.lago.dev/Lago/vodka/releases/download/v0.9.0/virage-v0.7.3.post1-win-x64.zip";
+    "https://github.com/VIrage-bench/VIrage/releases/download/v1.0.0/virage-v1.0.0-win-x64.zip";
 
 const DISTURBED: &str = "Benchmark was disturbed by background load or window focus loss.";
 const DOWNLOAD_LIMIT: u64 = 256 * 1024 * 1024;
@@ -124,9 +125,19 @@ struct Metadata {
 
 #[derive(Deserialize, Serialize)]
 struct Summary {
+    // v1 launch summaries have fps_mean, individual passes have avg_fps.
+    #[serde(default, alias = "avg_fps", deserialize_with = "fps_or_zero")]
     fps_mean: f64,
-    frametime_p95_ms: f64,
-    frametime_p99_ms: f64,
+    #[serde(default, alias = "p95_ms")]
+    frametime_p95_ms: Option<f64>,
+    #[serde(default, alias = "p99_ms")]
+    frametime_p99_ms: Option<f64>,
+}
+
+fn fps_or_zero<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<f64, D::Error> {
+    Option::<f64>::deserialize(deserializer).map(|value| value.unwrap_or_default())
 }
 
 #[derive(Deserialize, Serialize)]
@@ -253,7 +264,9 @@ pub fn overview(base: &Path, control: &Control, cache_dir: &Path) -> Overview {
             let (track_hash, summary, passes) = saved.map_or((None, None, Vec::new()), |report| {
                 (
                     report.track.map(|track| track.sha256),
-                    report.summary,
+                    report
+                        .summary
+                        .filter(|s| s.fps_mean.is_finite() && s.fps_mean > 0.0),
                     report.passes,
                 )
             });
@@ -312,16 +325,164 @@ pub fn delete_run(base: &Path, id: &str, control: &Control) -> Result<()> {
     Ok(())
 }
 
+fn manifest_hash_matches(dir: &Path) -> bool {
+    let path = dir.join("manifest.json");
+    if !crate::mods::metadata(dir).is_ok_and(|m| m.is_some_and(|m| m.is_dir()))
+        || !crate::mods::metadata(&path)
+            .is_ok_and(|m| m.is_some_and(|m| m.is_file() && m.len() == 8947))
+    {
+        return false;
+    }
+    fs::read(path).is_ok_and(|bytes| {
+        format!("{:x}", Sha256::digest(bytes)).eq_ignore_ascii_case(MANIFEST_SHA256)
+    })
+}
+
 fn complete(dir: &Path) -> bool {
     dir.join("virage.exe").is_file()
         && dir.join("tools/virage.dll").is_file()
-        && dir.join("manifest.json").is_file()
+        && manifest_hash_matches(dir)
+}
+
+#[derive(Deserialize)]
+struct PackageManifest {
+    version: String,
+    commit: String,
+    modified: bool,
+    files: std::collections::BTreeMap<String, String>,
+}
+
+fn ordinary_directory(path: &Path) -> Result<()> {
+    for ancestor in std::path::absolute(path)?.ancestors() {
+        ensure!(
+            crate::mods::metadata(ancestor)?.is_some_and(|m| m.is_dir()),
+            "Invalid benchmark directory: {}",
+            ancestor.display()
+        );
+    }
+    Ok(())
+}
+
+// The manifest is pinned, so every file and directory in the executable's
+// tree must be expected. Extra adjacent DLLs must not be loaded by the runner.
+fn verify_package_contents(dir: &Path, names: impl Iterator<Item = PathBuf>) -> Result<()> {
+    let mut files = std::collections::BTreeSet::from([dir.join("manifest.json")]);
+    let mut directories = std::collections::BTreeSet::new();
+    for relative in names {
+        let target = dir.join(relative);
+        for parent in target
+            .parent()
+            .context("Invalid VIrage filename")?
+            .ancestors()
+        {
+            if parent == dir {
+                break;
+            }
+            directories.insert(parent.to_owned());
+        }
+        files.insert(target);
+    }
+    let mut pending = vec![dir.to_owned()];
+    while let Some(folder) = pending.pop() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            let meta = crate::mods::metadata(&path)?.context("Missing VIrage entry")?;
+            if meta.is_dir() {
+                ensure!(
+                    directories.remove(&path),
+                    "Unexpected VIrage directory: {}",
+                    path.display()
+                );
+                pending.push(path);
+            } else {
+                ensure!(
+                    meta.is_file() && files.remove(&path),
+                    "Unexpected VIrage file: {}",
+                    path.display()
+                );
+            }
+        }
+    }
+    ensure!(
+        files.is_empty() && directories.is_empty(),
+        "Missing VIrage package entries"
+    );
+    Ok(())
+}
+
+fn verify_package(dir: &Path) -> Result<()> {
+    ordinary_directory(dir)?;
+    ensure!(
+        complete(dir),
+        "VIrage installation manifest does not match the official release"
+    );
+    let manifest: PackageManifest = serde_json::from_slice(&fs::read(dir.join("manifest.json"))?)?;
+    ensure!(
+        manifest.version == VERSION
+            && manifest.commit == "ac46df24c9c05956eea35b88cc5623790ebd05a9"
+            && !manifest.modified
+            && manifest.files.len() == 77
+            && manifest
+                .files
+                .get("tools/virage.dll")
+                .is_some_and(|h| h.eq_ignore_ascii_case(DLL_SHA256)),
+        "Invalid VIrage release manifest"
+    );
+    for (name, digest) in &manifest.files {
+        ensure!(
+            !name.contains(['\\', ':'])
+                && Path::new(&name)
+                    .components()
+                    .all(|p| matches!(p, std::path::Component::Normal(_))),
+            "Invalid VIrage package filename"
+        );
+        ensure!(
+            digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "Invalid VIrage package digest"
+        );
+        let target = dir.join(name);
+        for parent in target
+            .parent()
+            .context("Invalid VIrage package filename")?
+            .ancestors()
+        {
+            if parent == dir {
+                break;
+            }
+            ensure!(
+                crate::mods::metadata(parent)?.is_some_and(|m| m.is_dir()),
+                "Invalid VIrage package directory"
+            );
+        }
+        ensure!(
+            crate::mods::metadata(&target)?.is_some_and(|m| m.is_file()),
+            "Missing VIrage file: {name}"
+        );
+        let actual = format!("{:x}", Sha256::digest(fs::read(&target)?));
+        ensure!(
+            actual.eq_ignore_ascii_case(digest),
+            "VIrage file integrity check failed: {name}"
+        );
+    }
+    verify_package_contents(dir, manifest.files.keys().map(PathBuf::from))?;
+    Ok(())
+}
+
+fn allowed_package_redirect(previous: &[reqwest::Url], next: &reqwest::Url) -> bool {
+    matches!(previous, [original] if original.as_str() == PACKAGE_URL)
+        && next.scheme() == "https"
+        && next.host_str() == Some("release-assets.githubusercontent.com")
+        && next.port_or_known_default() == Some(443)
+        && next.username().is_empty()
+        && next.password().is_none()
+        && next.path().starts_with("/github-production-release-asset/")
 }
 
 fn install(base: &Path, cancel: &CancellationToken) -> Result<Option<PathBuf>> {
     let tools = base.join("benchmark-tools");
     let installed = tools.join(PACKAGE);
     if complete(&installed) {
+        verify_package(&installed)?;
         return Ok(Some(installed));
     }
     ensure!(
@@ -332,11 +493,22 @@ fn install(base: &Path, cancel: &CancellationToken) -> Result<Option<PathBuf>> {
     if cancel.is_cancelled() {
         return Ok(None);
     }
-    fs::create_dir_all(&tools)?;
+    ordinary_directory(base)?;
+    if crate::mods::metadata(&tools)?.is_none() {
+        fs::create_dir(&tools)?;
+    }
+    ordinary_directory(&tools)?;
     let staging = tempfile::tempdir_in(&tools)?;
     let client = reqwest::Client::builder()
         .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
+        .referer(false)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if allowed_package_redirect(attempt.previous(), attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.error("Refusing unexpected VIrage release redirect")
+            }
+        }))
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(900))
@@ -353,7 +525,7 @@ fn install(base: &Path, cancel: &CancellationToken) -> Result<Option<PathBuf>> {
     };
     zip::ZipArchive::new(archive)?.extract(staging.path())?;
     let unpacked = staging.path().join(PACKAGE);
-    ensure!(complete(&unpacked), "The VIrage archive is incomplete");
+    verify_package(&unpacked)?;
     if cancel.is_cancelled() {
         return Ok(None);
     }
@@ -727,8 +899,15 @@ pub fn run(
             if cancel.is_cancelled() {
                 break;
             }
-            fs::create_dir_all(&mods)?;
+            ordinary_directory(base)?;
+            if crate::mods::metadata(&mods)?.is_none() {
+                fs::create_dir(&mods)?;
+            }
             clear_leftover_mod(&mods)?;
+            ensure!(
+                fs::read_dir(&mods)?.next().is_none(),
+                "Benchmark mods folder contains unexpected files"
+            );
             let dir = tempfile::Builder::new()
                 .prefix("run-")
                 .tempdir_in(&history)?
@@ -775,7 +954,12 @@ pub fn run(
                 virage: VERSION.to_owned(),
                 adapter: adapter.clone(),
             };
-            execute_run(runner, cancel, &dir, &mut meta)?;
+            // VIrage 1.0 must never be left in a future game launch. This is
+            // our isolated benchmark-mods folder, not the player's mods.
+            let measured = execute_run(runner, cancel, &dir, &mut meta);
+            let cleanup = clear_leftover_mod(&mods);
+            measured?;
+            cleanup?;
             if meta.warmup {
                 warmed = meta.status == "complete";
             }
@@ -803,6 +987,11 @@ fn clear_leftover_mod(mods: &Path) -> Result<()> {
     let dll = mods.join("virage.dll");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
+        ordinary_directory(mods)?;
+        let Some(meta) = crate::mods::metadata(&dll)? else {
+            return Ok(());
+        };
+        ensure!(meta.is_file(), "Invalid VIrage benchmark DLL path");
         match fs::remove_file(&dll) {
             Ok(()) => return Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -1016,7 +1205,68 @@ mod tests {
     }
 
     #[test]
-    fn installed_package_skips_download() {
+    fn package_tree_rejects_unlisted_adjacent_files_and_directories() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path();
+        fs::create_dir(root.join("tools")).unwrap();
+        fs::write(root.join("manifest.json"), b"fixture").unwrap();
+        fs::write(root.join("tools/virage.dll"), b"fixture").unwrap();
+        let verify =
+            || verify_package_contents(root, [PathBuf::from("tools/virage.dll")].into_iter());
+        verify().unwrap();
+        fs::write(root.join("unlisted.dll"), b"extra").unwrap();
+        assert!(verify().is_err());
+        fs::remove_file(root.join("unlisted.dll")).unwrap();
+        fs::create_dir(root.join("unlisted")).unwrap();
+        assert!(verify().is_err());
+    }
+
+    #[test]
+    fn official_release_redirect_is_exactly_one_https_asset() {
+        let original = reqwest::Url::parse(PACKAGE_URL).unwrap();
+        let asset = reqwest::Url::parse("https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=test").unwrap();
+        assert!(allowed_package_redirect(
+            std::slice::from_ref(&original),
+            &asset
+        ));
+        assert!(!allowed_package_redirect(&[], &asset));
+        assert!(!allowed_package_redirect(
+            &[original.clone(), asset.clone()],
+            &asset
+        ));
+        let evil = reqwest::Url::parse("https://release-assets.githubusercontent.com.example.com/github-production-release-asset/1/2").unwrap();
+        assert!(!allowed_package_redirect(&[original.clone()], &evil));
+        let wrong_path =
+            reqwest::Url::parse("https://release-assets.githubusercontent.com/other").unwrap();
+        assert!(!allowed_package_redirect(&[original], &wrong_path));
+    }
+
+    #[test]
+    fn launch_report_v1_uses_real_per_pass_percentiles_without_fabricating_aggregate() {
+        let report: Report = serde_json::from_value(serde_json::json!({
+            "schema": 3,
+            "track": {"sha256": "test"},
+            "summary": {"frames": 2400, "duration_s": 60.0, "fps_mean": 40.0},
+            "passes": [{"name":"City", "summary": {"avg_fps": 40.0, "p95_ms": 41.0, "p99_ms": 55.0}},
+                       {"name":"Invalid", "summary": {"avg_fps": null, "p95_ms": null}}]
+        })).unwrap();
+        let summary = report.summary.unwrap();
+        assert_eq!(summary.fps_mean, 40.0);
+        assert_eq!(summary.frametime_p95_ms, None);
+        assert_eq!(summary.frametime_p99_ms, None);
+        let city = report.passes[0].summary.as_ref().unwrap();
+        assert_eq!(city.fps_mean, 40.0);
+        assert_eq!(city.frametime_p95_ms, Some(41.0));
+        assert_eq!(city.frametime_p99_ms, Some(55.0));
+        assert_eq!(report.passes[1].summary.as_ref().unwrap().fps_mean, 0.0);
+        let legacy: Summary = serde_json::from_value(serde_json::json!({
+            "fps_mean": 51.0, "frametime_p95_ms": 30.0, "frametime_p99_ms": 35.0
+        }))
+        .unwrap();
+        assert_eq!(legacy.frametime_p99_ms, Some(35.0));
+    }
+    #[test]
+    fn unverified_package_does_not_skip_integrity_check() {
         let base = tempfile::tempdir().unwrap();
         let package = base.path().join("benchmark-tools").join(PACKAGE);
         fs::create_dir_all(package.join("tools")).unwrap();
@@ -1026,11 +1276,8 @@ mod tests {
         let control = Control::default();
         control.active.store(true, Ordering::Release);
         let status = overview(base.path(), &control, base.path());
-        assert!(status.virage_installed && !status.downloading);
-        assert_eq!(
-            install(base.path(), &control.reset()).unwrap(),
-            Some(package)
-        );
+        assert!(!status.virage_installed && status.downloading);
+        assert!(install(base.path(), &control.reset()).is_err());
     }
 
     #[test]

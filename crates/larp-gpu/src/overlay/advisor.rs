@@ -56,15 +56,19 @@ pub const DISMISS_KEY: &str = "F11";
 
 static MENU_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0x79);
 static PANEL_KEY: AtomicU8 = AtomicU8::new(0x78);
+static DISMISS_VK:AtomicU8=AtomicU8::new(0x7a);
+pub fn dismiss_key_vk()->u8{DISMISS_VK.load(Ordering::Relaxed)}
+pub fn set_dismiss_key(vk:u8){if DISMISS_VK.swap(vk,Ordering::Relaxed)!=vk{GENERATION.fetch_add(1,Ordering::Relaxed);}}
+fn dismiss_label()->Option<String>{key_label(dismiss_key_vk())}
 
 pub fn set_panel_key(vk: u8) {
     PANEL_KEY.store(vk, Ordering::Relaxed);
 }
 
-pub(super) fn panel_key() -> Option<String> {
-    let vk = PANEL_KEY.load(Ordering::Relaxed);
+pub(super) fn panel_key() -> Option<String> { key_label(PANEL_KEY.load(Ordering::Relaxed)) }
+fn key_label(vk:u8)->Option<String>{
     Some(match vk {
-        0x70..=0x78 | 0x7a..=0x7b => return Some(format!("F{}", vk - 0x6f)),
+        0x70..=0x87 => return Some(format!("F{}", vk - 0x6f)),
         0x2d => "INS",
         0x24 => "HOME",
         0x23 => "END",
@@ -73,6 +77,8 @@ pub(super) fn panel_key() -> Option<String> {
         0x13 => "PAUSE",
         0x91 => "SCRLK",
         0x2c => "PRTSC",
+        0xdb => "[",
+        0xdd => "]",
         _ => return None,
     }.into())
 }
@@ -910,8 +916,8 @@ impl Cause {
             ),
         };
         let mut keys = Vec::new();
-        if !dismiss_overridden {
-            keys.push(KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() });
+        if !dismiss_overridden && let Some(label)=dismiss_label(){
+            keys.push(KeyHint { keys: vec![label], action: "Dismiss".into() });
         }
         Notice::Warning { headline, detail, keys }
     }
@@ -960,11 +966,10 @@ pub fn status() -> String {
     match mode() {
         Mode::Auto if state.alerts.dismissed.is_some() => "Performance alerts dismissed until you restart the game.".into(),
         Mode::Always if state.alerts.bar_hidden => {
-            if DISMISS_OVERRIDDEN.load(Ordering::Relaxed) {
-                format!("Limiter bar hidden. Change Performance overlay key from {DISMISS_KEY} to show it again.")
-            } else {
-                format!("Limiter bar hidden. Press {DISMISS_KEY} to show it again.")
-            }
+            if let Some(label)=dismiss_label(){
+                if DISMISS_OVERRIDDEN.load(Ordering::Relaxed){format!("Limiter bar hidden. Free the {label} dismiss shortcut to show it again.")}
+                else{format!("Limiter bar hidden. Press {label} to show it again.")}
+            }else{"Limiter bar hidden. Enable its dismiss shortcut to show it again.".into()}
         }
         _ => String::new(),
     }
@@ -983,13 +988,14 @@ static STATE: Mutex<Shared> = Mutex::new(Shared { alerts: Alerts::new(), previou
 /// [`DISMISS_KEY`] was pressed (`larp_hle`'s gameinput). Whether it did
 /// anything; if not the title keeps the key.
 pub fn hotkey() -> bool {
+    if dismiss_key_vk()==0{return false}
     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mode = mode();
     if !state.alerts.hotkey(mode) {
         return false;
     }
     GENERATION.fetch_add(1, Ordering::Relaxed);
-    tracing::info!(?mode, "performance advisor: {DISMISS_KEY} pressed, banner hidden or shown");
+    tracing::info!(?mode, "performance advisor: dismiss shortcut pressed, banner hidden or shown");
     if state.alerts.shown.is_none() && state.drawn.take().is_some() {
         super::hide_alert();
     }

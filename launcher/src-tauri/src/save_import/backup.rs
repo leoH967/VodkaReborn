@@ -137,6 +137,29 @@ pub(super) fn snapshot(title: &Path, reason: Reason) -> Result<Backup> {
     prepare(title, reason, story_slots(&current).0, Some(&current))
 }
 
+/// Caller already holds the exact current Classic shared-save lease. A
+/// real backup is returned only if a canonical active tree exists.
+pub(crate) fn before_shared_native(data_dir:&Path)->Result<Option<String>>{
+    let title=crate::config::data_dir(data_dir)?.join(TITLE);
+    if !regular_directory(&title.join("saves"))?{return Ok(None)}
+    let backup=snapshot(&title,Reason::SharedNative)?;
+    // The shared host rechecks exact copied bytes before any save writes.
+    // Flush every independent backup record first, not the live files.
+    let mut pending=vec![backup.path.parent().context("Missing shared save backup root")?.to_owned()];
+    while let Some(dir)=pending.pop(){
+        for entry in fs::read_dir(dir)?{
+            let e=entry?;let m=e.metadata()?;let path=e.path();
+            ensure!(!linked(&m),"Unexpected linked record in shared save backup");
+            if m.is_dir(){pending.push(path)}
+            else{
+                ensure!(m.is_file(),"Unexpected shared save backup record");
+                fs::OpenOptions::new().write(true).open(path)?.sync_all()?;
+            }
+        }
+    }
+    Ok(Some(backup.id))
+}
+
 pub(crate) fn before_update(base: &Path, version: &str) -> Result<()> {
     use crate::config::Config;
     let config = Config::read_saved(base)?.unwrap_or_else(|| Config::initial(base));
@@ -144,7 +167,9 @@ pub(crate) fn before_update(base: &Path, version: &str) -> Result<()> {
     if dir.as_os_str().is_empty() {
         return Ok(());
     }
-    let title = crate::config::absolute(&dir)?.join(TITLE);
+    let absolute=crate::config::absolute(&dir)?;
+    let _save_lease=shared_save_lease::acquire(&absolute)?;
+    let title=absolute.join(TITLE);
     if regular_directory(&title.join("saves"))? {
         crate::config::data_dir(&dir)?;
         snapshot(&title, Reason::Update(version.into()))

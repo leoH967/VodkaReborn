@@ -2022,7 +2022,7 @@ dependencies = [
 
 [[package]]
 name = "larp-launcher"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2046,6 +2046,7 @@ dependencies = [
  "tokio-util",
  "webview2-com",
  "windows 0.61.3",
+ "windows-core 0.62.2",
  "zip",
 ]
 

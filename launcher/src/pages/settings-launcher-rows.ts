@@ -13,7 +13,7 @@ let savingWindowState: boolean | undefined
 let editingShortcut = false
 let shortcutError: typeof state.notice
 
-export function renderLauncherRows(): string {
+export function renderLauncherRows(includeQuickShortcut = true): string {
   const checked = savingWindowState ?? state.config.rememberWindowState ?? true
   const disabled = editingShortcut ? ' disabled' : ''
   return `
@@ -33,7 +33,7 @@ export function renderLauncherRows(): string {
         <button type="button" class="btn sm" id="reset-playtime" data-action="reset-playtime">${tx('Reset')}</button>
       </div>
     </div>
-    ${state.boot?.platform?.shortcut === false ? '' : `<div class="setting-row" data-row-key="desktopShortcut">
+    ${!includeQuickShortcut || state.boot?.platform?.shortcut === false ? '' : `<div class="setting-row" data-row-key="desktopShortcut">
       <div class="setting-info">
         <span class="setting-label" id="shortcut-label">${tx('Desktop shortcut')}</span>
         <p class="setting-desc">${tx('Creates a shortcut that launches straight into the game.')}</p>
