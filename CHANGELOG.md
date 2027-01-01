@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.5 - Native graphics settings fix
+
+- Restore full Native graphics and console-profile settings in the launcher for the exact verified current and previous Native runtimes.
+- Preserve existing settings, saves, converted data, shader caches and renderer binaries.
+- Keep the main Windows download clear; Native runtime archives are launcher-managed, not separate manual installations.
 ## 1.2.4 - Native shader prewarm fix
 
 - Restore shader and pipeline prewarming for saved, verified Native DLSS profiles without switching upscalers or modifying graphics settings.

@@ -127,7 +127,22 @@ impl Catalog{
         static CATALOG:OnceLock<Option<Catalog>>=OnceLock::new();
         let catalog=CATALOG.get_or_init(||serde_json::from_str::<Catalog>(DATA).ok().filter(|c|c.validate().is_ok())).as_ref()?;
         let v=selected.variant?;
-        (v.commit==catalog.source_commit&&v.source_tree==catalog.source_tree&&v.sha256.eq_ignore_ascii_case(&catalog.host_sha256)).then_some(catalog)
+        catalog.matches_reviewed_runtime(&v).then_some(catalog)
+    }
+    fn matches_reviewed_runtime(&self,v:&super::ApprovedNativeVariant)->bool{
+        if v.commit==self.source_commit&&v.source_tree==self.source_tree&&v.sha256.eq_ignore_ascii_case(&self.host_sha256){return true}
+        // Exact release-host compatibility, not a wildcard for future builds.
+        // All 49 source files in the settings crate and deterministic export
+        // were compared against the originally exported 9afa824 source.
+        // Both published normal/legacy runtime packages have the same exact
+        // host triplets. Reuse only this original catalog and reviewed pins.
+        if self.source_commit!="9afa82467e806088e21e421717e21dff2c267bbc"||
+            self.source_tree!="0f5a9537c07a05100e47c2d98a5e72bbd76b21d5"||
+            self.host_sha256!="d9b5fa98c57bb30e616b1933ffbb102342eab8fe31854e9b9af721d1e6355a45"||
+            self.export_sha256!="d205872f82e6bfaf0775bc0a664e527a927a14a942a4402f0d4dcb502784160f"||v.managed.is_none(){return false}
+        matches!((v.commit,v.source_tree,v.sha256),
+            ("64b53a15a6392dd96647462e36df0f42a77ac287","4c462e01065ed0254e10acbe42d20b5178ce9e78","64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd")|
+            ("ebb480437154af57d11ab709cf7ec220810f25f3","714cd22a448583036b651d1c7fd59f74fd04f1fc","e5d2bbef41149913cee1c086f60899a50922ed83d8bbaa80d666e27ab1dd8ca8"))
     }
     fn console_profiles(&self)->Vec<ConsoleProfile>{
         // The Native live menu consults actual hardware before VRS edits. A
@@ -223,6 +238,25 @@ mod tests{
     #[test]fn invalid_duplicate_unsupported_and_unproved_vrs_choices_refuse(){let c=fixture();
         for edits in [vec![direct("ambient_lighting","unexpected")],vec![direct("ambient_lighting","LOW")],vec![direct("unknown","low")],vec![direct("ambient_lighting","low"),direct("ambient_lighting","high")],vec![direct("variable_rate_shading","on")]]{assert!(c.apply("",&edits).is_err());}
         assert!(c.apply("",&[direct("variable_rate_shading","off")]).is_ok());
+    }
+    #[test]fn reviewed_public_hosts_restore_full_settings_without_wildcard_approval(){
+        let catalog:Catalog=serde_json::from_str(DATA).unwrap();
+        catalog.validate().unwrap();
+        assert_eq!(catalog.rows.len(),81);
+        for &v in super::super::APPROVED_NATIVE_VARIANTS{
+            let selected=SelectedNativeRuntime{path:std::path::PathBuf::from("synthetic-selected-path"),variant:Some(v)};
+            let c=Catalog::for_runtime(&selected).expect("Current/previous exact published Native host must offer reviewed settings");
+            let view=c.view("render_scale = 50\nfsr4_dll_dir = \"D:/Native/local-providers/owned/sr\"\n").unwrap();
+            assert_eq!(view.title_knobs.len(),81);
+            assert_eq!(c.rows.iter().filter(|r|r.preset_member()).count(),24);
+            let changed=c.apply("render_scale = 50\nfsr4_dll_dir = \"D:/Native/local-providers/owned/sr\"\n",&[direct("ambient_lighting","low")]).unwrap();
+            assert!(changed.contains("fsr4_dll_dir = \"D:/Native/local-providers/owned/sr\""));
+            assert_eq!(c.read(&changed).unwrap().title_values["ambient_lighting"],"low");
+            for invalid in [super::super::ApprovedNativeVariant{sha256:"unknown",..v},super::super::ApprovedNativeVariant{commit:"unknown",..v},super::super::ApprovedNativeVariant{source_tree:"unknown",..v},super::super::ApprovedNativeVariant{managed:None,..v}]{
+                assert!(Catalog::for_runtime(&SelectedNativeRuntime{path:selected.path.clone(),variant:Some(invalid)}).is_none());
+            }
+        }
+        assert!(Catalog::for_runtime(&SelectedNativeRuntime{path:std::path::PathBuf::new(),variant:None}).is_none());
     }
     #[test]fn inactive_catalog_and_synthetic_fixture_cannot_be_an_approval(){assert!(fixture().validate().is_err());let c:Catalog=serde_json::from_str(DATA).unwrap();if c.host_sha256.is_empty(){assert!(c.validate().is_err());}}
 }
