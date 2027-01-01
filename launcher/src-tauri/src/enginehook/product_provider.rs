@@ -78,11 +78,12 @@ pub(super) struct LocalProviderStatus {
     fg_files_verified: bool,
     gpu_capability_verified: bool,
     product_approved: bool,
+    pub(super) alias_needs_apply: bool,
 }
 impl LocalProviderStatus {
     fn make(state:&'static str,detail:impl Into<String>,sr:bool,fg:bool)->Self {
         Self { state,detail:detail.into(),sr_files_verified:sr,fg_files_verified:fg,
-            gpu_capability_verified:false,product_approved:false }
+            gpu_capability_verified:false,product_approved:false,alias_needs_apply:false }
     }
 }
 

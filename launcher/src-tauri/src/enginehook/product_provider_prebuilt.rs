@@ -7,7 +7,7 @@ const DELIVERY:&[u8]=include_bytes!("../../native-product-provider/prebuilt-deli
 const DELIVERY_SHA:&str="8b508b15e39c9423309d06495563aa853d24476345557fcbab2013bec35085b3";
 const NOTICE:&[u8]=include_bytes!("../../native-product-provider/prebuilt-NOTICE.txt");
 const NOTICE_SHA:&str="7170e58bbc1551f573e107ed4ed0dbc1c9298e6e223a10aca70c91bd8627a261";
-const ID:&str="distinct-sr-v1-0663ff-prebuilt-v1";
+pub(in crate::enginehook) const ID:&str="distinct-sr-v1-0663ff-prebuilt-v1";
 const ACQUISITIONS:&[u8]=include_bytes!("../../native-product-provider/ordinary/official-acquisitions.json");
 const ACQ_SHA:&str="c84572e0390ddef66ede8f385f9a524d788401b6465f0841e8d64392d0f0f965";
 pub(in crate::enginehook) fn enabled()->bool{

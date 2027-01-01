@@ -5,15 +5,15 @@ import ts from 'typescript'
 import { launcherScript, modules } from './launcher-source.mjs'
 
 // Real frontend module logic, synthetic inspection/status only. No pins or GPU proof.
-function fixture(){
+function fixture(confirm=true){
   const file=modules.find(m=>m.fileName==='pages/enginehook.ts')
   const storage=new Map([['reborn-enginehook-preview-v1',JSON.stringify({selected:true,root:'D:/Native'})]])
   const confirms=[]
   const mock={localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},config:{paths:{gameDir:'D:/Game'}},settingsLoaded:true,
-    t:String,esc:String,confirmAction:async(...p)=>{confirms.push(p);return true},setNotice(){},updateChrome(){},renderPane(){},document:{getElementById:()=>null}}
+    t:String,esc:String,confirmAction:async(...p)=>{confirms.push(p);return confirm},setNotice(){},updateChrome(){},renderPane(){},document:{getElementById:()=>null}}
   const body=file.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText().replace(/^export /,'')).join('\n')
-  const exports=';({candidateProfileIdentity,inspectedCandidateProfiles,currentCandidateProfiles,validCandidateSelection,nativeReady,nativeCheckLabel,nativeRequestOptions,nativeHotkeyOptions,nativeLaunchMatches,preflightNative,nativeSettingsApplied,stageCandidateQuality,'+
-    'inspect(next){status=next;const id=candidateProfileIdentity(next);candidateProfilesView=id?{...id,profiles:inspectedCandidateProfiles(next)}:null;statusKey=inputKey()},'+
+  const exports=';({candidateProfileIdentity,inspectedCandidateProfiles,currentCandidateProfiles,validCandidateSelection,nativeReady,nativeCheckLabel,nativeRequestOptions,nativeHotkeyOptions,nativeLaunchMatches,preflightNative,nativeSettingsApplied,stageCandidateQuality,canEditNativeField,'+
+    'inspect(next){status=next;const id=candidateProfileIdentity(next);candidateProfilesView=id?{...id,profiles:inspectedCandidateProfiles(next),aliasNeedsApply:{base:next.nativeProductProvider?.aliasNeedsApply===true,extended:next.nativeProductExtendedProvider?.aliasNeedsApply===true}}:null;statusKey=inputKey()},'+
     'establish(next){status=next;statusKey=inputKey()},select(q){dlssRequested=true;const ok=stageCandidateQuality(status,q);statusKey=inputKey();return ok},'+
     'frameGeneration(fg){candidateSelection={...candidateSelection,frameGeneration:fg};statusKey=inputKey()},display(v){options.nativeDisplayMode=v;statusKey=inputKey()},'+
     'enterCandidate(){candidateTest=true;statusKey=inputKey()},leaveCandidate(){endCandidateTest()},remember,current(){return {candidateTest,candidateSelection,candidateGraphicsRevision,dirtySettings,dlssRequested}}})'
@@ -91,5 +91,35 @@ test('candidate and ordinary scope caches never cross; private and unavailable p
   api.inspect(candidate);assert.deepEqual(qualities(api.currentCandidateProfiles(candidate)),['performance','balanced','quality','quality-custom-77'])
   api.leaveCandidate();api.establish(offered);assert.equal(api.currentCandidateProfiles(offered).length,0)
   api.inspect({...offered,nativeProductProbeProfiles:[]});assert.equal(api.select('performance'),false)
+  assert.equal(api.nativeReady(),false)
+})
+
+test('same saved DLSS quality asks for an explicit, revision-bound verified provider Apply',async()=>{
+  const saved={...offered,nativeProductConfiguredQuality:'balanced',nativeProductProvider:{...local,aliasNeedsApply:true},
+    observedSettings:{upscaler:'dlss-sr',resolution:'1440p',renderScale:59}}
+  const {api,confirms}=fixture()
+  api.inspect(saved);assert.equal(api.select('balanced'),true)
+  assert.ok(api.current().candidateGraphicsRevision)
+  const req=await api.preflightNative('play')
+  assert.equal(req.options.applySettings,true)
+  assert.equal(req.options.expectedSettingsRevision,revision)
+  assert.ok(confirms.some(x=>x[0]==='Apply verified Native provider'))
+  const declined=fixture(false)
+  declined.api.inspect(saved);assert.equal(declined.api.select('balanced'),true)
+  assert.equal(await declined.api.preflightNative('play'),null)
+  assert.ok(declined.confirms.some(x=>x[0]==='Apply verified Native provider'))
+  const normal=fixture()
+  normal.api.inspect({...saved,nativeProductProvider:{...local,aliasNeedsApply:false}})
+  assert.equal(normal.api.select('balanced'),true)
+  assert.equal((await normal.api.preflightNative('play')).options.applySettings,false)
+  assert.equal(normal.confirms.length,0)
+})
+test('verified unrelated Native controls remain editable even with a provider transition blocker',()=>{
+  const {api}=fixture()
+  const saved={...offered,canPlay:false,blockers:['review provider'],nativeProductConfiguredQuality:'balanced',
+    observedSettings:{upscaler:'dlss-sr',resolution:'1440p',renderScale:59,launcherRepresentable:false},
+    nativeConfigFields:['texture-detail','present-mode','fps-cap','display-mode']}
+  api.inspect(saved);assert.equal(api.select('balanced'),true)
+  for(const field of saved.nativeConfigFields)assert.equal(api.canEditNativeField(field),true,field)
   assert.equal(api.nativeReady(),false)
 })

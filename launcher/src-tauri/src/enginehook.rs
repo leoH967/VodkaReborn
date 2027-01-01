@@ -2045,18 +2045,20 @@ pub fn status(base: &Path, c: &Config, o: &Options) -> Status {
                 // Large local authorized DLL/SDK hashes are deliberately an
                 // explicit status request, not repeated on every normal UI
                 // refresh. No writes and no GPU/provider process starts.
-                let (inspection,prepared_provider)=product_provider::inspect_status(&t.p);
-                s.native_product_provider=Some(inspection);
+                let (mut inspection,prepared_provider)=product_provider::inspect_status(&t.p);
                 if let (Some(v),Some(local))=(t.selected_runtime.variant,prepared_provider){
                     s.native_product_probe_profiles=product_graphics::candidate_profiles(&t.p,&t.selected_runtime.path,v,&local,o.candidate_test).unwrap_or_default();
+                    inspection.alias_needs_apply=t.settings_file.as_deref().is_some_and(|text|product_graphics::provider_alias_needs_apply(&t.p,text,&local));
                 }
+                s.native_product_provider=Some(inspection);
                 // Separate extended recipe; a missing/refused extended stage
                 // never hides or substitutes the existing P/B/Q stage.
-                let (inspection,extended)=product_provider::inspect_status_for(&t.p,product_provider::ProviderFamily::Extended);
-                s.native_product_extended_provider=Some(inspection);
+                let (mut inspection,extended)=product_provider::inspect_status_for(&t.p,product_provider::ProviderFamily::Extended);
                 if let (Some(v),Some(local))=(t.selected_runtime.variant,extended){
                     s.native_product_probe_profiles.extend(product_graphics::candidate_profiles(&t.p,&t.selected_runtime.path,v,&local,o.candidate_test).unwrap_or_default());
+                    inspection.alias_needs_apply=t.settings_file.as_deref().is_some_and(|text|product_graphics::provider_alias_needs_apply(&t.p,text,&local));
                 }
+                s.native_product_extended_provider=Some(inspection);
             }
             let update_release = native_update::available_release(&t);
             s.native_update_available = update_release.is_some();
@@ -2092,16 +2094,8 @@ pub fn status(base: &Path, c: &Config, o: &Options) -> Status {
             if t.prepared&&let Some(catalog)=catalog&&let Some(saved)=t.settings_file.as_deref(){
                 match catalog.view(saved){Ok(view)=>s.native_title_aggregate=Some(view),Err(e)=>s.warnings.push(format!("Native title aggregate settings preserved: {e:#}"))}
             }
-            match desired_checked_settings(&t.p,t.settings_file.as_deref(),o,t.product_candidate.as_ref(),&t.selected_runtime){
-                Ok(next)=>{
-                    if !o.native_title_aggregate_edits.is_empty()&&verify_expected_native_settings(o,&scope,t.settings_file.as_deref()).is_ok()
-                        &&let Some(catalog)=catalog&&let Some(view)=&mut s.native_title_aggregate
-                        &&let Some(preview)=next.as_deref().or(t.settings_file.as_deref()){
-                        match catalog.read(preview){Ok(value)=>view.preview=Some(value),Err(e)=>s.blockers.push(format!("{e:#}"))}
-                    }
-                }
-                Err(e)=>s.blockers.push(format!("{e:#}")),
-            }
+            // Verified workspace/readback independently determines editable settings.
+            // Refused graphics transitions block Play, not unrelated rows.
             let common_ready = s.blockers.is_empty();
             if common_ready {
                 s.native_config_fields = vec![NativeConfigField::TextureDetail, NativeConfigField::PresentMode,
@@ -2115,6 +2109,16 @@ pub fn status(base: &Path, c: &Config, o: &Options) -> Status {
                 // yet; its private preparation status is not equivalent.
                 s.native_product_graphics_profiles =
                     product_graphics::reviewed_product_profiles(t.selected_runtime.variant, None);
+            }
+            match desired_checked_settings(&t.p,t.settings_file.as_deref(),o,t.product_candidate.as_ref(),&t.selected_runtime){
+                Ok(next)=>{
+                    if !o.native_title_aggregate_edits.is_empty()&&verify_expected_native_settings(o,&scope,t.settings_file.as_deref()).is_ok()
+                        &&let Some(catalog)=catalog&&let Some(view)=&mut s.native_title_aggregate
+                        &&let Some(preview)=next.as_deref().or(t.settings_file.as_deref()){
+                        match catalog.read(preview){Ok(value)=>view.preview=Some(value),Err(e)=>s.blockers.push(format!("{e:#}"))}
+                    }
+                }
+                Err(e)=>s.blockers.push(format!("{e:#}")),
             }
             // Expose the fresh revision even on conflict so the frontend can
             // offer explicit review/rebase. Do not hide its available controls

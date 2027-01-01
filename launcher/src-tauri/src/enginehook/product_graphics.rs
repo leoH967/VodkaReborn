@@ -231,7 +231,7 @@ const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[];
 #[cfg(feature="native-v121-hotfix-review")]
 const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[
     CandidateTestProductPin{pin:ProductRuntimePin{profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
-        modes:&[(ProductQuality::Balanced,true),(ProductQuality::Quality,true)],
+        modes:&[(ProductQuality::Performance,true),(ProductQuality::Balanced,true),(ProductQuality::Quality,true)],
         ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
     CandidateTestProductPin{pin:ProductRuntimePin{
         setup_recipe_sha:"1e131161b1dabc6f3a02d5d73fe55f86e3c8ea738ebe8235af435bdab3a6fbae",
@@ -839,21 +839,35 @@ impl ProductCandidate {
 
 /// Readback is a configured path recognition only. It deliberately does not
 /// hash large provider files on every status refresh or establish capability.
-fn owned_alias_for(p:&Paths,family:ProviderFamily)->Option<String>{
-    let dir=p.root.join("local-providers").join(family.dir()).join("sr");
+fn stage_alias(root:&std::path::Path,stage:&str)->Option<String>{
+    let dir=root.join(stage).join("sr");
     let path=dir.to_str()?;
     if !dir.is_absolute()||path.chars().any(|c|c.is_control()||c=='\''||c=='"'){return None;}
     Some(format!("\"{}\"",path.replace('\\',"/")))
 }
-fn historical_base_alias_for(p:&Paths)->Option<String>{
-    let dir=p.root.join("local-providers").join(super::product_provider::HISTORICAL_BASE_DIR).join("sr");
-    let path=dir.to_str()?;
-    if !dir.is_absolute()||path.chars().any(|c|c.is_control()||c=='\''||c=='"'){return None;}
-    Some(format!("\"{}\"",path.replace('\\',"/")))
+fn known_family_alias(root:&std::path::Path,family:ProviderFamily,current:&str)->bool{
+    let matches=|stage:&str|stage_alias(root,stage).is_some_and(|a|alias_is_owned(current,&a));
+    match family{
+        ProviderFamily::Base=>matches(ProviderFamily::Base.dir())
+            ||matches(super::product_provider::HISTORICAL_BASE_DIR)
+            ||matches(super::product_provider::prebuilt::ID)
+            ||(cfg!(feature="native-v121-hotfix-review")&&matches("distinct-sr-v1-r4-deterministic-review")),
+        ProviderFamily::Extended=>matches(ProviderFamily::Extended.dir()),
+    }
 }
 fn configured_family_alias_matches(p:&Paths,family:ProviderFamily,current:&str)->bool{
-    owned_alias_for(p,family).is_some_and(|a|alias_is_owned(current,&a))
-        ||(family==ProviderFamily::Base&&historical_base_alias_for(p).is_some_and(|a|alias_is_owned(current,&a)))
+    known_family_alias(&p.root.join("local-providers"),family,current)
+}
+/// Read-only migration hint for the verified selected provider. Never load
+/// the old path or expose it to the UI. Apply rechecks the exact settings.
+pub(super) fn provider_alias_needs_apply(p:&Paths,text:&str,local:&PreparedLocalProvider)->bool{
+    let Ok(map)=parse_settings(text)else{return false;};
+    let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
+    let Some(path)=local.sr_dir.to_str()else{return false;};
+    if !local.sr_dir.is_absolute()||path.chars().any(|c|c.is_control()||c=='\''||c=='"'){return false;}
+    !alias_is_owned(current,&format!("\"{}\"",path.replace('\\',"/")))
+        &&[ProviderFamily::Base,ProviderFamily::Extended].into_iter()
+            .any(|family|configured_family_alias_matches(p,family,current))
 }
 pub(super) fn configured_owned_quality(p:&Paths,text:&str)->Option<ProductQuality>{
     let map=parse_settings(text).ok()?;
@@ -1012,10 +1026,7 @@ impl ProductLaunchPlan {
         let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
         let owned=alias_is_owned(current,&alias);
         let sibling_owned=self.local.sr_dir.parent().and_then(|p|p.parent()).is_some_and(|root|{
-            [ProviderFamily::Base.dir(),ProviderFamily::Extended.dir(),super::product_provider::HISTORICAL_BASE_DIR].into_iter().any(|family_dir|{
-                let dir=root.join(family_dir).join("sr");
-                dir.to_str().is_some_and(|path|alias_is_owned(current,&format!("\"{}\"",path.replace('\\',"/"))))
-            })
+            [ProviderFamily::Base,ProviderFamily::Extended].into_iter().any(|family|known_family_alias(root,family,current))
         });
         ensure!(stock_fidelityfx_dir(current)||owned||(o.apply_settings&&sibling_owned),
             "Unrelated external Native provider path is preserved; switching owned provider requires explicit Apply");
@@ -1178,6 +1189,19 @@ mod tests {
             "REBORN_PUBLIC_DLSS_SR actual-evaluate mode=Quality enum=2 render=1706x960 output=2560x1440"));
         assert!(!ProductRuntimeObservation::evaluation_matches(ProductQuality::Quality,
             "REBORN_PUBLIC_DLSS_SR mode-context-admitted-evaluation-pending code=0x00000001"));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn prebuilt_and_legacy_aliases_are_recognized_only_in_the_same_workspace(){
+        let root=std::path::Path::new("D:/Native/local-providers");
+        assert!(known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v1-0663ff-prebuilt-v1/sr\""));
+        assert!(known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v1-0663ff/sr\""));
+        assert!(known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v1/sr\""));
+        assert!(!known_family_alias(root,ProviderFamily::Base,"\"D:/Other/local-providers/distinct-sr-v1-0663ff-prebuilt-v1/sr\""));
+        assert!(!known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/foo/sr\""));
+        assert!(!known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v2-extended/sr\""));
+        assert!(known_family_alias(root,ProviderFamily::Extended,"\"D:/Native/local-providers/distinct-sr-v2-extended/sr\""));
+        assert_eq!(known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v1-r4-deterministic-review/sr\""),cfg!(feature="native-v121-hotfix-review"));
     }
     #[test]
     fn owned_alias_rejects_unrelated_provider() {
