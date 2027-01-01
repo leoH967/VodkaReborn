@@ -4,14 +4,17 @@
   <p>An independent Windows x64 compatibility project based on Vodka 0.9.2, built around advanced graphics, flexible performance controls and an intuitive launcher.</p>
   <p>
     <a href="https://github.com/leoH967/VodkaReborn/releases/latest"><img alt="Download latest release" src="https://img.shields.io/badge/Download-Latest_release-238636?style=for-the-badge&amp;logo=github"></a>
-    <a href="https://github.com/leoH967/VodkaReborn/blob/v1.1.0/docs/REBORN-RELEASE-1.1.0.md"><img alt="Release notes" src="https://img.shields.io/badge/What's_new-v1.1.0-31363f?style=for-the-badge"></a>
+    <a href="https://github.com/leoH967/VodkaReborn/releases/tag/v1.2.1"><img alt="Release notes" src="https://img.shields.io/badge/What's_new-v1.2.1-31363f?style=for-the-badge"></a>
   </p>
   <p><a href="#features">Features</a> · <a href="#getting-started">Getting started</a> · <a href="#requirements">Requirements</a> · <a href="#feedback">Feedback</a></p>
 </div>
 
 
 
-## Two themes. One experience.
+> [!IMPORTANT]
+> **Upgrading from v1.2.0?** Manually download and extract the complete [v1.2.1 Windows ZIP](https://github.com/leoH967/VodkaReborn/releases/tag/v1.2.1). The v1.2.0 updater does not copy the new DLSS adapter directory. You can reuse compatible prepared game data, saves and shader caches. Back up your saves first.
+
+## Three themes. One experience.
 
 **Obsidian** — dark smoked glass, subtle metallic reflections and rich contrast.
 
@@ -21,11 +24,23 @@
 
 ![Vodka Reborn launcher — Tidal theme](docs/screenshots/tidal-home.png)
 
-Both themes include two 4K wallpapers, matching icons, animated navigation and a matching in-game performance overlay.
+**Void** — an OLED-focused near-black theme, with Void and Event Horizon wallpapers.
+
+The themes include matching icons, wallpapers, animated navigation and themed performance overlays.
 
 *Screenshots show the released v1.1.0 interface using demo data.*
 
 ## Features
+
+| Feature | What it does |
+| --- | --- |
+| **Native renderer (experimental)** | EngineHook-based rendering, a dedicated launcher tab, Reborn’s own in-game settings menu, and RAM/VRAM management improvements. |
+| **Native upscaling and frame generation** | DLSS Super Resolution (Performance, Balanced, Quality), plus experimental FSR 2× frame generation tested with DLSS Performance. Hardware and runtime availability vary. |
+| **Controls and trophies** | Remappable supported hotkeys in both renderers, a new Trophies page and redesigned Installed Mods page. |
+
+### Classic renderer
+
+Classic remains available and retains its previous graphics and mod features. Graphics and mod capabilities below refer to Classic; general launcher and overlay features are shared where supported.
 
 | Feature | What it does |
 | --- | --- |
@@ -37,7 +52,7 @@ Both themes include two 4K wallpapers, matching icons, animated navigation and a
 | **Built-in mod management** | Browse community mods, manage profiles, enable and disable mods, and use included VISE support. |
 | **Saves & updates** | Manage backups, reuse compatible existing saves and shader caches, and update directly from the launcher. |
 
-Graphics feature availability and performance depend on the GPU, driver, scene and available VRAM.
+Graphics feature availability and performance depend on the GPU, driver, scene and available VRAM. Native mod support, Multi Frame Generation, Ray Reconstruction, Neural Rendering and Adaptive NR are not included in the current Native renderer. See the [v1.2.0 feature notes](https://github.com/leoH967/VodkaReborn/releases/tag/v1.2.0) and [v1.2.1 setup notes](https://github.com/leoH967/VodkaReborn/releases/tag/v1.2.1).
 
 <details>
 <summary><strong>More launcher screenshots</strong></summary>
@@ -54,29 +69,39 @@ Graphics feature availability and performance depend on the GPU, driver, scene a
 2. Verify the ZIP hash with PowerShell: `Get-FileHash -Algorithm SHA256 .\vodka-reborn-win64.zip`.
 3. Extract into a dedicated, writable folder outside your game folder.
 4. Open `vodka-reborn-launcher.exe` and select your legally obtained game installation. The launcher can install the required graphics runtimes.
-5. Pick a graphics preset, resolution and upscaler; select **Play**.
+5. Pick a graphics preset, resolution and upscaler; select **Play** for Classic or use the **Native** tab to prepare and launch Native.
 
-Already using Reborn? Update directly from the launcher. Existing saves and shader caches can be reused; back up your saves before changing builds.
+For v1.2.0 → v1.2.1, follow the manual ZIP upgrade above rather than the old in-app updater. Existing saves and compatible shader caches can be reused; back up your saves before changing builds.
 
-**F9** cycles the performance overlay between compact, full and off. In-game settings are available under **Pause → Vodka Reborn**.
+### Before preparing Native
+
+Native is highly experimental: bugs, graphical glitches and crashes are possible. Allow about **190 GB for converted data plus a 30 GB free-space reserve** before starting preparation; **32 GB RAM is recommended**. Keep your Classic setup as a fallback.
+
+The launcher retrieves the matching Native package and offers supported runtime installation through **System → Runtimes**. The prebuilt DLSS adapter in v1.2.1 removes the need for local C++ Build Tools, the Windows SDK and PowerShell 7. Vendor runtimes are still obtained separately from official sources, with applicable user consent. Native gameplay modes were verified using prepared data; the initial fresh conversion and new first-time setup have not been independently tested end to end.
+
+**F9** defaults to cycling the performance overlay between compact, full and off. In-game settings are available under **Pause → Vodka Reborn**; supported hotkeys can be changed under **Controls → Hotkeys**.
 
 ## Requirements
+
+General Classic requirements:
 
 - Windows 10 or 11 x64 and a CPU supporting AVX2 (x86-64-v3).
 - NVIDIA RTX or AMD Radeon RX 6000+ with at least 8 GB VRAM and a compatible DirectX 12 driver. NVIDIA RTX is the tested configuration; AMD support is experimental.
 - Direct3D 12 mesh shaders, Shader Model 6.6, enhanced barriers, Resource Binding Tier 3 and 32-lane waves. Ray tracing requires DXR.
-- Legally obtained game files. **No game files, proprietary game assets or proprietary SDK binaries are included.**
+- Legally obtained game files. **No game files or proprietary game assets are bundled.** The application contains the prebuilt Native DLSS adapter; SDK archives and vendor effect/model runtime DLLs are not included.
 
-8 GB users should start with the Series S preset and be cautious with memory-heavy path tracing or Neural Rendering. Higher VRAM can help; results vary by settings and scene.
+For Classic, 8 GB users should start with the Series S preset and be cautious with memory-heavy path tracing or Neural Rendering. Higher VRAM can help; results vary by settings and scene.
 
 ## Feedback
 
 Found a bug or have an idea for the next update? [Open an issue](https://github.com/leoH967/VodkaReborn/issues). Include your GPU, driver, Reborn version, relevant settings and a short description of the problem. Diagnostic logs should not include personal information.
 
-If you like Reborn, a star is appreciated.
+Join the [Vodka Reborn Fluxer community](https://fluxer.gg/u5D0SriY) for discussion and support. If you like Reborn, a star is appreciated.
 
 ## Documentation
 
+- [v1.2.1 release notes](https://github.com/leoH967/VodkaReborn/releases/tag/v1.2.1)
+- [v1.2.0 Native Renderer Update notes](https://github.com/leoH967/VodkaReborn/releases/tag/v1.2.0)
 - [v1.1.0 release notes](docs/REBORN-RELEASE-1.1.0.md)
 - [All releases](https://github.com/leoH967/VodkaReborn/releases)
 - [Detailed technical reference and build instructions](https://github.com/leoH967/VodkaReborn/blob/v1.1.0/README.md) (historical reference: the old F10 menu and installer instructions do not apply to the v1.1.0 portable release)
@@ -85,6 +110,8 @@ If you like Reborn, a star is appreciated.
 Vodka Reborn is an independent fork of [VODKA by skuza](https://git.gtahub.st/skuza/vodka), based on v0.9.2, and is not affiliated with the game's developer or publisher. The project is licensed under GPL-3.0-or-later, with third-party credits and notices retained below.
 
 ## License and credits
+
+- **[EngineHook](https://git.gtahub.st/SavageCore/EngineHook)** and its original authors and contributors underpin the experimental Native renderer. Their licenses and notices are retained in the corresponding-source release and Native package; this is a separate renderer from Classic.
 
 - **[VIPT](https://github.com/noasden/VIPT)** by noasden (GPL-3.0), version 0.4.0: the optional full path-tracing engine and shaders, statically integrated into Reborn with its existing controls. See [integration and source attribution](docs/VIPT-0.4.0-integration.md); the previous 0.3.4 integration remains documented [here](docs/VIPT-upstream.md).
 
