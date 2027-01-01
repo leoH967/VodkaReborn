@@ -20,7 +20,6 @@ const EXTENDED_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/exte
 pub(super) const EXTENDED_MANIFEST_SHA:&str="1E131161B1DABC6F3A02D5D73FE55F86E3C8EA738EBE8235AF435BDAB3A6FBAE";
 pub(super) const EXTENDED_DYNAMIC_MANIFEST_SHA:&str="DE6AFBB7CC2F0D123E30C472F97F946A4A067480111BF34FCF12408D5C4E8577";
 pub(super) const EXTENDED_DYNAMIC_DIR:&str="distinct-sr-v2-extended-dynamic-d19541";
-#[cfg(feature="native-v121-hotfix-review")]
 const EXTENDED_DYNAMIC_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/extended-dynamic-recipe-manifest.json");
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum ProviderFamily{Base,Extended}
@@ -276,9 +275,7 @@ fn verify_installed_for_local_build(p:&Paths,family:ProviderFamily)->Result<Opti
     // can never be selected by a receipt.
     #[cfg(feature="native-v121-hotfix-review")]
     if family==ProviderFamily::Extended {
-        let dynamic_root=p.root.join("local-providers").join(EXTENDED_DYNAMIC_DIR);
-        let m=parse_manifest(EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA,EXTENDED_DYNAMIC_DIR)?;
-        if let Some(prepared)=verify_provider_at(&dynamic_root,family,&m,EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA)?{
+        if let Some(prepared)=verify_extended_dynamic(p)?{
             return Ok(Some(prepared));
         }
     }
@@ -286,6 +283,13 @@ fn verify_installed_for_local_build(p:&Paths,family:ProviderFamily)->Result<Opti
     let (manifest_bytes,manifest_sha)=family.manifest();
     let m=loaded_manifest_for(family)?;
     verify_provider_at(&root,family,&m,manifest_bytes,manifest_sha)
+}
+/// Preparation-only verifier for the single exact new stage. No old Extended
+/// fallback and no product/adapter admission implied by successful setup.
+pub(super) fn verify_extended_dynamic(p:&Paths)->Result<Option<PreparedLocalProvider>>{
+    let root=p.root.join("local-providers").join(EXTENDED_DYNAMIC_DIR);
+    let m=parse_manifest(EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA,EXTENDED_DYNAMIC_DIR)?;
+    verify_provider_at(&root,ProviderFamily::Extended,&m,EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA)
 }
 /// Read-only, exact historical source and prior recorded personal consent.
 /// Never used for current product admission or new recipe assent; only

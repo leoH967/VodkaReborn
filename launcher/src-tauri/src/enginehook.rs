@@ -1943,6 +1943,12 @@ pub(crate) fn verify_ordinary_provider_setup(p:&Paths)->Result<Option<bool>>{
     Ok(product_provider::verify_installed(p)?.map(|local|local.fg_dir.is_some()))
 }
 
+/// Verify the exact selected Extended Dynamic recipe only. An old Extended
+/// stage is preserved, but cannot satisfy this new explicit setup request.
+pub(crate) fn verify_extended_dynamic_provider_setup(p:&Paths)->Result<Option<bool>>{
+    Ok(product_provider::verify_extended_dynamic(p)?.map(|local|local.fg_dir.is_some()))
+}
+
 fn checked(base: &Path, c: &Config, o: &Options) -> Result<Checked> {
     let (p, scanned_converted) = check_paths(base, c, o)?;
     check_title(&p)?;

@@ -266,7 +266,7 @@ test('ordinary Native SR setup stays opt-in and sends no licence acceptance or i
   s.nativeSrOrdinary = { setupEnabled: true, phase: 'review', managedProviderApproved: false, detail: 'Review personally' }
   assert.doesNotMatch(s.renderNativeSrOrdinary(), /data-action="prepare-native-sr-ordinary"[^>]*disabled/)
   assert.match(s.renderRuntimes(), /Local provider setup/)
-  assert.equal((s.renderRuntimes().match(/data-action="prepare-native-sr-ordinary"/g) ?? []).length, 2)
+  assert.equal((s.renderRuntimes().match(/data-action="prepare-native-sr-ordinary"/g) ?? []).length, 4)
   const calls = []
   s.updateChrome = s.renderPane = s.setNotice = () => {}
   s.open = async () => 'E:/PreparedNative'
@@ -289,13 +289,16 @@ test('ordinary Native SR setup stays opt-in and sends no licence acceptance or i
   assert.deepEqual(calls[1], ['prepare_native_sr_ordinary', { root: 'E:/PreparedNative', includeFsr2x: true }])
   assert.equal(s.setupBusy, null)
   assert.equal(s.nativeSrOrdinary.managedProviderApproved, false)
+  await s.runSetupAction('prepare-native-sr-ordinary', { dataset: { includeFsr: 'true', recipe: 'extendedDynamic' } })
+  assert.deepEqual(calls[2], ['prepare_native_sr_ordinary', { root: 'E:/PreparedNative', includeFsr2x: true, recipe: 'extendedDynamic' }])
+  assert.equal(s.nativeSrOrdinary.managedProviderApproved, false)
   const html = s.renderNativeSrOrdinary()
   assert.match(html, /Exact local files verified/)
   assert.doesNotMatch(html, /data-runtime=|data-process=/)
   s.nativeBaseSetupAllowed = () => false
   assert.match(s.renderNativeSrOrdinary(), /data-action="prepare-native-sr-ordinary"[^>]*disabled/)
   await s.prepareNativeSrOrdinary(true)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
 })
 
 test('the two Native runtime actions reuse one selected root without opening a picker', async () => {

@@ -817,11 +817,11 @@ fn native_sr_ordinary_status(state:State<'_,Launcher>)->native_sr_ordinary_setup
 // Only user-selected existing workspace and optional FG input choice.
 // New exact terms are personally accepted in the actual visible console.
 #[tauri::command]
-async fn prepare_native_sr_ordinary(app:AppHandle,state:State<'_,Launcher>,root:PathBuf,include_fsr2x:bool)
+async fn prepare_native_sr_ordinary(app:AppHandle,state:State<'_,Launcher>,root:PathBuf,include_fsr2x:bool,recipe:Option<native_sr_ordinary_setup::SetupRecipe>)
     ->Reply<native_sr_ordinary_setup::Status>{
     let state=state.inner().clone();
     async_runtime::spawn_blocking(move||{
-        if !native_sr_ordinary_setup::Status::initial().setup_enabled{
+        let recipe=recipe.unwrap_or_default(); if !native_sr_ordinary_setup::Status::initial().setup_enabled{
             return Err("Ordinary Native local setup requires Windows x64.".into());
         }
         cancel_and_wait_automatic_runtimes(&state,Duration::from_secs(5))?;
@@ -847,7 +847,7 @@ async fn prepare_native_sr_ordinary(app:AppHandle,state:State<'_,Launcher>,root:
             let now=enginehook::validate_ordinary_provider_workspace(&state.base,&c,p.root.clone())?;
             ensure!(now.root==p.root&&now.runtime==p.runtime,"Native workspace changed before local setup");
 
-            if enginehook::prebuilt_provider_setup_enabled(){
+            if recipe==native_sr_ordinary_setup::SetupRecipe::Base && enginehook::prebuilt_provider_setup_enabled(){
                 *state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner())=native_sr_ordinary_setup::Status::make("preparing","Review and personally accept the local provider terms in the native dialog. No developer tools required.");
                 let done=enginehook::prepare_prebuilt_provider(&app,&state.base,&c,&p,&launcher,&classic,include_fsr2x)?;
                 return Ok(match done{
@@ -857,7 +857,7 @@ async fn prepare_native_sr_ordinary(app:AppHandle,state:State<'_,Launcher>,root:
             }
             *state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner())=
                 native_sr_ordinary_setup::Status::make("preparing","Follow the visible console. Only you can review and accept the terms; close it to cancel.");
-            native_sr_ordinary_setup::run(&app.path().local_data_dir()?,&state.base,&c,&p,&classic,include_fsr2x,&mut installation)
+            native_sr_ordinary_setup::run(&app.path().local_data_dir()?,&state.base,&c,&p,&classic,include_fsr2x,recipe,&mut installation)
         })();
         let status=match result{
             Ok(status)=>status,
