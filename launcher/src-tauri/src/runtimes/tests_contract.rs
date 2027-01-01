@@ -5,6 +5,7 @@ use serde_json::{json, to_value};
 #[cfg(windows)]
 fn windows_catalog_is_ordered_and_lookup_accepts_only_exact_package_ids() {
     let expected = [
+        ("classic-menu", "", "archive", "vise_core.dll vise.ini xinput1_4.dll licenses/VISE.txt licenses/ImGui.txt plugins/reborn-settings.asi profiles/1.0.2.1.json profiles/natives.1.0.2.1.json"),
         ("agility", "D3D12", "archive", "D3D12Core.dll LICENSE.txt"),
         ("sdl", "", "pinned", "SDL3.dll sdl3-license.txt"),
         ("dlss", "dlss", "files", "nvngx_dlss.dll"),
@@ -249,4 +250,45 @@ fn folder_actions_resolve_only_known_components_within_the_install() {
         assert!(component_dir(root, Some("fsr")).is_err());
         assert!(component_dir(root, Some("agility")).is_err());
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn classic_menu_repair_is_exact_and_missing_only() {
+    let package = lookup("classic-menu").unwrap();
+    assert!(!bulk_packages().any(|p| p.id == package.id));
+    assert_eq!(package.members.len(), 8);
+    assert!(matches!(package.source, Source::Archive {
+        url: "https://github.com/leoH967/VodkaReborn/releases/download/v1.2.6/vodka-reborn-win64.zip",
+        pin: None
+    }));
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("vise.ini"), b"user custom").unwrap();
+    let guards = classic_menu_dir_guards(root).unwrap();
+    assert_eq!(guards.len(), 4);
+    let candidate = package.members.iter().find(|m| m.name == "vise.ini").unwrap();
+    let mut staged = NamedTempFile::new_in(root).unwrap();
+    staged.write_all(b"fixture staged").unwrap();
+    commit(root, vec![(candidate, staged)], Some(&InstallBatch::new(true))).unwrap();
+    assert_eq!(fs::read(root.join("vise.ini")).unwrap(), b"user custom");
+    drop(guards);
+    fs::write(root.join("plugins/reborn-settings.asi"), b"foreign").unwrap();
+    let original = status(root, package);
+    assert!(!original.missing.contains(&"plugins/reborn-settings.asi"));
+    assert!(original.mismatched.contains(&"plugins/reborn-settings.asi"));
+    assert!(original.missing.contains(&"vise_core.dll"));
+}
+
+#[cfg(windows)]
+#[test]
+fn classic_menu_destinations_refuse_linked_or_non_file_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("plugins"), b"not a directory").unwrap();
+    assert!(classic_menu_dir_guards(root).is_err());
+    fs::remove_file(root.join("plugins")).unwrap();
+    fs::create_dir(root.join("plugins")).unwrap();
+    fs::create_dir(root.join("plugins/reborn-settings.asi")).unwrap();
+    assert!(classic_menu_dir_guards(root).is_err());
 }

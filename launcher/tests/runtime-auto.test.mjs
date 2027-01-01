@@ -27,7 +27,7 @@ function fixture(missing = ['streamline']) {
     boot: { defaultLaunch: { ...launch }, platform: { agility: true, core: 'fixture.exe', runtimeDir: 'fixture' } },
     hardware: { vendorId: 0x10de, arch: 'ada' }, hardwarePending: false,
     runtimesChecked: true, runtimeRequest: 0, tab: 'Play', settingsLoaded: true,
-    packages: ['agility', 'sdl', 'dlss', 'dlss-rr', 'dlss-latewarp', 'dlss-int8', 'dlss-nr', 'dlss-nr-compat',
+    packages: ['classic-menu', 'agility', 'sdl', 'dlss', 'dlss-rr', 'dlss-latewarp', 'dlss-int8', 'dlss-nr', 'dlss-nr-compat',
       'fsr', 'xess', 'streamline', 'mfg'].map(id => ({ id, title: id, status: missing.includes(id) ? 'Missing' : 'Verified' })),
     values: { frame_generation: '2x' }, pendingSettingWrites: {}, configQueue: Promise.resolve(), savingCount: 0,
     structuredClone, updateSyncPill() {}, pathsReady: () => true, flushPendingWrites: async () => {}, telemetry: {},
@@ -97,7 +97,7 @@ test('a pending build choice blocks startup and Play installs until the selectio
 test('all triggers preload applicable runtimes; NR and plugin variants remain hardware and opt-in scoped', () => {
   const s = fixture()
   s.packages.forEach(pkg => { pkg.status = 'Missing' })
-  const ordinary = ['agility','sdl','dlss','dlss-rr','dlss-latewarp','fsr','xess','streamline']
+  const ordinary = ['classic-menu','agility','sdl','dlss','dlss-rr','dlss-latewarp','fsr','xess','streamline']
   for (const trigger of ['startup','change','play']) assert.deepEqual(s.ids(trigger), [...ordinary,'mfg'])
   s.config.launch.useMfgUnlocker = false
   assert.deepEqual(s.ids('play'), ordinary)
@@ -116,12 +116,12 @@ test('all triggers preload applicable runtimes; NR and plugin variants remain ha
   assert.ok(!s.ids('play').includes('dlss-nr-compat'))
   assert.ok(!s.ids('play').includes('dlss-int8'))
   s.hardware = { vendorId: 0x1002, arch: 'rdna3' }
-  assert.deepEqual(s.ids('play'), ['agility','sdl','fsr','xess'])
+  assert.deepEqual(s.ids('play'), ['classic-menu','agility','sdl','fsr','xess'])
   s.hardware = { vendorId: 0x8086, arch: 'arc' }
-  assert.deepEqual(s.ids('play'), ['agility','sdl','fsr','xess'])
+  assert.deepEqual(s.ids('play'), ['classic-menu','agility','sdl','fsr','xess'])
   s.config.linux = { fsr: '/custom' }
   s.boot.platform.agility = false
-  assert.deepEqual(s.ids('startup'), ['sdl','xess'])
+  assert.deepEqual(s.ids('startup'), ['classic-menu','sdl','xess'])
 })
 
 test('suppresses busy, unchecked and unavailable installs, including shader and game processes', () => {
@@ -455,4 +455,28 @@ test('manual install all shares one manual deadline across IPC calls', async () 
   assert.deepEqual(s.calls, ['dlss', 'streamline'])
   assert.ok(batches[0] > 0)
   assert.equal(batches[0], batches[1])
+})
+
+test('upgraded Classic installations repair the missing pinned menu before Play regardless of GPU', async () => {
+  for (const vendorId of [0x10de, 0x1002, 0x8086]) {
+    const s = fixture(['classic-menu'])
+    s.hardware = { vendorId, arch: vendorId === 0x10de ? 'ada' : 'unknown' }
+    let release
+    s.download = ({ id }) => {
+      assert.equal(id, 'classic-menu')
+      return new Promise(resolve => { release = resolve })
+    }
+    await s.start()
+    const play = s.launchProcess('play')
+    await tick()
+    assert.deepEqual(s.calls, ['classic-menu'])
+    release()
+    await play
+    assert.deepEqual(s.calls, ['classic-menu', 'start_process'])
+  }
+  const s = fixture([])
+  s.packages.find(p => p.id === 'classic-menu').status = 'Installed'
+  await s.start()
+  await s.launchProcess('play')
+  assert.deepEqual(s.calls, ['start_process'])
 })

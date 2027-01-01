@@ -67,6 +67,7 @@ export function runtimePlan(packages: Package[], gpu: Hardware | undefined, sele
   const up = provider(selected.upscaler)
   const fg = provider(selected.generator)
   const wanted = new Set(agility ? ['agility', 'sdl'] : ['sdl'])
+  if (preload) wanted.add('classic-menu')
   if (up !== 'off') wanted.add(up)
   if (up === 'dlss') {
     if (selected.rr === 'on') wanted.add('dlss-rr')

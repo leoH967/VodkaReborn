@@ -14,6 +14,7 @@ use tempfile::NamedTempFile;
 use zip::ZipArchive;
 
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
+const MAX_CLASSIC_MENU_ARCHIVE: u64 = 128 * 1024 * 1024;
 // Native base's pinned original FidelityFX source archive can include more
 // than its signed runtime binaries. Keep a separate bounded local limit.
 const MAX_NATIVE_BASE_ARCHIVE: u64 = 2 * 1024 * 1024 * 1024;
@@ -80,6 +81,8 @@ impl Package {
     fn download_limit(&self) -> u64 {
         if self.id == "native-base" {
             MAX_NATIVE_BASE_ARCHIVE
+        } else if self.id == "classic-menu" {
+            MAX_CLASSIC_MENU_ARCHIVE
         } else if self.is_nr() {
             NR_ARCHIVE_SIZE
         } else {
@@ -89,6 +92,30 @@ impl Package {
 }
 
 const PACKAGES: &[Package] = &[
+    // The v1.2.5 updater omitted these shipped Classic menu files. The ZIP
+    // contains this launcher, so pin the exact eight members rather than a
+    // self-referential whole-archive hash. Never overwrite existing files.
+    #[cfg(windows)]
+    Package {
+        id: "classic-menu",
+        title: "Classic in-game menu",
+        detail: "Repairs missing menu files from the official Windows release.",
+        folder: "",
+        source: Source::Archive {
+            url: "https://github.com/leoH967/VodkaReborn/releases/download/v1.2.6/vodka-reborn-win64.zip",
+            pin: None,
+        },
+        members: &[
+            Member::new("vise_core.dll", "vise_core.dll", "1fd1398f8ff30c4b189fbf576fc562a55af71c61d52f661c5c59d5f41c002599"),
+            Member::new("vise.ini", "vise.ini", "f6bf485c8916468602a1360d06d5541c322767f8e42837e7e48e17f08581da4f"),
+            Member::new("xinput1_4.dll", "xinput1_4.dll", "44ff40141326d99e92f1d7860fa19c687b732b6d5faaefdc602b20bad31a32ed"),
+            Member::new("licenses/VISE.txt", "licenses/VISE.txt", "7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),
+            Member::new("licenses/ImGui.txt", "licenses/ImGui.txt", "0ebf8feb061536bdebd7c6a365b64808ae3479048b1c44113e19037680c5f2be"),
+            Member::new("plugins/reborn-settings.asi", "plugins/reborn-settings.asi", "52f26b00a7fa89c46ddfc2c4f220ba6f01dd6999cc6ae4b86eb314d98f8f8a9a"),
+            Member::new("profiles/1.0.2.1.json", "profiles/1.0.2.1.json", "d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),
+            Member::new("profiles/natives.1.0.2.1.json", "profiles/natives.1.0.2.1.json", "3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),
+        ],
+    },
     Package {
         id: "agility",
         title: "Direct3D 12 Agility SDK 1.620.2",
@@ -884,6 +911,46 @@ fn prepare_dir(root: &Path, package: &Package) -> Result<(PathBuf, Option<File>)
     Ok((dir, None))
 }
 
+/// Pin all existing destination directories against reparse-point redirection
+/// and directory replacement for the whole stage/commit transaction.
+#[cfg(windows)]
+fn classic_menu_dir_guards(root: &Path) -> Result<Vec<File>> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    let open = |path: &Path| -> Result<File> {
+        let guard = File::options().read(true)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+            .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+            .open(path)?;
+        let meta = guard.metadata()?;
+        ensure!(meta.is_dir() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0,
+            "Cannot repair Classic menu into a linked directory");
+        Ok(guard)
+    };
+    let mut guards = vec![open(root)?];
+    for child in ["licenses", "plugins", "profiles"] {
+        let path = root.join(child);
+        match fs::create_dir(&path) {
+            Ok(()) => (),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
+            Err(error) => return Err(error.into()),
+        }
+        guards.push(open(&path)?);
+    }
+    for member in lookup("classic-menu")?.members {
+        let path = root.join(member.name);
+        match fs::symlink_metadata(&path) {
+            Ok(meta) => ensure!(meta.is_file() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0,
+                "Cannot repair Classic menu over a linked or non-file destination"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(guards)
+}
 fn install_one(
     app: &AppHandle,
     client: &Client,
@@ -892,6 +959,15 @@ fn install_one(
     current: &Status,
     batch: &InstallBatch,
 ) -> Result<()> {
+    #[cfg(windows)]
+    let _menu_guards = if package.id == "classic-menu" { classic_menu_dir_guards(root)? } else { Vec::new() };
+    // Explicit Repair and automatic Play alike must preserve all existing
+    // menu files, especially user-edited vise.ini or third-party plugins.
+    let mut preserve_batch = batch.clone();
+    let batch = if package.id == "classic-menu" {
+        preserve_batch.automatic = true;
+        &preserve_batch
+    } else { batch };
     let (dir, _guard) = prepare_dir(root, package)?;
     let report = |message: &str, bytes, total| progress(app, package, message, bytes, total);
     let missing = batch.automatic.then_some(current.missing.as_slice());
@@ -939,7 +1015,7 @@ fn install_one(
 #[cfg(windows)]
 pub(crate) fn classic_preload_ids(hardware: &crate::hardware::Hardware, launch: &crate::config::LaunchOptions,
     neural_rendering: bool) -> Vec<&'static str> {
-    let mut ids = vec!["agility", "sdl"];
+    let mut ids = vec!["classic-menu", "agility", "sdl"];
     if matches!(hardware.vendor_id, Some(0x10de | 0x1002 | 0x8086)) {
         ids.extend(["fsr", "xess"]);
     }
@@ -985,7 +1061,7 @@ pub(crate) fn quick_play_preload(root: &Path, config: &crate::config::Config,
 fn bulk_packages() -> impl Iterator<Item = &'static Package> {
     PACKAGES
         .iter()
-        .filter(|p| !p.is_nr() && crate::platform::runtime_allowed(p.id))
+        .filter(|p| !p.is_nr() && p.id != "classic-menu" && crate::platform::runtime_allowed(p.id))
 }
 
 pub fn install(app: &AppHandle, root: &Path, id: Option<&str>, batch: &InstallBatch) -> Result<()> {
@@ -1002,7 +1078,7 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>, batch: &InstallBa
     if let Some(id) = id {
         let package = lookup(id)?;
         let current = status(root, package);
-        let needed = if automatic {
+        let needed = if automatic || package.id == "classic-menu" {
             current.status.needs_bulk_install()
         } else {
             current.status.needs_explicit_install()
@@ -1030,6 +1106,7 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>, batch: &InstallBa
 
 pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Result<()> {
     let package = lookup(id)?;
+    ensure!(id != "classic-menu", "Classic menu repair uses only the official release archive");
     ensure!(!files.is_empty(), "Choose at least one runtime file");
     let (dir, _guard) = prepare_dir(root, package)?;
     let mut staged = Vec::new();
