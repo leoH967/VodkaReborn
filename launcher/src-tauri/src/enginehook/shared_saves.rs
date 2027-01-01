@@ -32,6 +32,11 @@ struct SharedPin{
 // shared-save binding and loaded existing progress plus prior A/B/C/D proof.
 // Candidate and unrelated host pairs remain independently scoped.
 const APPROVED_SHARED_SAVE_PINS:&[SharedPin]=&[
+    // E5D2 is the C64 host plus presentation/FG-only changes; the save code,
+    // title identity, exact Classic core and menu remain byte-identical.
+    SharedPin{host_sha256:"e5d2bbef41149913cee1c086f60899a50922ed83d8bbaa80d666e27ab1dd8ca8",
+        classic_sha256:"3c689484ac77067d4f7866e083ee8caefd060bd74888d0fe6c774b1a72087319",
+        title_sha256:"e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",candidate_copy_sha256:None},
     SharedPin{host_sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",
         classic_sha256:"3c689484ac77067d4f7866e083ee8caefd060bd74888d0fe6c774b1a72087319",
         title_sha256:"e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",candidate_copy_sha256:None},

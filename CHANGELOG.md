@@ -1,11 +1,17 @@
 # Changelog
 
+## 1.2.3 - Native Frame Generation fix
+
+- Fix Native FSR Frame Generation when the Windows desktop and in-game output resolutions differ.
+- Preserve the correct title-sized frame-generation resources through loading and borderless window resizing.
+- Confirmed in gameplay on RTX 3080 with 1080p DLAA and 1440p desktop. Current hardware and provider checks remain required.
+
 ## 1.2.2 - Native settings hotfix
 
 - Repair Classic save discovery for compatible Native installations and preserve renderer-specific data.
 - Restore editable graphics options, Performance, Ultra Quality and DLAA where supported, with explicit provider switching and clearer local runtime preparation.
 - Expand experimental FSR frame generation and DLSS quality options at supported output sizes. For FG, match the desktop and game resolution; mixed-resolution borderless presentation is a known limitation. Current hardware/provider checks still apply.
-- Native remains experimental; first-time shader compilation can take time. This is not an EngineHook 3.4 feature port.
+- Native remains experimental; first-time shader compilation can take time.
 
 ## 1.2.1 - Native provider setup update
 

@@ -200,12 +200,12 @@ impl SelectedRuntime {
         }
     }
 
-    // 1.2.2 is a launcher/Native hotfix retaining the exact 1.2.1 Classic
+    // 1.2.2 and 1.2.3 retain the exact 1.2.1 Classic
     // executable and matching shader assets. Recognize only that byte-exact
     // release core, not arbitrary older or user-modified builds.
     fn from_path(path: &Path, launcher: &str) -> Self {
         let runtime = crate::updater::installed_build_id(path);
-        if env!("CARGO_PKG_VERSION") == "1.2.2"
+        if matches!(env!("CARGO_PKG_VERSION"), "1.2.2" | "1.2.3")
             && launcher != "dev"
             && runtime.as_deref() == Some("5ed7ca05c626-20270101102426")
             && compatible_121_classic_core(path)
