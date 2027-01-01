@@ -76,7 +76,7 @@ pub struct ProductGraphicsProfile {
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize)]
-enum ProductEvidencePolicy { #[serde(rename="family-title-current-probe")] FamilyTitleCurrentProbe }
+enum ProductEvidencePolicy { #[serde(rename="family-title-current-probe")] FamilyTitleCurrentProbe, #[serde(rename="experimental-matched-title-current-probe")] ExperimentalMatchedTitleCurrentProbe }
 impl ProductQuality {
     // Only independently measured 1440p profiles; 59/67 are host tags,
     // not arithmetic integer percentages of output size.
@@ -227,6 +227,82 @@ impl DynamicTitleEvidence {
         out
     }
 }
+// Experimental release evidence: historic actual family title proof is
+// explicitly tied to its original exact host/package/provider. The same
+// presentation owner has a genuine matched desktop/title witness;
+// this is not a claim that every quality or family was title-tested there.
+// This host requires desktop/game output to match for FG; mismatches
+// remain real-only under the existing exact guide and scene gates.
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct HistoricFamilyTitleEvidence {
+    source_commit:&'static str,
+    source_tree:&'static str,
+    host_sha:&'static str,
+    package_receipt_sha:&'static str,
+    recipe_sha:&'static str,
+    wrapper_sha:&'static str,
+    actual_sr:TitleSample,
+    actual_fg:Option<TitleSample>,
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct SharedPresentationTitleEvidence {
+    host_sha:&'static str,
+    package_receipt_sha:&'static str,
+    provider_recipe_sha:&'static str,
+    provider_wrapper_sha:&'static str,
+    mixed:MixedExtentTitleEvidence,
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct ExperimentalMatchedTitleEvidence {
+    family_baseline:HistoricFamilyTitleEvidence,
+    presentation:SharedPresentationTitleEvidence,
+    ready_off:Option<TitleSample>,
+}
+impl ExperimentalMatchedTitleEvidence {
+    fn profiles(self,pin:ProductRuntimePin)->Vec<ProductGraphicsProfile>{
+        let prior=self.family_baseline;
+        let shared=self.presentation;
+        let actual_family=shared.mixed.sr.quality.family();
+        let prior_git=|s:&str|s.len()==40&&s.bytes().all(|b|b.is_ascii_hexdigit());
+        if !prior_git(prior.source_commit)||!prior_git(prior.source_tree)
+            ||![prior.host_sha,prior.package_receipt_sha,prior.recipe_sha,prior.wrapper_sha,shared.provider_recipe_sha,shared.provider_wrapper_sha].into_iter().all(valid_review_sha)
+            ||prior.recipe_sha!=pin.setup_recipe_sha||prior.wrapper_sha!=pin.wrapper_sha
+            ||prior.host_sha!=pin.host_sha||prior.source_commit!=pin.source_commit||prior.source_tree!=pin.source_tree
+            ||!prior.actual_sr.valid_for(pin.family())||shared.host_sha!=pin.host_sha
+            ||shared.package_receipt_sha!=pin.title_evidence_package_receipt_sha
+            ||!shared.mixed.sr.valid_for(actual_family)||shared.mixed.sr.resolution!=shared.mixed.desktop_resolution{return Vec::new();}
+        // The shared witness must itself be bound to an exact, independently
+        // pinned provider recipe/wrapper on the same host (possibly another
+        // family). The public profile table is immutable; no disk receipt can
+        // manufacture this link. Historical source is evidence only, never an
+        // ordinary activation pin.
+        if !approved_product_runtime_pins().any(|p|p.host_sha==shared.host_sha&&p.package_receipt_sha==shared.package_receipt_sha
+            &&p.setup_recipe_sha==shared.provider_recipe_sha&&p.wrapper_sha==shared.provider_wrapper_sha&&p.family()==actual_family){return Vec::new();}
+        let mut modes=vec![ProductFrameGeneration::Off];
+        match (prior.actual_fg,shared.mixed.fg){
+            (Some(base),Some(mixed)) if base.valid_for(pin.family())&&mixed.valid_for(actual_family)
+                &&mixed.quality==shared.mixed.sr.quality&&mixed.resolution==shared.mixed.sr.resolution=>{
+                modes.push(ProductFrameGeneration::ExperimentalFsr3SdkDefault2x);
+                if let Some(ready)=self.ready_off{
+                    if !ready.valid_for(pin.family()){return Vec::new();}
+                    modes.push(ProductFrameGeneration::ExperimentalFsr3ReadyOff);
+                }
+            },
+            (None,_) if self.ready_off.is_none()=>{},
+            _=>return Vec::new(),
+        }
+        let qualities:&[ProductQuality]=match pin.family(){ProviderFamily::Base=>&[ProductQuality::Performance,ProductQuality::Balanced,ProductQuality::Quality],ProviderFamily::Extended=>&[ProductQuality::QualityCustom77,ProductQuality::Dlaa]};
+        let mut out=Vec::new();
+        for resolution in [Resolution::P1080,Resolution::P1440,Resolution::P2160]{
+            for &quality in qualities{
+                let mut profile=quality.profile_for(resolution,modes.clone());
+                profile.evidence_policy=Some(ProductEvidencePolicy::ExperimentalMatchedTitleCurrentProbe);
+                out.push(profile);
+            }
+        }
+        out
+    }
+}
 #[derive(Clone, Copy)]
 struct ProductRuntimePin {
     source_commit: &'static str,
@@ -252,6 +328,7 @@ struct ProductRuntimePin {
     menu_files: &'static [(&'static str,u64,&'static str)],
     profiles: &'static [ProfileProof],
     dynamic_title:Option<DynamicTitleEvidence>,
+    experimental_title:Option<ExperimentalMatchedTitleEvidence>,
 }
 /// No runtime/product setup has been independently admitted. Not even the
 /// private schema4 host can populate this production table.
@@ -260,7 +337,7 @@ ProductRuntimePin{
         source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",title_evidence_package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
         setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
         effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
-        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,extent_probe:false,dynamic_title:None,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
+        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,extent_probe:false,dynamic_title:None,experimental_title:None,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
         menu_files:&[("VISE/reborn-native-menu-attestation.txt",214,"6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("VISE/vise_core.dll",3357696,"e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("VISE/vise_kelvaroq_hook.dll",40960,"ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("VISE/vise.ini",364,"5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d"),("VISE/licenses/VISE.txt",1065,"7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("VISE/plugins/reborn-settings.asi",177664,"c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("VISE/profiles/1.0.2.1.json",16761,"d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("VISE/profiles/natives.1.0.2.1.json",876489,"3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("VISE/reborn-native-menu.manifest",699,"1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f")],profiles:&[
 ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
 ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
@@ -271,7 +348,7 @@ ProductRuntimePin{
         source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"f4f207978c5d79651d5ec73705dcc80440c63d8368b0fdfef8a0db32970af506",title_evidence_package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
         setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
         effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
-        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,extent_probe:false,dynamic_title:None,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
+        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,extent_probe:false,dynamic_title:None,experimental_title:None,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
         menu_files:&[("VISE/reborn-native-menu-attestation.txt",214,"6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("VISE/vise_core.dll",3357696,"e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("VISE/vise_kelvaroq_hook.dll",40960,"ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("VISE/vise.ini",364,"5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d"),("VISE/licenses/VISE.txt",1065,"7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("VISE/plugins/reborn-settings.asi",177664,"c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("VISE/profiles/1.0.2.1.json",16761,"d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("VISE/profiles/natives.1.0.2.1.json",876489,"3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("VISE/reborn-native-menu.manifest",699,"1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f")],profiles:&[
 ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
 ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
@@ -373,7 +450,7 @@ const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[
         ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
 ];
 fn candidate_test_modes(pin:CandidateTestProductPin)->Vec<ProductGraphicsProfile>{
-    if !pin.pin.profiles.is_empty()||pin.pin.dynamic_title.is_some()||pin.auto_setting_test&&!pin.ready_off_test
+    if !pin.pin.profiles.is_empty()||pin.pin.dynamic_title.is_some()||pin.pin.experimental_title.is_some()||pin.auto_setting_test&&!pin.ready_off_test
         ||pin.dynamic_base_test&&(!pin.auto_setting_test||pin.pin.family()!=ProviderFamily::Base){return Vec::new();}
     let mut result=Vec::new();
     for &resolution in pin.resolutions{
@@ -392,7 +469,12 @@ fn candidate_test_modes(pin:CandidateTestProductPin)->Vec<ProductGraphicsProfile
 }
 // Reserved for the independently built exact mixed-extent host and real
 // reviewed package/title receipts. No candidate, placeholder or inferred pin.
-const DYNAMIC_PRODUCT_RUNTIME_PROFILES:&[ProductRuntimePin]=&[];
+const DYNAMIC_PRODUCT_RUNTIME_PROFILES:&[ProductRuntimePin]=&[
+    ProductRuntimePin{package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",probe_sha256:"0a13761b423d3ac68f6bac3d3c6daac90fee1dee65267c2260ead204740185db",probe_bytes:54784,extent_probe:true,profiles:&[],experimental_title:Some(ExperimentalMatchedTitleEvidence{family_baseline:HistoricFamilyTitleEvidence{source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",actual_sr:TitleSample{quality:ProductQuality::Performance,resolution:Resolution::P1440,receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5"},actual_fg:Some(TitleSample{quality:ProductQuality::Performance,resolution:Resolution::P1440,receipt_sha:"f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"})},presentation:SharedPresentationTitleEvidence{host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",provider_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",provider_wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",mixed:MixedExtentTitleEvidence{sr:TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"},desktop_resolution:Resolution::P1080,fg:Some(TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"})}},ready_off:None}),..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+    ProductRuntimePin{package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",setup_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",probe_sha256:"3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e",probe_bytes:54784,extent_probe:true,profiles:&[],experimental_title:Some(ExperimentalMatchedTitleEvidence{family_baseline:HistoricFamilyTitleEvidence{source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",actual_sr:TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"},actual_fg:Some(TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"})},presentation:SharedPresentationTitleEvidence{host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",provider_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",provider_wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",mixed:MixedExtentTitleEvidence{sr:TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"},desktop_resolution:Resolution::P1080,fg:Some(TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"})}},ready_off:None}),..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+    ProductRuntimePin{package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",probe_sha256:"0a13761b423d3ac68f6bac3d3c6daac90fee1dee65267c2260ead204740185db",probe_bytes:54784,extent_probe:true,profiles:&[],experimental_title:Some(ExperimentalMatchedTitleEvidence{family_baseline:HistoricFamilyTitleEvidence{source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",actual_sr:TitleSample{quality:ProductQuality::Performance,resolution:Resolution::P1440,receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5"},actual_fg:Some(TitleSample{quality:ProductQuality::Performance,resolution:Resolution::P1440,receipt_sha:"f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"})},presentation:SharedPresentationTitleEvidence{host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",provider_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",provider_wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",mixed:MixedExtentTitleEvidence{sr:TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"},desktop_resolution:Resolution::P1080,fg:Some(TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"})}},ready_off:None}),..APPROVED_PRODUCT_RUNTIME_PROFILES[1]},
+    ProductRuntimePin{package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",setup_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",probe_sha256:"3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e",probe_bytes:54784,extent_probe:true,profiles:&[],experimental_title:Some(ExperimentalMatchedTitleEvidence{family_baseline:HistoricFamilyTitleEvidence{source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",actual_sr:TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"},actual_fg:Some(TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"})},presentation:SharedPresentationTitleEvidence{host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",provider_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",provider_wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",mixed:MixedExtentTitleEvidence{sr:TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"},desktop_resolution:Resolution::P1080,fg:Some(TitleSample{quality:ProductQuality::Dlaa,resolution:Resolution::P1080,receipt_sha:"38da548fa7a2d1fc82851c35817add7a87f85c64537833d07e3ab0c850458e18"})}},ready_off:None}),..APPROVED_PRODUCT_RUNTIME_PROFILES[1]},
+];
 fn approved_product_runtime_pins()->impl Iterator<Item=ProductRuntimePin>{
     APPROVED_PRODUCT_RUNTIME_PROFILES.iter().copied().chain(DYNAMIC_PRODUCT_RUNTIME_PROFILES.iter().copied())
 }
@@ -552,7 +634,7 @@ fn scoped_menu_bindings(candidate_test:bool)->Result<Vec<(ApprovedNativeVariant,
         // approved public profile; recognize its exact old menu for
         // preservation only. Ordinary scope never inherits test pins.
         pins.extend(CANDIDATE_TEST_PRODUCT_PROFILES.iter().map(|c|c.pin));
-        variants.extend_from_slice(super::CANDIDATE_TEST_NATIVE_VARIANTS);
+        for &v in super::CANDIDATE_TEST_NATIVE_VARIANTS{if !variants.iter().any(|p|ApprovedNativeVariant{managed_latest:v.managed_latest,..*p}==v){variants.push(v);}}
     }
     let mut known=Vec::new();
     for variant in variants{
@@ -806,7 +888,7 @@ impl ProductRuntimePin {
         // pair can share evidence only if both exact family pins and both
         // approved stock-bound packages match component-for-component.
         // No receipt chains or inherited title claim for fresh conversion.
-        if self.dynamic_title.is_none()&&(
+        if self.dynamic_title.is_none()&&self.experimental_title.is_none()&&(
             self.package_receipt_sha!="f4f207978c5d79651d5ec73705dcc80440c63d8368b0fdfef8a0db32970af506"
             ||self.title_evidence_package_receipt_sha!="15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7"){return false;}
         let mut source=approved_product_runtime_pins()
@@ -817,7 +899,7 @@ impl ProductRuntimePin {
             ||self.setup_recipe_sha!=tested.setup_recipe_sha||self.license_sha!=tested.license_sha
             ||self.wrapper_sha!=tested.wrapper_sha||self.effect_sha!=tested.effect_sha||self.model_sha!=tested.model_sha
             ||self.provider_id!=tested.provider_id||self.probe_sha256!=tested.probe_sha256||self.probe_bytes!=tested.probe_bytes||self.extent_probe!=tested.extent_probe
-            ||self.own_menu()!=tested.own_menu()||self.profiles!=tested.profiles||self.dynamic_title!=tested.dynamic_title{return false;}
+            ||self.own_menu()!=tested.own_menu()||self.profiles!=tested.profiles||self.dynamic_title!=tested.dynamic_title||self.experimental_title!=tested.experimental_title{return false;}
         let mut fresh=super::APPROVED_NATIVE_VARIANTS.iter().copied().filter(|v|self.runtime_matches(*v));
         let mut legacy=super::APPROVED_NATIVE_VARIANTS.iter().copied().filter(|v|tested.runtime_matches(*v));
         let (Some(a),Some(b))=(fresh.next(),legacy.next())else{return false;};
@@ -825,6 +907,10 @@ impl ProductRuntimePin {
     }
     fn profiles(self) -> Vec<ProductGraphicsProfile> {
         if !self.title_evidence_valid(){return Vec::new();}
+        if let Some(review)=self.experimental_title{
+            if !self.extent_probe||!self.profiles.is_empty()||self.dynamic_title.is_some(){return Vec::new();}
+            return review.profiles(self);
+        }
         if let Some(review)=self.dynamic_title{
             if !self.extent_probe||!self.profiles.is_empty(){return Vec::new();}
             return review.profiles(self.family());
@@ -1316,6 +1402,18 @@ fn set_alias(old:&str,alias:&str)->Result<String>{
 #[cfg(test)]
 mod tests {
     #[test]
+    fn public_experimental_matched_pins_have_all_current_probe_eligible_modes() {
+        assert_eq!(DYNAMIC_PRODUCT_RUNTIME_PROFILES.len(),4);
+        for pin in DYNAMIC_PRODUCT_RUNTIME_PROFILES {
+            let modes=pin.profiles();
+            assert_eq!(modes.len(),if pin.family()==ProviderFamily::Base{9}else{6});
+            assert!(modes.iter().all(|p|p.evidence_policy==Some(ProductEvidencePolicy::ExperimentalMatchedTitleCurrentProbe)
+                &&p.frame_generation_modes.contains(&ProductFrameGeneration::ExperimentalFsr3SdkDefault2x)
+                &&!p.frame_generation_modes.contains(&ProductFrameGeneration::ExperimentalFsr3ReadyOff)));
+        }
+    }
+
+    #[test]
     fn dynamic_production_family_requires_real_mixed_evidence_then_exact_current_probe(){
         // Synthetic evidence ONLY tests the contract shape, never fills a pin.
         let sample=TitleSample{quality:ProductQuality::Performance,resolution:Resolution::P1440,receipt_sha:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
@@ -1535,8 +1633,8 @@ mod r4_c64_ordinary_exact_review_contract {
         assert!(!same_r4_runtime_after_verified_stock(bad,variant));
         let mut bad=fresh_variant;bad.managed.as_mut().unwrap().conversion_contract="different-contract";
         assert!(!same_r4_runtime_after_verified_stock(bad,variant));
-        assert_eq!(super::super::native_update::target(super::super::APPROVED_NATIVE_VARIANTS,super::super::BASE_HOST_SHA).unwrap(),Some(fresh_variant));
-        assert_eq!(super::super::native_update::target(super::super::APPROVED_NATIVE_VARIANTS,super::super::LEGACY_BASE_HOST_SHA).unwrap(),Some(variant));
+        assert_eq!(super::super::native_update::target(super::super::APPROVED_NATIVE_VARIANTS,super::super::BASE_HOST_SHA).unwrap(),Some(super::super::APPROVED_NATIVE_VARIANTS[3]));
+        assert_eq!(super::super::native_update::target(super::super::APPROVED_NATIVE_VARIANTS,super::super::LEGACY_BASE_HOST_SHA).unwrap(),Some(super::super::APPROVED_NATIVE_VARIANTS[2]));
 
     }
     #[test]
