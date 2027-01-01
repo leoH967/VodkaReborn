@@ -5,6 +5,7 @@
 - Restore the bundled Classic pause-menu settings and Exit entries with the matching VISE 1.2.2 runtime.
 - Automatically stage applicable Classic graphics runtimes for the detected GPU before Play, keeping existing verified files and experimental compatibility opt-ins.
 - Show runtime preparation progress while waiting, with a cancel-and-play option; direct Quick Play returns to the visible launcher when runtimes need preparation.
+- For in-app upgrades from versions that omitted Classic menu files, automatically repair only the missing verified menu members from the release ZIP.
 - Existing saves, settings, Classic core and Native runtime are unchanged.
 
 ## 1.2.5 - Native graphics settings fix
