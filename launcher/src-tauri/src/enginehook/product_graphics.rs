@@ -1363,7 +1363,7 @@ mod r4_c64_ordinary_exact_review_contract {
         assert_eq!(pins.len(),2);
         assert_eq!(super::super::APPROVED_NATIVE_VARIANTS.len(),2);
         assert_eq!(CANDIDATE_TEST_PRODUCT_PROFILES.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
-        assert!(super::super::CANDIDATE_TEST_NATIVE_VARIANTS.is_empty());
+        assert_eq!(super::super::CANDIDATE_TEST_NATIVE_VARIANTS.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
         assert_eq!(super::super::CANDIDATE_TEST_DATA_PINS.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
         let pin=pins[0];
         let variant=super::super::APPROVED_NATIVE_VARIANTS[0];
