@@ -18,6 +18,10 @@ const HISTORICAL_BASE_ID:&str="distinct-sr-v1-30cb";
 const MANIFEST_SHA: &str = "5AD85DB92825040651BE08EEBF49CF75A441F5C5775530D8A22A39B63E7591A1";
 const EXTENDED_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/extended-recipe-manifest.json");
 pub(super) const EXTENDED_MANIFEST_SHA:&str="1E131161B1DABC6F3A02D5D73FE55F86E3C8EA738EBE8235AF435BDAB3A6FBAE";
+pub(super) const EXTENDED_DYNAMIC_MANIFEST_SHA:&str="DE6AFBB7CC2F0D123E30C472F97F946A4A067480111BF34FCF12408D5C4E8577";
+pub(super) const EXTENDED_DYNAMIC_DIR:&str="distinct-sr-v2-extended-dynamic-d19541";
+#[cfg(feature="native-v121-hotfix-review")]
+const EXTENDED_DYNAMIC_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/extended-dynamic-recipe-manifest.json");
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum ProviderFamily{Base,Extended}
 impl ProviderFamily{
@@ -270,6 +274,14 @@ fn verify_installed_for_local_build(p:&Paths,family:ProviderFamily)->Result<Opti
     // Only the existing validated workspace and new fixed relative layout.
     // A private path, old AMD-named loader or arbitrary external directory
     // can never be selected by a receipt.
+    #[cfg(feature="native-v121-hotfix-review")]
+    if family==ProviderFamily::Extended {
+        let dynamic_root=p.root.join("local-providers").join(EXTENDED_DYNAMIC_DIR);
+        let m=parse_manifest(EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA,EXTENDED_DYNAMIC_DIR)?;
+        if let Some(prepared)=verify_provider_at(&dynamic_root,family,&m,EXTENDED_DYNAMIC_MANIFEST,EXTENDED_DYNAMIC_MANIFEST_SHA)?{
+            return Ok(Some(prepared));
+        }
+    }
     let root=p.root.join("local-providers").join(family.dir());
     let (manifest_bytes,manifest_sha)=family.manifest();
     let m=loaded_manifest_for(family)?;

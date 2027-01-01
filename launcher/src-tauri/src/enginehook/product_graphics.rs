@@ -4,7 +4,7 @@
 //! provider and capability; actual packaged title proof is a release gate.
 use super::{valid_review_sha, ApprovedNativeVariant, Options, Resolution, Upscaler, NativeDisplayMode,
     parse_settings, update_settings, desired_settings, stock_fidelityfx_dir, setting_body, ObservedSettings, key, Paths};
-use super::product_provider::{PreparedLocalProvider,ProviderFamily,EXTENDED_MANIFEST_SHA};
+use super::product_provider::{PreparedLocalProvider,ProviderFamily,EXTENDED_MANIFEST_SHA,EXTENDED_DYNAMIC_MANIFEST_SHA};
 use super::product_probe::ProbeProof;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -54,6 +54,8 @@ pub enum NativeProviderTransition { Stock }
 pub struct ProductGraphicsRequest {
     pub upscaler: ProductUpscaler,
     pub quality: ProductQuality,
+    #[serde(default)]
+    pub resolution: Resolution,
     pub frame_generation: ProductFrameGeneration,
 }
 
@@ -62,6 +64,7 @@ pub struct ProductGraphicsRequest {
 pub struct ProductGraphicsProfile {
     upscaler: ProductUpscaler,
     quality: ProductQuality,
+    resolution: Resolution,
     output_width: u32,
     output_height: u32,
     render_width: u32,
@@ -82,6 +85,12 @@ impl ProductQuality {
             Self::Dlaa => (100,2560,1440),
         }
     }
+    pub(super) fn dimensions_for(self,resolution:Resolution)->(u8,u32,u32){
+        let scale=self.dimensions().0;
+        let (ow,oh)=resolution.dimensions();
+        let ratio=match self{Self::Performance=>0.5_f32,Self::Balanced=>1.0_f32/1.7_f32,Self::Quality=>1.0_f32/1.5_f32,Self::QualityCustom77=>1.0_f32/1.3_f32,Self::Dlaa=>1.0_f32};
+        (scale,(ow as f32*ratio) as u32,(oh as f32*ratio) as u32)
+    }
     pub(super) fn family(self)->ProviderFamily{
         match self{Self::QualityCustom77|Self::Dlaa=>ProviderFamily::Extended,_=>ProviderFamily::Base}
     }
@@ -94,9 +103,13 @@ impl ProductQuality {
             Self::Quality=>("Quality",2),Self::QualityCustom77=>("QualityCustom77",2),Self::Dlaa=>("DLAA",5)}
     }
     fn profile(self, modes: Vec<ProductFrameGeneration>) -> ProductGraphicsProfile {
-        let (render_scale_percent, render_width, render_height) = self.dimensions();
-        ProductGraphicsProfile { upscaler: ProductUpscaler::DlssSr, quality: self,
-            output_width:2560, output_height:1440, render_width, render_height,
+        self.profile_for(Resolution::P1440,modes)
+    }
+    fn profile_for(self,resolution:Resolution,modes:Vec<ProductFrameGeneration>)->ProductGraphicsProfile{
+        let (render_scale_percent, render_width, render_height) = self.dimensions_for(resolution);
+        let (output_width,output_height)=resolution.dimensions();
+        ProductGraphicsProfile { upscaler: ProductUpscaler::DlssSr, quality: self, resolution,
+            output_width, output_height, render_width, render_height,
             render_scale_percent, frame_generation_modes:modes }
     }
 }
@@ -129,7 +142,7 @@ impl<'a> ProductProviderEvidence<'a> {
         let mut seen=std::collections::BTreeSet::new();
         for p in probes {
             ensure!(p.adapter_key()==first.adapter_key()&&p.luid()==first.luid()
-                &&seen.insert(p.quality().dimensions().0),
+                &&seen.insert((p.resolution(),p.quality().dimensions().0)),
                 "Product capability probes disagree on the actual adapter or repeat a mode");
         }
         Ok(Self{prepared,probes,adapter_key:first.adapter_key()})
@@ -138,6 +151,7 @@ impl<'a> ProductProviderEvidence<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ProfileProof {
     quality: ProductQuality,
+    resolution: Resolution,
     // Independent actual normal product title proof at this exact output
     // and startup mode. FG-off must show real SR and no FG allocation.
     off_title_receipt_sha: &'static str,
@@ -164,6 +178,8 @@ struct ProductRuntimePin {
     provider_id: u64,
     probe_sha256: &'static str,
     probe_bytes: u64,
+    // Only an independently built extent-aware probe pin may admit non-legacy outputs.
+    extent_probe: bool,
     menu_manifest_blake3: &'static str,
     // Exact sole menu files relative to Native data/mods.
     menu_files: &'static [(&'static str,u64,&'static str)],
@@ -176,22 +192,22 @@ ProductRuntimePin{
         source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",title_evidence_package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
         setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
         effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
-        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
+        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,extent_probe:false,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
         menu_files:&[("VISE/reborn-native-menu-attestation.txt",214,"6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("VISE/vise_core.dll",3357696,"e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("VISE/vise_kelvaroq_hook.dll",40960,"ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("VISE/vise.ini",364,"5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d"),("VISE/licenses/VISE.txt",1065,"7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("VISE/plugins/reborn-settings.asi",177664,"c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("VISE/profiles/1.0.2.1.json",16761,"d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("VISE/profiles/natives.1.0.2.1.json",876489,"3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("VISE/reborn-native-menu.manifest",699,"1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f")],profiles:&[
-ProfileProof{quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
-ProfileProof{quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
-ProfileProof{quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969705d508605216328ca302942fc21aacb77350e46f7b29cb012aa",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None}
+ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969705d508605216328ca302942fc21aacb77350e46f7b29cb012aa",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None}
 ],
     },
 ProductRuntimePin{
         source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"f4f207978c5d79651d5ec73705dcc80440c63d8368b0fdfef8a0db32970af506",title_evidence_package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
         setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
         effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
-        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
+        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,extent_probe:false,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
         menu_files:&[("VISE/reborn-native-menu-attestation.txt",214,"6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("VISE/vise_core.dll",3357696,"e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("VISE/vise_kelvaroq_hook.dll",40960,"ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("VISE/vise.ini",364,"5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d"),("VISE/licenses/VISE.txt",1065,"7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("VISE/plugins/reborn-settings.asi",177664,"c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("VISE/profiles/1.0.2.1.json",16761,"d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("VISE/profiles/natives.1.0.2.1.json",876489,"3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("VISE/reborn-native-menu.manifest",699,"1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f")],profiles:&[
-ProfileProof{quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
-ProfileProof{quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
-ProfileProof{quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969705d508605216328ca302942fc21aacb77350e46f7b29cb012aa",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None}
+ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{resolution:Resolution::P1440,quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969705d508605216328ca302942fc21aacb77350e46f7b29cb012aa",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None}
 ],
     }
 ];
@@ -202,6 +218,7 @@ ProfileProof{quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969
 struct CandidateTestProductPin {
     pin:ProductRuntimePin,
     modes:&'static [(ProductQuality,bool)], // true permits experimental SDK-default 2x test
+    resolutions:&'static [Resolution],
     // Explicit only for a newly reviewed host artifact implementing the
     // unique startup token; never infer from the old On capability.
     ready_off_test:bool,
@@ -232,6 +249,7 @@ const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[];
 const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[
     CandidateTestProductPin{pin:ProductRuntimePin{profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
         modes:&[(ProductQuality::Performance,true),(ProductQuality::Balanced,true),(ProductQuality::Quality,true)],
+        resolutions:&[Resolution::P1440],
         ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
     CandidateTestProductPin{pin:ProductRuntimePin{
         setup_recipe_sha:"1e131161b1dabc6f3a02d5d73fe55f86e3c8ea738ebe8235af435bdab3a6fbae",
@@ -239,20 +257,50 @@ const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[
         probe_sha256:"0101feb8c351a2fca8b7518a849511a3b6709a5afead887351567450bc5d388d",probe_bytes:54272,
         profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
         modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],
+        resolutions:&[Resolution::P1440],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{
+        setup_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",
+        wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",
+        probe_sha256:"0101feb8c351a2fca8b7518a849511a3b6709a5afead887351567450bc5d388d",probe_bytes:54272,
+        profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+        modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],
+        resolutions:&[Resolution::P1440],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",probe_sha256:"0a13761b423d3ac68f6bac3d3c6daac90fee1dee65267c2260ead204740185db",probe_bytes:54784,extent_probe:true,profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+        modes:&[(ProductQuality::Performance,true),(ProductQuality::Balanced,true),(ProductQuality::Quality,true)],resolutions:&[Resolution::P1080,Resolution::P1440,Resolution::P2160],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",setup_recipe_sha:"1e131161b1dabc6f3a02d5d73fe55f86e3c8ea738ebe8235af435bdab3a6fbae",wrapper_sha:"6a289e639eb8513ce34560c9060f394730aa0e5925567ce34eb46589173d8920",probe_sha256:"3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e",probe_bytes:54784,extent_probe:false,profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+        modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],resolutions:&[Resolution::P1440],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",title_evidence_package_receipt_sha:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",setup_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",probe_sha256:"3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e",probe_bytes:54784,extent_probe:true,profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+        modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],resolutions:&[Resolution::P1080,Resolution::P1440,Resolution::P2160],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",title_evidence_package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",probe_sha256:"0a13761b423d3ac68f6bac3d3c6daac90fee1dee65267c2260ead204740185db",probe_bytes:54784,extent_probe:true,profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[1]},
+        modes:&[(ProductQuality::Performance,true),(ProductQuality::Balanced,true),(ProductQuality::Quality,true)],resolutions:&[Resolution::P1080,Resolution::P1440,Resolution::P2160],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",title_evidence_package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",setup_recipe_sha:"1e131161b1dabc6f3a02d5d73fe55f86e3c8ea738ebe8235af435bdab3a6fbae",wrapper_sha:"6a289e639eb8513ce34560c9060f394730aa0e5925567ce34eb46589173d8920",probe_sha256:"3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e",probe_bytes:54784,extent_probe:false,profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[1]},
+        modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],resolutions:&[Resolution::P1440],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",title_evidence_package_receipt_sha:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",setup_recipe_sha:"de6afbb7cc2f0d123e30c472f97f946a4a067480111bf34fcf12408d5c4e8577",wrapper_sha:"d19541c941797723a2856a983301732a400ba6c94d7450fe1a9c31144fe8de58",probe_sha256:"3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e",probe_bytes:54784,extent_probe:true,profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[1]},
+        modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],resolutions:&[Resolution::P1080,Resolution::P1440,Resolution::P2160],
         ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
 ];
 fn candidate_test_modes(pin:CandidateTestProductPin)->Vec<ProductGraphicsProfile>{
     if !pin.pin.profiles.is_empty()||pin.auto_setting_test&&!pin.ready_off_test
         ||pin.dynamic_base_test&&(!pin.auto_setting_test||pin.pin.family()!=ProviderFamily::Base){return Vec::new();}
     let mut result=Vec::new();
-    for &(quality,fg) in pin.modes{
-        if quality.family()!=pin.pin.family()||result.iter().any(|p:&ProductGraphicsProfile|p.quality==quality){return Vec::new();}
+    for &resolution in pin.resolutions{
+      if resolution!=Resolution::P1440&&!pin.pin.extent_probe{return Vec::new();}
+      for &(quality,fg) in pin.modes{
+        if quality.family()!=pin.pin.family()||result.iter().any(|p:&ProductGraphicsProfile|p.quality==quality&&p.resolution==resolution){return Vec::new();}
         let mut modes=vec![ProductFrameGeneration::Off];
         if fg{
             modes.push(ProductFrameGeneration::ExperimentalFsr3SdkDefault2x);
             if pin.ready_off_test{modes.push(ProductFrameGeneration::ExperimentalFsr3ReadyOff);}
         }
-        result.push(quality.profile(modes));
+        result.push(quality.profile_for(resolution,modes));
+      }
     }
     result
 }
@@ -273,13 +321,13 @@ fn selected_product_pin(runtime:ApprovedNativeVariant,local:&PreparedLocalProvid
 fn effective_fg_mode(request:ProductGraphicsRequest,profiles:&[ProductGraphicsProfile],
     verified_pair:bool,display:NativeDisplayMode)->ProductFrameGeneration{
     if request.frame_generation==ProductFrameGeneration::Off&&verified_pair&&display==NativeDisplayMode::Borderless
-        &&profiles.iter().any(|p|p.quality==request.quality
+        &&profiles.iter().any(|p|p.quality==request.quality&&p.resolution==request.resolution
             &&p.frame_generation_modes.contains(&ProductFrameGeneration::ExperimentalFsr3ReadyOff)){
         ProductFrameGeneration::ExperimentalFsr3ReadyOff
     }else{request.frame_generation}
 }
-fn offered_fg(profiles:&[ProductGraphicsProfile],quality:ProductQuality,fg:ProductFrameGeneration)->bool{
-    profiles.iter().any(|p|p.quality==quality&&p.frame_generation_modes.contains(&fg))
+fn offered_fg(profiles:&[ProductGraphicsProfile],quality:ProductQuality,resolution:Resolution,fg:ProductFrameGeneration)->bool{
+    profiles.iter().any(|p|p.quality==quality&&p.resolution==resolution&&p.frame_generation_modes.contains(&fg))
 }
 /// Invoke only AFTER actual owned capability probe and exact prepared local
 /// provider validation in candidate admit(). No user/env-controlled feature
@@ -290,7 +338,7 @@ fn candidate_fg_review(runtime:ApprovedNativeVariant,local:&PreparedLocalProvide
         .filter(|p|p.pin.runtime_matches(runtime)&&p.pin.preparation_matches(local));
     let pin=pins.next().context("Exact candidate FG feature pin absent")?;
     ensure!(pins.next().is_none(),"Ambiguous candidate FG feature pin");
-    ensure!(offered_fg(&candidate_test_modes(pin),request.quality,effective),"Exact candidate FG feature mode refused");
+    ensure!(offered_fg(&candidate_test_modes(pin),request.quality,request.resolution,effective),"Exact candidate FG feature mode refused");
     Ok(pin.fg_review(request.quality,effective))
 }
 
@@ -610,7 +658,7 @@ fn same_r4_runtime_after_verified_stock(current:ApprovedNativeVariant,tested:App
 
 impl ProductRuntimePin {
     fn family(self)->ProviderFamily{
-        if self.setup_recipe_sha.eq_ignore_ascii_case(EXTENDED_MANIFEST_SHA){ProviderFamily::Extended}else{ProviderFamily::Base}
+        if self.setup_recipe_sha.eq_ignore_ascii_case(EXTENDED_MANIFEST_SHA)||self.setup_recipe_sha.eq_ignore_ascii_case(EXTENDED_DYNAMIC_MANIFEST_SHA){ProviderFamily::Extended}else{ProviderFamily::Base}
     }
     fn probe_file(self)->&'static str{
         match self.family(){ProviderFamily::Base=>"native-product-capability.exe",ProviderFamily::Extended=>"native-product-capability-extended.exe"}
@@ -674,7 +722,7 @@ impl ProductRuntimePin {
         if self.source_commit!=tested.source_commit||self.source_tree!=tested.source_tree||self.host_sha!=tested.host_sha
             ||self.setup_recipe_sha!=tested.setup_recipe_sha||self.license_sha!=tested.license_sha
             ||self.wrapper_sha!=tested.wrapper_sha||self.effect_sha!=tested.effect_sha||self.model_sha!=tested.model_sha
-            ||self.provider_id!=tested.provider_id||self.probe_sha256!=tested.probe_sha256||self.probe_bytes!=tested.probe_bytes
+            ||self.provider_id!=tested.provider_id||self.probe_sha256!=tested.probe_sha256||self.probe_bytes!=tested.probe_bytes||self.extent_probe!=tested.extent_probe
             ||self.own_menu()!=tested.own_menu()||self.profiles!=tested.profiles{return false;}
         let mut fresh=super::APPROVED_NATIVE_VARIANTS.iter().copied().filter(|v|self.runtime_matches(*v));
         let mut legacy=super::APPROVED_NATIVE_VARIANTS.iter().copied().filter(|v|tested.runtime_matches(*v));
@@ -685,8 +733,8 @@ impl ProductRuntimePin {
         if !self.title_evidence_valid(){return Vec::new();}
         let mut out = Vec::new();
         for proof in self.profiles {
-            if proof.quality.family()!=self.family()||!valid_review_sha(proof.off_title_receipt_sha)
-                || out.iter().any(|p: &ProductGraphicsProfile| p.quality == proof.quality) {
+            if proof.quality.family()!=self.family()||(!self.extent_probe&&proof.resolution!=Resolution::P1440)||!valid_review_sha(proof.off_title_receipt_sha)
+                || out.iter().any(|p: &ProductGraphicsProfile| p.quality == proof.quality&&p.resolution==proof.resolution) {
                 // A malformed duplicate or missing genuine base route
                 // means no profiles, not an inferred availability.
                 return Vec::new();
@@ -700,7 +748,7 @@ impl ProductRuntimePin {
                     modes.push(ProductFrameGeneration::ExperimentalFsr3ReadyOff);
                 }
             }else if proof.sdk_default_ready_off_title_receipt_sha.is_some(){return Vec::new();}
-            out.push(proof.quality.profile(modes));
+            out.push(proof.quality.profile_for(proof.resolution,modes));
         }
         out
     }
@@ -716,7 +764,7 @@ pub(super) fn reviewed_product_profiles(runtime: Option<ApprovedNativeVariant>,
     // Each advertised product quality must have its own actual local
     // capability context, in addition to the reviewed packaged title proof.
     pin.profiles().into_iter().filter(|profile|
-        local.probes.iter().any(|p|p.quality()==profile.quality)).collect()
+        local.probes.iter().any(|p|p.quality()==profile.quality&&p.resolution()==profile.resolution)).collect()
 }
 
 pub(super) fn candidate_profiles(p:&Paths,runtime_path:&std::path::Path,runtime:ApprovedNativeVariant,
@@ -727,14 +775,14 @@ pub(super) fn candidate_profiles(p:&Paths,runtime_path:&std::path::Path,runtime:
 }
 
 /// Existing verified local family/manifest/actual mode candidate lists only.
-pub(super) fn restart_quality_modes(p:&Paths,selected:&super::SelectedNativeRuntime,candidate_test:bool)->Vec<&'static str>{
+pub(super) fn restart_quality_modes(p:&Paths,selected:&super::SelectedNativeRuntime,candidate_test:bool,resolution:Resolution)->Vec<&'static str>{
     let Some(v)=selected.variant else{return Vec::new();};
     let mut modes=Vec::new();
     for family in [ProviderFamily::Base,ProviderFamily::Extended]{
         let Ok(Some(local))=super::product_provider::verify_installed_for(p,family)else{continue;};
         let Ok(profiles)=candidate_profiles(p,&selected.path,v,&local,candidate_test)else{continue;};
         for profile in profiles{
-            if profile.frame_generation_modes.contains(&ProductFrameGeneration::Off){
+            if profile.resolution==resolution&&profile.frame_generation_modes.contains(&ProductFrameGeneration::Off){
                 let key=profile.quality.wire_mode();if !modes.contains(&key){modes.push(key);}
             }
         }
@@ -747,7 +795,7 @@ pub(super) struct ProductCandidate {
     pin:ProductRuntimePin, runtime:ApprovedNativeVariant, local:PreparedLocalProvider, request:ProductGraphicsRequest,
     effective_fg:ProductFrameGeneration,candidate_test:bool,
 }
-fn capability_receipt_note_fields(pin:ProductRuntimePin,quality:ProductQuality,
+fn capability_receipt_note_fields(pin:ProductRuntimePin,quality:ProductQuality,resolution:Resolution,
     requested:ProductFrameGeneration,effective:ProductFrameGeneration,candidate_test:bool,
     adapter_key:&str,adapter_luid:&str,receipt_sha:&str)->String{
     use sha2::{Digest,Sha256};
@@ -758,24 +806,25 @@ fn capability_receipt_note_fields(pin:ProductRuntimePin,quality:ProductQuality,
     adapter.update(adapter_key.as_bytes());
     adapter.update(b"\0");
     adapter.update(adapter_luid.as_bytes());
-    let (_,w,h)=quality.dimensions();
+    let (_,w,h)=quality.dimensions_for(resolution);
+    let (ow,oh)=resolution.dimensions();
     let (mode,mode_enum)=quality.actual_mode();
-    format!("REBORN_NATIVE_PRODUCT_CAPABILITY_V1 candidate_test={} mode={} enum={} render={}x{} output=2560x1440 requested_fg={} effective_fg={} adapter_fingerprint_sha256={:x} probe_receipt_sha256={} probe_pe_sha256={} host_sha256={} package_receipt_sha256={} setup_recipe_sha256={} provider_id=0x{:016x} no_dispatch=1 no_evaluation=1",
+    format!("REBORN_NATIVE_PRODUCT_CAPABILITY_V1 candidate_test={} mode={} enum={} render={}x{} output={ow}x{oh} requested_fg={} effective_fg={} adapter_fingerprint_sha256={:x} probe_receipt_sha256={} probe_pe_sha256={} host_sha256={} package_receipt_sha256={} setup_recipe_sha256={} provider_id=0x{:016x} no_dispatch=1 no_evaluation=1",
         candidate_test,mode,mode_enum,w,h,requested.host_mode(),effective.host_mode(),
         adapter.finalize(),receipt_sha,pin.probe_sha256,pin.host_sha,pin.package_receipt_sha,
         pin.setup_recipe_sha,pin.provider_id)
 }
 impl ProductCandidate {
     pub(super) fn capability_receipt_note(&self,proof:&ProbeProof)->String{
-        capability_receipt_note_fields(self.pin,proof.quality(),self.request.frame_generation,
+        capability_receipt_note_fields(self.pin,proof.quality(),proof.resolution(),self.request.frame_generation,
             self.effective_fg,self.candidate_test,proof.adapter_key(),proof.luid(),proof.receipt_sha())
     }
     pub(super) fn prepare(p:&Paths,runtime_path:&std::path::Path,runtime:ApprovedNativeVariant,
         local:PreparedLocalProvider,request:ProductGraphicsRequest,display:NativeDisplayMode,candidate_test:bool)->Result<Self>{
         let candidates=candidate_profiles(p,runtime_path,runtime,&local,candidate_test)?;
         let effective_fg=effective_fg_mode(request,&candidates,local.fg_dir.is_some(),display);
-        ensure!(offered_fg(&candidates,request.quality,request.frame_generation)
-            &&offered_fg(&candidates,request.quality,effective_fg),
+        ensure!(offered_fg(&candidates,request.quality,request.resolution,request.frame_generation)
+            &&offered_fg(&candidates,request.quality,request.resolution,effective_fg),
             "No independently reviewed packaged product profile is available for the local provider");
         let (pin,_)=selected_product_pin(runtime,&local,candidate_test)?
             .ok_or_else(||anyhow::anyhow!("Missing product/candidate pin"))?;
@@ -793,6 +842,8 @@ impl ProductCandidate {
     pub(super) fn probe_path(&self,runtime:&std::path::Path)->std::path::PathBuf{runtime.join(self.pin.probe_file())}
     pub(super) fn local_dir(&self)->&std::path::Path{&self.local.sr_dir}
     pub(super) fn quality(&self)->ProductQuality{self.request.quality}
+    pub(super) fn resolution(&self)->Resolution{self.request.resolution}
+    pub(super) fn extent_probe(&self)->bool{self.pin.extent_probe}
     pub(super) fn menu_manifest_blake3(&self)->&'static str{self.pin.menu_manifest_blake3}
     pub(super) fn preview_settings(&self,old:Option<&str>,o:&Options)->Result<Option<String>>{
         ProductLaunchPlan{request:self.request,effective_fg:self.effective_fg,local:self.local.clone(),
@@ -821,9 +872,9 @@ impl ProductCandidate {
                 .ok_or_else(||anyhow::anyhow!("Actual candidate pin missing"))?;
             let effective_fg=effective_fg_mode(self.request,&modes,self.local.fg_dir.is_some(),display);
             ensure!(self.pin.local_matches(&evidence,evidence.adapter_key)
-                && proof.quality()==self.request.quality&&effective_fg==self.effective_fg
-                &&offered_fg(&modes,self.request.quality,self.request.frame_generation)
-                &&offered_fg(&modes,self.request.quality,effective_fg),
+                && proof.quality()==self.request.quality&&proof.resolution()==self.request.resolution&&effective_fg==self.effective_fg
+                &&offered_fg(&modes,self.request.quality,self.request.resolution,self.request.frame_generation)
+                &&offered_fg(&modes,self.request.quality,self.request.resolution,effective_fg),
                 "Candidate test refused by actual owned adapter/mode probe");
             ensure!(!effective_fg.needs_owner()||
                 (self.local.fg_dir.is_some()&&display==NativeDisplayMode::Borderless),"Candidate FG requires signed local pair and Borderless");
@@ -852,7 +903,7 @@ fn known_family_alias(root:&std::path::Path,family:ProviderFamily,current:&str)-
             ||matches(super::product_provider::HISTORICAL_BASE_DIR)
             ||matches(super::product_provider::prebuilt::ID)
             ||(cfg!(feature="native-v121-hotfix-review")&&matches("distinct-sr-v1-r4-deterministic-review")),
-        ProviderFamily::Extended=>matches(ProviderFamily::Extended.dir()),
+        ProviderFamily::Extended=>matches(ProviderFamily::Extended.dir())||(cfg!(feature="native-v121-hotfix-review")&&matches(super::product_provider::EXTENDED_DYNAMIC_DIR)),
     }
 }
 fn configured_family_alias_matches(p:&Paths,family:ProviderFamily,current:&str)->bool{
@@ -869,12 +920,15 @@ pub(super) fn provider_alias_needs_apply(p:&Paths,text:&str,local:&PreparedLocal
         &&[ProviderFamily::Base,ProviderFamily::Extended].into_iter()
             .any(|family|configured_family_alias_matches(p,family,current))
 }
+pub(super) fn configured_owned_resolution(text:&str)->Option<Resolution>{
+    let map=parse_settings(text).ok()?; Resolution::from_saved(map.get("internal_resolution")?)
+}
 pub(super) fn configured_owned_quality(p:&Paths,text:&str)->Option<ProductQuality>{
     let map=parse_settings(text).ok()?;
     let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
     let family=[ProviderFamily::Base,ProviderFamily::Extended].into_iter()
         .find(|&f|configured_family_alias_matches(p,f,current))?;
-    if map.get("upscaler")!=Some(&"fsr")||map.get("internal_resolution")!=Some(&"1440p"){return None;}
+    if map.get("upscaler")!=Some(&"fsr")||configured_owned_resolution(text).is_none(){return None;}
     match (family,map.get("render_scale")?.trim_end_matches('%').parse::<u8>().ok()?){
         (ProviderFamily::Base,50)=>Some(ProductQuality::Performance),(ProviderFamily::Base,59)=>Some(ProductQuality::Balanced),
         (ProviderFamily::Base,67)=>Some(ProductQuality::Quality),(ProviderFamily::Extended,77)=>Some(ProductQuality::QualityCustom77),
@@ -891,6 +945,7 @@ pub(super) fn require_verify_only_update_settings(p:&Paths,settings:&str,target:
     if !observed.external_fidelityfx_dir{observed.require_stock_safe()?;return Ok(None)}
     ensure!(target.managed.is_some_and(|release|release.reuse_verify_only_v1),
         "Owned DLSS settings can only be preserved by an exact managed data-only verify update");
+    let resolution=configured_owned_resolution(settings).context("Saved DLSS resolution unknown")?;
     let quality=configured_owned_quality(p,settings).context("Unrelated external Native provider directory preserved; verify-only update requires the exact verified owned DLSS alias")?;
     let local=super::product_provider::verify_installed_for(p,quality.family())?
         .context("Verified local DLSS provider for the saved Native mode is missing; preserved")?;
@@ -903,7 +958,7 @@ pub(super) fn require_verify_only_update_settings(p:&Paths,settings:&str,target:
         "Saved Native DLSS path differs from the actual verified local provider; preserved");
     let (_,modes)=selected_product_pin(target,&local,candidate_test)?
         .context("Exact managed update target has no independently pinned saved DLSS provider")?;
-    ensure!(modes.iter().any(|m|m.quality==quality&&m.frame_generation_modes.contains(&ProductFrameGeneration::Off)),
+    ensure!(modes.iter().any(|m|m.quality==quality&&m.resolution==resolution&&m.frame_generation_modes.contains(&ProductFrameGeneration::Off)),
         "Managed update target does not offer the saved exact DLSS quality; settings preserved");
     // Only this exact approved path fact differs from the stock-safe parser;
     // all other settings constraints stay authoritative. No bytes are written
@@ -912,8 +967,8 @@ pub(super) fn require_verify_only_update_settings(p:&Paths,settings:&str,target:
     observed.require_stock_safe()?;
     Ok(Some(local))
 }
-pub(super) fn saved_off_request(quality:ProductQuality)->ProductGraphicsRequest{
-    ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,frame_generation:ProductFrameGeneration::Off}
+pub(super) fn saved_off_request(quality:ProductQuality,resolution:Resolution)->ProductGraphicsRequest{
+    ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,resolution,frame_generation:ProductFrameGeneration::Off}
 }
 pub(super) fn desired_stock_or_clear_owned_alias(p:&Paths,old:Option<&str>,o:&Options)->Result<Option<String>>{
     if let Some(old)=old {
@@ -928,7 +983,7 @@ pub(super) fn desired_stock_or_clear_owned_alias(p:&Paths,old:Option<&str>,o:&Op
             }
             let quality=configured_owned_quality(p,old).ok_or_else(||anyhow::anyhow!("Unrecognized owned DLSS mode; preserved"))?;
             let mut stock=o.clone();
-            stock.product_graphics=None;stock.resolution=Resolution::P1440;stock.upscaler=Upscaler::Fsr4;
+            stock.product_graphics=None;stock.resolution=configured_owned_resolution(old).context("Saved DLSS resolution unknown")?;stock.upscaler=Upscaler::Fsr4;
             stock.render_scale=quality.dimensions().0;
             if !o.apply_settings{return Ok(None);}
             let next=update_settings(old,&stock)?;
@@ -955,8 +1010,8 @@ impl ProductLaunchPlan {
         let evidence=ProductProviderEvidence::from_current_probes(local,probes)?;
         let profiles=reviewed_product_profiles(Some(runtime),Some((&evidence,evidence.adapter_key)));
         let effective_fg=effective_fg_mode(request,&profiles,local.fg_dir.is_some(),display);
-        ensure!(offered_fg(&profiles,request.quality,request.frame_generation)
-            &&offered_fg(&profiles,request.quality,effective_fg),
+        ensure!(offered_fg(&profiles,request.quality,request.resolution,request.frame_generation)
+            &&offered_fg(&profiles,request.quality,request.resolution,effective_fg),
             "The exact runtime, local provider and requested product profile have not been approved");
         if effective_fg.needs_owner() {
             ensure!(local.fg_dir.is_some()&&display==NativeDisplayMode::Borderless,
@@ -1033,7 +1088,7 @@ impl ProductLaunchPlan {
         let (_,scale)=self.request.temporal_alias();
         if !o.apply_settings {
             ensure!(owned&&map.get("upscaler")==Some(&"fsr")
-                &&map.get("internal_resolution")==Some(&"1440p")
+                &&map.get("internal_resolution")==Some(&self.request.resolution.key())
                 &&map.get("render_scale").and_then(|s|s.trim_end_matches('%').parse::<u8>().ok())==Some(scale),
                 "Apply the selected product graphics profile explicitly before Play");
             let mut observed=ObservedSettings::parse(old)?;
@@ -1042,8 +1097,8 @@ impl ProductLaunchPlan {
             return Ok(None);
         }
         if o.native_restart_quality_choice.as_ref().is_some_and(|c|c.decision.applies()){
-            ensure!((owned||sibling_owned)&&map.get("upscaler")==Some(&"fsr")&&map.get("internal_resolution")==Some(&"1440p"),
-                "Queued DLSS startup mode requires an already-owned provider and confirmed current 1440p; request retained");
+            ensure!((owned||sibling_owned)&&map.get("upscaler")==Some(&"fsr")&&map.get("internal_resolution")==Some(&self.request.resolution.key()),
+                "Queued DLSS startup mode requires an already-owned provider and confirmed current output resolution; request retained");
             // This independently requested quality transaction changes
             // ONLY the owned provider alias and exact render scale. Do not
             // use the larger normal preferences writer or modify HDR/threads/
@@ -1058,7 +1113,7 @@ impl ProductLaunchPlan {
         // bypass only its intentionally refusing future product selection in
         // this already verified plan, not the normal user entry point.
         let mut stock=o.clone();
-        stock.product_graphics=None; stock.resolution=Resolution::P1440;
+        stock.product_graphics=None; stock.resolution=self.request.resolution;
         stock.upscaler=Upscaler::Fsr4; stock.render_scale=scale;
         let next=set_alias(&update_settings(old,&stock)?,&alias)?;
         let mut observed=ObservedSettings::parse(&next)?;
@@ -1074,10 +1129,11 @@ pub(super) struct ProductRuntimeObservation {
     identity:bool,evaluated:bool,noted:bool,refused:bool,
 }
 impl ProductRuntimeObservation {
-    fn evaluation_matches(quality:ProductQuality,line:&str)->bool{
-        let (_,w,h)=quality.dimensions();
+    fn evaluation_matches(quality:ProductQuality,line:&str)->bool{Self::evaluation_matches_for(quality,Resolution::P1440,line)}
+    fn evaluation_matches_for(quality:ProductQuality,resolution:Resolution,line:&str)->bool{
+        let (_,w,h)=quality.dimensions_for(resolution); let (ow,oh)=resolution.dimensions();
         let (name,mode)=quality.actual_mode();
-        let expected=format!("REBORN_PUBLIC_DLSS_SR actual-evaluate mode={name} enum={mode} render={w}x{h} output=2560x1440");
+        let expected=format!("REBORN_PUBLIC_DLSS_SR actual-evaluate mode={name} enum={mode} render={w}x{h} output={ow}x{oh}");
         line.find("REBORN_PUBLIC_DLSS_SR actual-evaluate").is_some_and(|i|line[i..].trim()==expected)
     }
     pub(super) fn observe(&mut self,plan:&ProductLaunchPlan,line:&str)->Option<String>{
@@ -1098,7 +1154,7 @@ impl ProductRuntimeObservation {
                 return Some("Native product local provider identity was refused in the title. No DLSS claim; restart or select another verified renderer.".into());
             }
         }
-        if Self::evaluation_matches(plan.request.quality,line){self.evaluated=true;}
+        if Self::evaluation_matches_for(plan.request.quality,plan.request.resolution,line){self.evaluated=true;}
         if self.identity&&self.evaluated&&!self.noted&&!self.refused{
             self.noted=true;
             return Some("Actual title DLSS SR provider identity and requested startup evaluation verified. Frame generation status depends on actual F9 telemetry.".into());
@@ -1216,7 +1272,7 @@ mod tests {
     #[test]
     fn logical_off_identity_is_never_replaced_by_effective_host_mode(){
         use ProductFrameGeneration::*;
-        let request=ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality:ProductQuality::Performance,frame_generation:Off};
+        let request=ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality:ProductQuality::Performance,resolution:Resolution::P1440,frame_generation:Off};
         let verified=ProductQuality::Performance.profile(vec![Off,ExperimentalFsr3ReadyOff]);
         let legacy=ProductQuality::Performance.profile(vec![Off]);
         let cfg=NativeDisplayMode::Borderless;
@@ -1262,7 +1318,7 @@ mod tests {
     fn exact_three_typed_profiles_and_experimental_fg_not_strict_mode() {
         for (quality, scale, width, height) in [(ProductQuality::Performance,50,1280,720),
             (ProductQuality::Balanced,59,1505,847),(ProductQuality::Quality,67,1706,960)] {
-            let req=ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,
+            let req=ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,resolution:Resolution::P1440,
                 frame_generation:ProductFrameGeneration::Off};
             let p=quality.profile(vec![ProductFrameGeneration::Off]);
             assert_eq!(req.temporal_alias(),("fsr",scale));
@@ -1355,7 +1411,7 @@ mod r4_c64_ordinary_exact_review_contract {
     fn ordinary_admission_note_redacts_and_does_not_claim_evaluation(){
         let pin=APPROVED_PRODUCT_RUNTIME_PROFILES[0];
         let fake="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let line=capability_receipt_note_fields(pin,ProductQuality::Performance,
+        let line=capability_receipt_note_fields(pin,ProductQuality::Performance,Resolution::P1440,
             ProductFrameGeneration::ExperimentalFsr3SdkDefault2x,ProductFrameGeneration::ExperimentalFsr3SdkDefault2x,
             false,"10de:2206","0123456789abcdef",fake);
         assert!(line.starts_with("REBORN_NATIVE_PRODUCT_CAPABILITY_V1 candidate_test=false mode=Performance enum=0 render=1280x720 output=2560x1440"));

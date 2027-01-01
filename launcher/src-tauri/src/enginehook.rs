@@ -93,20 +93,26 @@ const VENDORS: &[(&str, &str)] = &[
     ),
 ];
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Resolution {
+    #[default]
     #[serde(rename = "1440p")]
     P1440,
     #[serde(rename = "1080p")]
     P1080,
+    #[serde(rename = "2160p")]
+    P2160,
 }
 impl Resolution {
     fn key(self) -> &'static str {
         match self {
             Self::P1440 => "1440p",
             Self::P1080 => "1080p",
+            Self::P2160 => "2160p",
         }
     }
+    fn dimensions(self)->(u32,u32){ match self { Self::P1080=>(1920,1080),Self::P1440=>(2560,1440),Self::P2160=>(3840,2160) } }
+    fn from_saved(s:&str)->Option<Self>{match s{"1080p"=>Some(Self::P1080),"1440p"=>Some(Self::P1440),"2160p"=>Some(Self::P2160),_=>None}}
 }
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -1184,7 +1190,7 @@ impl ObservedSettings {
         let present_mode = value("present", "tearing");
         let fps_cap = value("fps_cap", "60");
         let external_fidelityfx_dir = !stock_fidelityfx_dir(&value("fsr4_dll_dir", ""));
-        let launcher_representable = matches!(resolution.as_str(), "1080p" | "1440p")
+        let launcher_representable = matches!(resolution.as_str(), "1080p" | "1440p" | "2160p")
             && valid_saved_scale(&raw_render_scale)
             && render_scale.is_some()
             && matches!(present_mode.as_str(), "tearing" | "vsync")
@@ -1286,7 +1292,7 @@ pub(crate) fn product_hotkey_scope(base:&Path,c:&Config,o:&Options)
         let (p,_)=check_paths(base,c,o)?;
         if let Some(saved)=read_settings_file(&p)?{
             if let Some(q)=product_graphics::configured_owned_quality(&p,&saved){
-                effective.product_graphics=Some(product_graphics::saved_off_request(q));
+                effective.product_graphics=Some(product_graphics::saved_off_request(q, product_graphics::configured_owned_resolution(&saved).context("Saved product resolution missing")?));
             }
         }
     }
@@ -1516,7 +1522,29 @@ ApprovedNativeVariant {
 #[cfg(not(feature="native-v121-hotfix-review"))]
 const CANDIDATE_TEST_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[];
 #[cfg(feature="native-v121-hotfix-review")]
-const CANDIDATE_TEST_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[APPROVED_NATIVE_VARIANTS[0]];
+const CANDIDATE_TEST_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[
+    ApprovedNativeVariant{managed_latest:false,..APPROVED_NATIVE_VARIANTS[0]},
+ApprovedNativeVariant {
+        activation_scheme:variant_revision::Scheme::Package3,
+        commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",
+        native_profile:NativeBuildProfile::ReleaseLowmem,build_marker:"REBORN-NATIVE-LOWMEM-BUILD-ID:64b53a15a639-20270101064929;",
+        build_receipt_sha256:"617b907ea6bfc1dbd93ec92de85515d368283de51090670ae14383e71295e3fc",package_receipt_sha256:"76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2",vendor_manifest_sha256:"48b3175c8f2787ebc7329cee8d13aec1449dfe6e2443bdaa202a1eae7d927102",
+        vendor_files:&[("amd_fidelityfx_loader_dx12.dll","e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"),("amd_fidelityfx_upscaler_dx12.dll","aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"),("D3D12/D3D12Core.dll","156098a8827828f378fc62d1a148b44cd062429e7dec14f109540f7b5b2048df"),("D3D12/d3d12SDKLayers.dll","c88965578df1e99c12beb178c77aee0c0359c85f0f50e506cb08afe12ec10cdd"),("dstorage.dll","7f8d110fff4aaba15ba50135daf0584faa098942dc24f5853abfc66bd617e19d"),("dstoragecore.dll","7a5d3c9b5dee9ac9ac10af6761f5bb46b498f57c45b87bfa50aaf95210490cd8"),("licenses/AMD/FidelityFX-SDK.txt","32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb"),("licenses/EngineHook/LICENSE","3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"),("licenses/EngineHook/NOTICE","fd939c472d69d598501579c16a5672cd9dff020e7482fc5cf7bf4774c629d04c"),("licenses/EngineHook/third-party-notices.txt","4eb4526ef544dea2d8542a8d8b2822d4e7bcd5a1b1b045996d34ff1e559ff357"),("licenses/Microsoft/Agility-SDK.txt","c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"),("licenses/Microsoft/DirectStorage-NOTICES.txt","f4fa68f4ac01bc7ec29c589fb819225f0c360f710ee53d6066c356f2b18cdd90"),("licenses/Microsoft/DirectStorage-SDK.txt","bb689acff3c600d66216dab91dfcec34016cb0b7dffd7a19bd8b761df7932803"),("native-product-capability-extended.exe","3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e"),("native-product-capability.exe","0a13761b423d3ac68f6bac3d3c6daac90fee1dee65267c2260ead204740185db"),("own-menu/VISE/licenses/VISE.txt","7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("own-menu/VISE/plugins/reborn-settings.asi","c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("own-menu/VISE/profiles/1.0.2.1.json","d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("own-menu/VISE/profiles/natives.1.0.2.1.json","3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("own-menu/VISE/reborn-native-menu-attestation.txt","6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("own-menu/VISE/reborn-native-menu.manifest","1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f"),("own-menu/VISE/vise_core.dll","e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("own-menu/VISE/vise_kelvaroq_hook.dll","ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("own-menu/VISE/vise.ini","5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d")],
+        heap_headroom:false,dropped_headroom:false,ram_scratch:false,
+        managed:Some(native_update::ManagedRelease{delivery:native_update::PackageDelivery::LocalStockVendorsV1,tag:"v1.2.2",archive_sha256:"97b06023125b8ecf554d0a86e183c828916381deca5f890e4526305020c6d957",archive_bytes:12057257,stock_sha256:"0c40126833d420f1cb6e0fe3927a54180fd8dde7685b6d47e2fc1cbd1db8316c",conversion_contract:native_update::CONVERSION_CONTRACT,piece_rules_line:"cpu-stores 12,48,49 facts-stores 0f,10,11",prewarm_reuse_existing_v1:false,reuse_verify_only_v1:true,prewarm_full_known_v1:None}),
+        managed_latest:true,
+    },
+ApprovedNativeVariant {
+        activation_scheme:variant_revision::Scheme::Package3,
+        commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",
+        native_profile:NativeBuildProfile::ReleaseLowmem,build_marker:"REBORN-NATIVE-LOWMEM-BUILD-ID:64b53a15a639-20270101064929;",
+        build_receipt_sha256:"47a8b387c33935f8e132131e9043834ea7a2627cf6071f87a86f9f38f13fc2d7",package_receipt_sha256:"44fbd440744f0c41dd00a598c957f0a29e3c43995dd3e9d3a52ca74459012d30",vendor_manifest_sha256:"48b3175c8f2787ebc7329cee8d13aec1449dfe6e2443bdaa202a1eae7d927102",
+        vendor_files:&[("amd_fidelityfx_loader_dx12.dll","e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"),("amd_fidelityfx_upscaler_dx12.dll","aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"),("D3D12/D3D12Core.dll","156098a8827828f378fc62d1a148b44cd062429e7dec14f109540f7b5b2048df"),("D3D12/d3d12SDKLayers.dll","c88965578df1e99c12beb178c77aee0c0359c85f0f50e506cb08afe12ec10cdd"),("dstorage.dll","7f8d110fff4aaba15ba50135daf0584faa098942dc24f5853abfc66bd617e19d"),("dstoragecore.dll","7a5d3c9b5dee9ac9ac10af6761f5bb46b498f57c45b87bfa50aaf95210490cd8"),("licenses/AMD/FidelityFX-SDK.txt","32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb"),("licenses/EngineHook/LICENSE","3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"),("licenses/EngineHook/NOTICE","fd939c472d69d598501579c16a5672cd9dff020e7482fc5cf7bf4774c629d04c"),("licenses/EngineHook/third-party-notices.txt","4eb4526ef544dea2d8542a8d8b2822d4e7bcd5a1b1b045996d34ff1e559ff357"),("licenses/Microsoft/Agility-SDK.txt","c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"),("licenses/Microsoft/DirectStorage-NOTICES.txt","f4fa68f4ac01bc7ec29c589fb819225f0c360f710ee53d6066c356f2b18cdd90"),("licenses/Microsoft/DirectStorage-SDK.txt","bb689acff3c600d66216dab91dfcec34016cb0b7dffd7a19bd8b761df7932803"),("native-product-capability-extended.exe","3dfe0a4c7f2c0a5ce76dd55010881ed81d4e0bc7dc027c4e4ef7d2e77004b71e"),("native-product-capability.exe","0a13761b423d3ac68f6bac3d3c6daac90fee1dee65267c2260ead204740185db"),("own-menu/VISE/licenses/VISE.txt","7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("own-menu/VISE/plugins/reborn-settings.asi","c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("own-menu/VISE/profiles/1.0.2.1.json","d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("own-menu/VISE/profiles/natives.1.0.2.1.json","3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("own-menu/VISE/reborn-native-menu-attestation.txt","6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("own-menu/VISE/reborn-native-menu.manifest","1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f"),("own-menu/VISE/vise_core.dll","e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("own-menu/VISE/vise_kelvaroq_hook.dll","ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("own-menu/VISE/vise.ini","5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d")],
+        heap_headroom:false,dropped_headroom:false,ram_scratch:false,
+        managed:Some(native_update::ManagedRelease{delivery:native_update::PackageDelivery::LocalStockVendorsV1,tag:"v1.2.2",archive_sha256:"f70f08c7da104aaff5b4328d25d839bf13820ec8f4f48bc9f5cf442ee149c7cd",archive_bytes:12057605,stock_sha256:"c4781b74ba03edf65ead8604f05da1f1a02fc609587193ad04eada744e76f343",conversion_contract:native_update::CONVERSION_CONTRACT,piece_rules_line:"cpu-stores 12,48,49 facts-stores 0f,10,11",prewarm_reuse_existing_v1:false,reuse_verify_only_v1:true,prewarm_full_known_v1:None}),
+        managed_latest:true,
+    },
+];
 fn launch_variants(candidate_test:bool)->&'static [ApprovedNativeVariant]{
     if candidate_test{CANDIDATE_TEST_NATIVE_VARIANTS}else{APPROVED_NATIVE_VARIANTS}
 }
@@ -1544,6 +1572,7 @@ const CANDIDATE_TEST_DATA_PINS:&[CandidateDataPin]=&[];
 #[cfg(feature="native-v121-hotfix-review")]
 const CANDIDATE_TEST_DATA_PINS:&[CandidateDataPin]=&[
     CandidateDataPin{host_sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",stock_sha256:"0c40126833d420f1cb6e0fe3927a54180fd8dde7685b6d47e2fc1cbd1db8316c",package_receipt_sha256:Some("15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7"),copy_plan_sha256:"7d44f29818583885e9460ad56a9e07199155f0124abd1277b603ef4b81f80039"},
+    CandidateDataPin{host_sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",stock_sha256:"0c40126833d420f1cb6e0fe3927a54180fd8dde7685b6d47e2fc1cbd1db8316c",package_receipt_sha256:Some("76a24d2a58cc95f15efea212a5c581fff51742be56d6a5f49a44d097f20d46b2"),copy_plan_sha256:"7d44f29818583885e9460ad56a9e07199155f0124abd1277b603ef4b81f80039"},
 ];
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -2333,7 +2362,7 @@ impl Plan {
             "Native workspace/runtime changed before product capability verification");
         candidate.verify_current(&self.paths,&self.selected_runtime.path)?;
         let proof=product_probe::run_owned(candidate.probe_path(&self.selected_runtime.path),
-            candidate.local_dir(),candidate.quality(),installation,cancelled)?;
+            candidate.local_dir(),candidate.quality(),candidate.resolution(),candidate.extent_probe(),installation,cancelled)?;
         let admitted=candidate.admit(&proof,self.options.native_display_mode)?;
         candidate.verify_current(&self.paths,&self.selected_runtime.path)?;
         #[cfg(not(feature="native-menu-private-review"))]
@@ -2359,7 +2388,7 @@ impl Plan {
         // Availability is a pinned local candidate set, not a future GPU
         // approval. Revalidate actual local closure and actual selected mode
         // on the subsequent owned Play before it can change the saved alias.
-        let modes=product_graphics::restart_quality_modes(&self.paths,&self.selected_runtime,self.options.candidate_test);
+        let modes=product_graphics::restart_quality_modes(&self.paths,&self.selected_runtime,self.options.candidate_test,candidate.resolution());
         if !modes.is_empty(){
             command.env("REBORN_NATIVE_RESTART_QUALITY_SCOPE",native_settings_scope(&self.paths,&self.own,&self.selected_runtime));
             command.env("REBORN_NATIVE_RESTART_QUALITY_MODES",modes.join(","));
@@ -2564,7 +2593,7 @@ pub fn prepare_plan(base: &Path, c: &Config, o: &Options, action: Action) -> Res
         let (p,_)=check_paths(base,c,o)?;
         if let Some(saved)=read_settings_file(&p)? {
             if let Some(quality)=product_graphics::configured_owned_quality(&p,&saved) {
-                effective.product_graphics=Some(product_graphics::saved_off_request(quality));
+                effective.product_graphics=Some(product_graphics::saved_off_request(quality, product_graphics::configured_owned_resolution(&saved).context("Saved product resolution missing")?));
             }
         }
     }
@@ -2599,7 +2628,7 @@ pub fn prepare_plan(base: &Path, c: &Config, o: &Options, action: Action) -> Res
                 if choice.decision.applies(){
                     ensure!(effective.expected_settings_revision.is_some(),"Review the exact current Native settings revision before accepting queued quality");
                     ensure!(t.prepared,"Prepare the verified Native runtime first");
-                    let mut request=product_graphics::saved_off_request(pending.quality());
+                    let mut request=product_graphics::saved_off_request(pending.quality(),t.settings_file.as_deref().and_then(product_graphics::configured_owned_resolution).context("Saved product resolution missing")?);
                     request.frame_generation=choice.frame_generation.context("Select the actual target Frame Generation mode before Play")?;
                     let variant=t.selected_runtime.variant.context("No verified managed Native runtime for queued quality")?;
                     let local=product_provider::verify_installed_for(&t.p,request.quality.family())?

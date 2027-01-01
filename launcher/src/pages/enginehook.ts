@@ -14,11 +14,14 @@ export type EngineHookAction='prepare'|'prewarm'|'full-known'|'update'|'play'|'b
 export type PrivateFgQuality='performance'|'balanced'|'quality'
 type NativeProductQuality='performance'|'balanced'|'quality'|'quality-custom-77'|'dlaa'
 type NativeProductScale=50|59|67|77|100
+type NativeResolution='1080p'|'1440p'|'2160p'
+function nativeResolution(v:unknown):v is NativeResolution{return v==='1080p'||v==='1440p'||v==='2160p'}
+function outputTuple(r:NativeResolution):[number,number]{return r==='1080p'?[1920,1080]:r==='2160p'?[3840,2160]:[2560,1440]}
 type NativeProductFg='off'|'fsr3-sdk-default-2x'|'fsr3-sdk-default-2x-ready-off'
 type NativeProductScope='production'|'candidate'
 interface ProductProfileIdentity {root:string;scope:string;commit:string;mode:NativeProductScope}
-interface NativeProductGraphics {upscaler:'dlss-sr';quality:NativeProductQuality;frameGeneration:NativeProductFg}
-interface NativeProductProfile {upscaler:'dlss-sr';quality:NativeProductQuality;outputWidth:number;outputHeight:number;renderWidth:number;renderHeight:number;renderScalePercent:NativeProductScale;frameGenerationModes:NativeProductFg[]}
+interface NativeProductGraphics {upscaler:'dlss-sr';quality:NativeProductQuality;resolution:NativeResolution;frameGeneration:NativeProductFg}
+interface NativeProductProfile {upscaler:'dlss-sr';quality:NativeProductQuality;resolution:NativeResolution;outputWidth:number;outputHeight:number;renderWidth:number;renderHeight:number;renderScalePercent:NativeProductScale;frameGenerationModes:NativeProductFg[]}
 interface NativeProductLocalStatus {state:string;detail:string;srFilesVerified:boolean;fgFilesVerified:boolean;gpuCapabilityVerified:boolean;productApproved:boolean;aliasNeedsApply?:boolean}
 type NativeConsoleProfile='series-s'|'series-x'|'ps5'|'ps5-pro'
 type NativeGraphicsPreset='title'|'low'|'medium'|'high'|'ultra'
@@ -37,7 +40,7 @@ const NATIVE_FPS_PRESETS=['30','60','75','90','100','120','144','165','180','240
 const NATIVE_CONFIG_FIELDS:NativeConfigField[]=['texture-detail','present-mode','fps-cap','display-mode','console-profile','graphics-preset','title-knob']
 export interface PrivateFgGraphics {upscaler:'dlss-sr';quality:PrivateFgQuality;outputWidth:number;outputHeight:number;renderWidth:number;renderHeight:number;renderScalePercent:50|59|67}
 export interface EngineHookOptions {
-  root:string; resolution:'1440p'|'1080p'; upscaler:'fsr4'|'rockstar'|'native';
+  root:string; resolution:NativeResolution; upscaler:'fsr4'|'rockstar'|'native';
   renderScale:50|59|67|77|100; conversionThreads:1; allowLowMemorySmoke:boolean; applySettings?:boolean
   privateFsrFg?:'off'|'sdk-default-diagnostic-2x'; privateFgDisplay?:'preserve'|'windowed'|'borderless'; privateFgQuality?:PrivateFgQuality
   nativeTextureDetail?:NativeTextureDetail; nativePresentMode?:NativePresentMode; nativeFpsCap?:string; nativeDisplayMode?:NativeDisplayMode
@@ -97,7 +100,7 @@ let candidateSelection:NativeProductGraphics|null=null
 let candidateGraphicsRevision:{root:string;scope:string;revision:string}|null=null
 // Volatile observation only: adopt the actual requested session FG after the
 // backend consumes the exact queued request AND saved quality reflects it.
-let queuedRestartSelection:{requestSha256:string;scope:string;mode:NativeProductScope;quality:NativeProductQuality;frameGeneration:NativeProductFg}|null=null
+let queuedRestartSelection:{requestSha256:string;scope:string;mode:NativeProductScope;quality:NativeProductQuality;resolution:NativeResolution;frameGeneration:NativeProductFg}|null=null
 let candidateProfilesView:(ProductProfileIdentity&{profiles:NativeProductProfile[];aliasNeedsApply?:{base:boolean;extended:boolean}})|null=null
 let candidateInspectionText=''
 // The dropdown's unverified intent is session-only, never a stock upscaler
@@ -121,7 +124,7 @@ try{
       privateFgDisplayPreference=p.privateFgDisplayPreference
     if(['performance','balanced','quality'].includes(p.privateFgQualityPreference))
       privateFgQualityPreference=p.privateFgQualityPreference
-    if(p.resolution==='1080p'||p.resolution==='1440p')options.resolution=p.resolution
+    if(nativeResolution(p.resolution))options.resolution=p.resolution
     if(['fsr4','rockstar','native'].includes(p.upscaler))options.upscaler=p.upscaler
     if(TEXTURE_LEVELS.includes(p.nativeTextureDetail))options.nativeTextureDetail=p.nativeTextureDetail
     if(p.nativePresentMode==='tearing'||p.nativePresentMode==='vsync')options.nativePresentMode=p.nativePresentMode
@@ -155,25 +158,26 @@ function canonicalNativeFpsCap(value:unknown):string|undefined{
 // label the configured DLSS profile. A candidate or matching local preference
 // does not prove it. Exact known 1440p tuple; no arbitrary provider injection.
 function extendedNativeProductQuality(q:unknown):boolean{return q==='quality-custom-77'||q==='dlaa'}
-function nativeProductTuple(q:unknown):[NativeProductScale,number,number]|null{
-  // Backend explicitly chooses the separate immutable provider recipe by this
-  // typed quality. 77 is custom Quality enum2, not true UltraQuality enum4.
-  return q==='performance'?[50,1280,720]:q==='balanced'?[59,1505,847]:q==='quality'?[67,1706,960]:
-    q==='quality-custom-77'?[77,1969,1107]:q==='dlaa'?[100,2560,1440]:null
+function nativeProductTuple(q:unknown,resolution:NativeResolution='1440p'):[NativeProductScale,number,number]|null{
+  const scale=(q==='performance'?50:q==='balanced'?59:q==='quality'?67:q==='quality-custom-77'?77:q==='dlaa'?100:null) as NativeProductScale|null
+  if(scale===null)return null
+  const ratio=Math.fround(q==='performance'?0.5:q==='balanced'?1/Math.fround(1.7):q==='quality'?1/Math.fround(1.5):q==='quality-custom-77'?1/Math.fround(1.3):1)
+  const [ow,oh]=outputTuple(resolution);return [scale,Math.trunc(Math.fround(ow*ratio)),Math.trunc(Math.fround(oh*ratio))]
 }
 function nativeProductQualityLabel(q:NativeProductQuality):string{
   return q==='performance'?t('Performance (50%)'):q==='balanced'?t('Balanced (59%)'):q==='quality'?t('Quality (67%)'):
     q==='quality-custom-77'?t('Ultra Quality'):'DLAA (100%)'
 }
-function configuredNativeProduct(s:EngineHookStatus|null):{quality:NativeProductQuality;renderScale:NativeProductScale}|null{
+function configuredNativeProduct(s:EngineHookStatus|null):{quality:NativeProductQuality;renderScale:NativeProductScale;resolution:NativeResolution}|null{
   if(!s||s.privateMenuReview||!s.packageVerified)return null
   const quality=s.nativeProductConfiguredQuality,observed=s.observedSettings
-  const tuple=nativeProductTuple(quality)
-  if(!quality||!tuple||observed?.upscaler!=='dlss-sr'||observed.resolution!=='1440p'||observed.renderScale!==tuple[0])return null
+  if(!nativeResolution(observed?.resolution))return null
+  const resolution=observed.resolution,tuple=nativeProductTuple(quality,resolution)
+  if(!quality||!tuple||observed?.upscaler!=='dlss-sr'||observed.renderScale!==tuple[0])return null
   // The extended provider is strictly candidate-only and never promotes a
   // saved alias into an ordinary release capability.
   if(extendedNativeProductQuality(quality)&&(!candidateTest||!s.nativeCandidateTestScope))return null
-  return {quality,renderScale:tuple[0]}
+  return {quality,renderScale:tuple[0],resolution}
 }
 function explicitStockTransition(s:EngineHookStatus|null,d:NativePendingDraft|null,active:NativeDraftState):boolean{
   return active==='active'&&!!configuredNativeProduct(s)&&!!d&&d.changes.upscaler!==undefined
@@ -262,7 +266,7 @@ function parseNativePendingDraft(raw:unknown):NativePendingDraft|null{
     !validNativeRevision(d.scope)||!validNativeRevision(d.revision)||!d.changes||typeof d.changes!=='object'||Array.isArray(d.changes))return null
   const changes:NativeDraftChanges={}
   for(const [key,value] of Object.entries(d.changes as Record<string,unknown>)){
-    if(key==='resolution'&&(value==='1440p'||value==='1080p'))changes.resolution=value
+    if(key==='resolution'&&nativeResolution(value))changes.resolution=value
     else if(key==='upscaler'&&(value==='fsr4'||value==='rockstar'||value==='native'))changes.upscaler=value
     else if(key==='renderScale'&&typeof value==='number'&&[50,59,67,77,100].includes(value))changes.renderScale=value as EngineHookOptions['renderScale']
     else if(key==='nativeTextureDetail'&&typeof value==='number'&&TEXTURE_LEVELS.includes(value as NativeTextureDetail))changes.nativeTextureDetail=value as NativeTextureDetail
@@ -356,11 +360,13 @@ function exactCandidateProfiles(raw:NativeProductProfile[]|undefined,extended?:N
     // Both the exact offered tuple and the separate local recipe verification
     // are required; an absent/refused extended stage never hides valid P/B/Q.
     if(isExtended&&(extended?.state!=='verifiedLocalFiles'||extended.srFilesVerified!==true))continue
-    const tuple=nativeProductTuple(p?.quality)
-    if(!tuple||p.upscaler!=='dlss-sr'||p.outputWidth!==2560||p.outputHeight!==1440||p.renderScalePercent!==tuple[0]||p.renderWidth!==tuple[1]||p.renderHeight!==tuple[2]||
-       !Array.isArray(p.frameGenerationModes)||!p.frameGenerationModes.length||!p.frameGenerationModes.every(m=>m==='off'||m==='fsr3-sdk-default-2x'||m==='fsr3-sdk-default-2x-ready-off')||result.some(x=>x.quality===p.quality))return []
+    const resolution=p?.resolution??(p?.outputWidth===2560&&p?.outputHeight===1440?'1440p':undefined)
+    if(!nativeResolution(resolution))return []
+    const [ow,oh]=outputTuple(resolution),tuple=nativeProductTuple(p?.quality,resolution)
+    if(!tuple||p.upscaler!=='dlss-sr'||p.outputWidth!==ow||p.outputHeight!==oh||p.renderScalePercent!==tuple[0]||p.renderWidth!==tuple[1]||p.renderHeight!==tuple[2]||
+       !Array.isArray(p.frameGenerationModes)||!p.frameGenerationModes.length||!p.frameGenerationModes.every(m=>m==='off'||m==='fsr3-sdk-default-2x'||m==='fsr3-sdk-default-2x-ready-off')||result.some(x=>x.quality===p.quality&&x.resolution===resolution))return []
     const modes=[...new Set(p.frameGenerationModes)].filter(m=>!isExtended||m==='off'||extended?.fgFilesVerified===true)
-    if(modes.length)result.push({...p,frameGenerationModes:modes})
+    if(modes.length)result.push({...p,resolution,frameGenerationModes:modes})
   }
   return result
 }
@@ -385,9 +391,9 @@ function validCandidateSelection(s:EngineHookStatus|null):boolean{
   if(!candidateSelection)return true
   if(candidateSelection.frameGeneration!=='off'&&options.nativeDisplayMode==='windowed')return false
   const id=nativeSettingsIdentity(s,options.root)
-  return !!id&&currentCandidateProfiles(s).some(p=>p.quality===candidateSelection!.quality&&p.frameGenerationModes.includes(candidateSelection!.frameGeneration))&&
+  return !!id&&currentCandidateProfiles(s).some(p=>p.quality===candidateSelection!.quality&&p.resolution===candidateSelection!.resolution&&p.frameGenerationModes.includes(candidateSelection!.frameGeneration))&&
     (candidateGraphicsRevision?candidateGraphicsRevision.root===id.root&&candidateGraphicsRevision.scope===id.scope&&candidateGraphicsRevision.revision===id.revision:
-      configuredNativeProduct(s)?.quality===candidateSelection.quality)
+      configuredNativeProduct(s)?.quality===candidateSelection.quality&&configuredNativeProduct(s)?.resolution===candidateSelection.resolution)
 }
 function dlssPickerValue(s:EngineHookStatus|null):string{
   return !s?.privateMenuReview&&(dlssRequested||candidateSelection||showConfiguredNativeProduct(s))?'dlss-sr':options.upscaler
@@ -409,9 +415,10 @@ function providerAliasNeedsApply(s:EngineHookStatus|null,q:NativeProductQuality)
   const id=candidateProfileIdentity(s),view=candidateProfilesView
   return !!id&&!!view&&sameProductProfileScope(id,view)&&!!view.aliasNeedsApply?.[extendedNativeProductQuality(q)?'extended':'base']
 }
-function stageCandidateQuality(s:EngineHookStatus|null,q:NativeProductQuality):boolean{
+function productResolution(s:EngineHookStatus|null):NativeResolution{return candidateSelection?.resolution??configuredNativeProduct(s)?.resolution??options.resolution}
+function stageCandidateQuality(s:EngineHookStatus|null,q:NativeProductQuality,resolution:NativeResolution=productResolution(s)):boolean{
   if(!candidateProfileIdentity(s)||nativeDraftState==='conflict'||nativeDraftState==='unverified')return false
-  const p=currentCandidateProfiles(s).find(v=>v.quality===q&&v.frameGenerationModes.includes('off'))
+  const p=currentCandidateProfiles(s).find(v=>v.quality===q&&v.resolution===resolution&&v.frameGenerationModes.includes('off'))
   const id=nativeSettingsIdentity(s,options.root)
   if(!p||!id)return false
   const previous=candidateSelection?.frameGeneration
@@ -419,8 +426,9 @@ function stageCandidateQuality(s:EngineHookStatus|null,q:NativeProductQuality):b
   // Normal Off reserves verified standby only where genuinely offered.
   // Preserve a deliberate existing On only for the compatible new tuple.
   if(previous==='fsr3-sdk-default-2x'&&previous!==mode)setNotice(t('Frame generation')+' · '+t('Unavailable'),true)
-  candidateSelection={upscaler:'dlss-sr',quality:p.quality,frameGeneration:mode}
-  candidateGraphicsRevision=configuredNativeProduct(s)?.quality===p.quality&&!providerAliasNeedsApply(s,p.quality)?null:id
+  candidateSelection={upscaler:'dlss-sr',quality:p.quality,resolution:p.resolution,frameGeneration:mode}
+  options={...options,resolution:p.resolution}
+  candidateGraphicsRevision=configuredNativeProduct(s)?.quality===p.quality&&configuredNativeProduct(s)?.resolution===p.resolution&&!providerAliasNeedsApply(s,p.quality)?null:id
   dirtySettings=!!candidateGraphicsRevision||!!nativePendingDraft&&nativeDraftState==='active'
   return true
 }
@@ -575,7 +583,7 @@ export function nativeCheckLabel():string{
 }
 function adoptObserved(current:EngineHookOptions,observed:EngineHookObserved|null|undefined,dirty:boolean):EngineHookOptions{
   if(dirty||!observed?.launcherRepresentable)return current
-  if((observed.resolution!=='1080p'&&observed.resolution!=='1440p')||
+  if(!nativeResolution(observed.resolution)||
     (observed.upscaler!=='fsr4'&&observed.upscaler!=='rockstar'&&observed.upscaler!=='native')||
     ![50,59,67,77,100].includes(observed.renderScale??-1))return current
   return {...current,resolution:observed.resolution,upscaler:observed.upscaler,renderScale:observed.renderScale as EngineHookOptions['renderScale']}
@@ -588,7 +596,7 @@ function observedLabel(s:EngineHookObserved,product:ReturnType<typeof configured
 export function nativeSummary():string{
   if(status?.privateMenuReview)return status.packageVersion??t('Native runtime')
   if(candidateSelection&&candidateProfileIdentity(status)&&validCandidateSelection(status)){
-    const p=currentCandidateProfiles(status).find(v=>v.quality===candidateSelection!.quality)
+    const p=currentCandidateProfiles(status).find(v=>v.quality===candidateSelection!.quality&&v.resolution===candidateSelection!.resolution)
     if(p)return ['Native','NVIDIA DLSS Super Resolution',nativeProductQualityLabel(p.quality),t('Experimental')].join(' · ')
   }
   if(dlssRequested&&!dlssSelectionReady(status))return ['Native','NVIDIA DLSS Super Resolution',t(pending?'Checking native backend.':'Unavailable')].join(' · ')
@@ -671,15 +679,15 @@ async function refreshNative(inspectProductProvider=false):Promise<void>{
       // Native may have committed a queued startup choice (or a genuine
       // live quality change). Read back the actual saved provider/scale,
       // not the earlier launcher selection or a guessed successful apply.
-      const newSaved=showConfiguredNativeProduct(value)?.quality
+      const actualSaved=showConfiguredNativeProduct(value),newSaved=actualSaved?.quality
       if(queuedRestartSelection&&(!candidateId||candidateId.scope!==queuedRestartSelection.scope||candidateId.mode!==queuedRestartSelection.mode))queuedRestartSelection=null
-      const consumedSelection=queuedRestartSelection&&candidateId&&!dirtySettings&&newSaved===queuedRestartSelection.quality&&
+      const consumedSelection=queuedRestartSelection&&candidateId&&!dirtySettings&&newSaved===queuedRestartSelection.quality&&actualSaved?.resolution===queuedRestartSelection.resolution&&
         !value.nativeRestartQuality&& !value.nativeRestartQualityError?queuedRestartSelection:null
       if(consumedSelection){
-        const profile=currentCandidateProfiles(value).find(p=>p.quality===consumedSelection.quality)
+        const profile=currentCandidateProfiles(value).find(p=>p.quality===consumedSelection.quality&&p.resolution===actualSaved?.resolution)
         if(profile&&profile.frameGenerationModes.includes(consumedSelection.frameGeneration)&&
           (consumedSelection.frameGeneration==='off'||options.nativeDisplayMode!=='windowed')){
-          candidateSelection={upscaler:'dlss-sr',quality:consumedSelection.quality,frameGeneration:consumedSelection.frameGeneration}
+          candidateSelection={upscaler:'dlss-sr',quality:consumedSelection.quality,resolution:profile.resolution,frameGeneration:consumedSelection.frameGeneration}
           candidateGraphicsRevision=null;queuedRestartSelection=null;dlssRequested=true;recheckProduct=true
         }else if(!inspect){
           clearCandidateSelection();candidateProfilesView=null;candidateInspectionText='';dlssRequested=true;recheckInspection=true
@@ -688,38 +696,38 @@ async function refreshNative(inspectProductProvider=false):Promise<void>{
           setNotice(t('The queued quality was applied, but the session Frame Generation selection needs reviewing.'),true)
         }
       }else if(!inspect&&candidateId&&candidateSelection&&candidateGraphicsRevision===null&&!dirtySettings&&
-          newSaved&&newSaved!==candidateSelection.quality){
+          newSaved&&(newSaved!==candidateSelection.quality||actualSaved?.resolution!==candidateSelection.resolution)){
         // A genuine in-game live reset may also change the saved quality.
         // Preserve an explicit compatible session FG when its actual profile
         // remains known; otherwise ask the ordinary inspection to refresh.
-        if(!stageCandidateQuality(value,newSaved)){
+        if(!stageCandidateQuality(value,newSaved,actualSaved!.resolution)){
           clearCandidateSelection();candidateProfilesView=null;candidateInspectionText='';dlssRequested=true
           recheckInspection=true
         }else recheckProduct=true
       }
       if(inspect&&candidateId&&!recheckDraft){
-        const profiles=currentCandidateProfiles(value),saved=showConfiguredNativeProduct(value)?.quality
-        const savedProfile=profiles.find(p=>p.quality===saved&&p.frameGenerationModes.includes('off'))
+        const profiles=currentCandidateProfiles(value),saved=showConfiguredNativeProduct(value)?.quality,savedResolution=showConfiguredNativeProduct(value)?.resolution
+        const savedProfile=profiles.find(p=>p.quality===saved&&p.resolution===savedResolution&&p.frameGenerationModes.includes('off'))
         if(!candidateSelection){
           // Saved exact DLSS readback is enough to select that same offered
           // quality (no settings write), so FG can be changed immediately.
           // A fresh DLSS intent from stock may use offered Performance, but
           // never substitute another mode for saved readback that is refused.
           const preferred=saved?savedProfile:dlssRequested?
-            profiles.find(p=>p.quality==='performance'&&p.frameGenerationModes.includes('off')):undefined
-          if(preferred)recheckProduct=stageCandidateQuality(value,preferred.quality)
-        }else if(savedProfile&&candidateGraphicsRevision===null&&candidateSelection.quality===saved&&
+            profiles.find(p=>p.quality==='performance'&&p.resolution===options.resolution&&p.frameGenerationModes.includes('off')):undefined
+          if(preferred)recheckProduct=stageCandidateQuality(value,preferred.quality,preferred.resolution)
+        }else if(savedProfile&&candidateGraphicsRevision===null&&candidateSelection.quality===saved&&candidateSelection.resolution===savedResolution&&
           (!savedProfile.frameGenerationModes.includes(candidateSelection.frameGeneration)||
             candidateSelection.frameGeneration!=='off'&&options.nativeDisplayMode==='windowed'||
             candidateSelection.frameGeneration!=='fsr3-sdk-default-2x'&&candidateSelection.frameGeneration!==defaultCandidateFg(savedProfile,options.nativeDisplayMode))){
           // Same saved quality only: preserve an explicitly selected valid
           // FG intent; otherwise stage Off with the existing visible notice.
           // Never re-authorize a changed/stale pending graphics revision here.
-          recheckProduct=stageCandidateQuality(value,savedProfile.quality)
+          recheckProduct=stageCandidateQuality(value,savedProfile.quality,savedProfile.resolution)
         }
       }
       statusKey=recheckDraft||recheckProduct||recheckInspection?'':inputKey();remember()
-      const controls:[string,string][]=[['eh-resolution',dlssPickerValue(value)==='dlss-sr'?'1440p':options.resolution],['eh-upscaler',dlssPickerValue(value)]]
+      const controls:[string,string][]=[['eh-resolution',dlssPickerValue(value)==='dlss-sr'?productResolution(value):options.resolution],['eh-upscaler',dlssPickerValue(value)]]
       for(const [id,v] of controls){const el=document.getElementById(id) as HTMLSelectElement|null;if(el)el.value=v}
     }else if(token===request)statusKey=''
   }catch(error){if(token===request&&chosen){if(key===inputKey()){
@@ -740,7 +748,7 @@ function productRenderScaleValue(s:EngineHookStatus|null):NativeProductQuality|'
   return candidateSelection?.quality??configuredNativeProduct(s)?.quality??''
 }
 function productRenderScaleOptions(s:EngineHookStatus|null):string{
-  const profiles=currentCandidateProfiles(s).filter(p=>p.frameGenerationModes.includes('off'))
+  const profiles=currentCandidateProfiles(s).filter(p=>p.resolution===productResolution(s)&&p.frameGenerationModes.includes('off'))
   const selected=productRenderScaleValue(s)
   const label=(q:NativeProductQuality)=>nativeProductQualityLabel(q)+(q==='quality-custom-77'?' (77% · '+t('Custom')+')':'')
   let html=''
@@ -753,7 +761,7 @@ function productRenderScaleOptions(s:EngineHookStatus|null):string{
 }
 function nativeRenderScaleAvailable(s:EngineHookStatus|null,dlss:boolean):boolean{
   if(!dlss)return options.upscaler==='fsr4'
-  return !!candidateProfileIdentity(s)&&currentCandidateProfiles(s).some(p=>p.frameGenerationModes.includes('off'))
+  return !!candidateProfileIdentity(s)&&currentCandidateProfiles(s).some(p=>p.resolution===productResolution(s)&&p.frameGenerationModes.includes('off'))
 }
 function syncNativeRenderScale(el:HTMLSelectElement,s:EngineHookStatus|null):void{
   const dlss=dlssPickerValue(s)==='dlss-sr'
@@ -775,7 +783,7 @@ export function nativeHome(showHeader=true):string{
   const upscalerPicker=dlssPickerValue(status)
   return '<section class="native-workspace">'+heading+'<div class="enginehook-grid">'+
     '<section class="lens native-card" data-native-card="graphics"><header><h2>'+tx(showHeader?'Quick settings':'Graphics')+'</h2><p>'+tx('Native configuration')+'</p></header>'+
-      '<label class="native-field" data-native-setting="display">'+tx('Resolution')+'<select id="eh-resolution">'+option('1440p','1440p (2560 × 1440)',options.resolution)+option('1080p','1080p (1920 × 1080)',options.resolution)+'</select></label>'+
+      '<label class="native-field" data-native-setting="display">'+tx('Resolution')+'<select id="eh-resolution">'+option('1440p','1440p (2560 × 1440)',options.resolution)+option('1080p','1080p (1920 × 1080)',options.resolution)+option('2160p','2160p (3840 × 2160)',options.resolution)+'</select></label>'+
       '<label class="native-field" id="eh-native-display-row" data-native-setting="display" data-native-config="display-mode" hidden>'+tx('Display mode')+'<select id="eh-native-display" aria-describedby="eh-native-shared-note">'+option('borderless','Borderless',options.nativeDisplayMode??'borderless')+option('windowed','Windowed',options.nativeDisplayMode??'borderless')+'</select></label>'+
       '<label class="native-field" id="eh-native-present-row" data-native-setting="display" data-native-config="present-mode" hidden>'+tx('VSync')+'<select id="eh-native-present" aria-describedby="eh-native-shared-note">'+option('','Unavailable',options.nativePresentMode??'')+option('tearing','Off',options.nativePresentMode??'')+option('vsync','On',options.nativePresentMode??'')+'</select></label>'+
       '<label class="native-field" id="eh-native-fps-row" data-native-setting="display" data-native-config="fps-cap" hidden>'+tx('FPS cap')+'<select id="eh-native-fps" aria-describedby="eh-native-shared-note">'+option('','Unavailable','')+option('auto','Auto','')+option('uncapped','Unlimited','')+
@@ -1087,7 +1095,7 @@ function mountNativeDraftControls():void{
       }
       const product=configuredNativeProduct(checked)
       const old=product&&key==='upscaler'?'NVIDIA DLSS Super Resolution':
-        nativeDraftValue(key,product&&key==='renderScale'?product.renderScale:product&&key==='resolution'?'1440p':options[key])
+        nativeDraftValue(key,product&&key==='renderScale'?product.renderScale:product&&key==='resolution'?product.resolution:options[key])
       return '<li>'+tx(NATIVE_DRAFT_FIELD_LABELS[key])+': '+esc(old)+' → '+esc(nativeDraftValue(key,draft.changes[key]))+'</li>'
     }).join('')
     if(!await confirmAction(t('Review previous settings'),'<ul>'+list+'</ul><p>'+tx('Changes apply on the next game launch.')+'</p>',t('Apply anyway')))return
@@ -1147,7 +1155,7 @@ function mountNativeCandidateControls():void{
   }
   if(fg)fg.onchange=()=>{
     if(!candidateSelection||!candidateProfileIdentity(status)||busy()||pending||statusKey!==inputKey()||!validCandidateSelection(status))return
-    const profile=currentCandidateProfiles(status).find(p=>p.quality===candidateSelection!.quality)
+    const profile=currentCandidateProfiles(status).find(p=>p.quality===candidateSelection!.quality&&p.resolution===candidateSelection!.resolution)
     if(!profile)return
     const mode:NativeProductFg=fg.value==='off'?defaultCandidateFg(profile,options.nativeDisplayMode):
       fg.value==='fsr3-sdk-default-2x'?'fsr3-sdk-default-2x':'off'
@@ -1174,7 +1182,7 @@ function updateNativeCandidateControls():void{
   const requested=dlssPickerValue(status)==='dlss-sr'
   if(product)product.hidden=!requested||!!status?.privateMenuReview
   const profiles=currentCandidateProfiles(status)
-  const selected=profiles.find(p=>p.quality===candidateSelection?.quality)
+  const selected=profiles.find(p=>p.quality===candidateSelection?.quality&&p.resolution===candidateSelection?.resolution)
   const extendedNote=document.getElementById('eh-candidate-extended-note')
   if(extendedNote)extendedNote.hidden=!scope||!profiles.some(p=>extendedNativeProductQuality(p.quality)&&p.frameGenerationModes.includes('off'))
   if(fg){
@@ -1251,12 +1259,13 @@ export function mountNativeHome():void{
   const changeResolution=async()=>{
     if(dlssPickerValue(status)!=='dlss-sr'){changeGraphics();return}
     const wanted=res.value as EngineHookOptions['resolution']
-    res.value='1440p'
-    if(wanted==='1440p'||busy()||pending||!status?.packageVerified||statusKey!==inputKey()||
+    const currentResolution=productResolution(status),q=productRenderScaleValue(status);res.value=currentResolution
+    if(wanted===currentResolution||busy()||pending||!status?.packageVerified||statusKey!==inputKey()||
       nativeDraftState==='conflict'||nativeDraftState==='unverified')return
+    if(q&&nativeResolution(wanted)&&stageCandidateQuality(status,q,wanted)){dlssRequested=true;remember();void refreshNative();views.updateChrome();return}
     const before=readinessFingerprint(),wasCandidate=candidateTest
     if(!await confirmAction(t('Change resolution'),'<p>'+
-      tx('This verified DLSS provider currently exposes 1440p output. To use another resolution now, switch to the stock upscaler. This does not change any saved settings until Play.')+'</p>'+
+      tx('This verified DLSS profile does not offer the selected output. To use another resolution now, switch to the stock upscaler. This does not change any saved settings until Play.')+'</p>'+
       (wasCandidate?'<p>'+tx('This leaves the isolated candidate test.')+'</p>':''),t('Use stock upscaler')))return
     if(busy()||pending||readinessFingerprint()!==before)return
     if(wasCandidate){
@@ -1378,7 +1387,10 @@ export function updateNativeCard():void{
   const dlssVisible=!privateReview&&dlssPickerValue(status)==='dlss-sr'
   if(ordinaryScaleRow){ordinaryScaleRow.hidden=fgRequested;if(ordinaryScaleRow.style)ordinaryScaleRow.style.display=fgRequested?'none':''}
   if(qualityRow){qualityRow.hidden=!fgRequested;if(qualityRow.style)qualityRow.style.display=fgRequested?'':'none'}
-  if(resolution&&!pending)resolution.value=(privateReview||fgRequested||dlssVisible)?'1440p':options.resolution
+  if(resolution&&!pending){
+    resolution.value=(privateReview||fgRequested)?'1440p':dlssVisible?productResolution(status):options.resolution
+    // Keep output choices selectable; the handler checks exact profiles before staging.
+  }
   // The independently verified private Off route is still Performance-only.
   // Show its real profile, not the unrelated persisted ordinary AMD settings.
   if(ordinaryScale&&!fgRequested)syncNativeRenderScale(ordinaryScale,status)
@@ -1525,7 +1537,7 @@ export async function preflightNative(action:EngineHookAction):Promise<NativeLau
     const id=nativeSettingsIdentity(status,options.root)
     if(!id||!validNativeRevision(queued.requestSha256)){setNotice(t('Queued Native DLSS request is unavailable.'),true);return null}
     const currentFg=candidateSelection?.frameGeneration??'off'
-    const target=currentCandidateProfiles(status).find(profile=>profile.quality===queued.quality)
+    const target=currentCandidateProfiles(status).find(profile=>profile.quality===queued.quality&&profile.resolution===productResolution(status))
     const offer=!!target?.frameGenerationModes.includes('off')&&(queued.valid||queued.canRevalidate)&&!dirtySettings&&!requested.applySettings&&!requested.nativeProviderTransition
     const currentFgOffered=currentFg==='off'||!!target?.frameGenerationModes.includes(currentFg)&&
       options.nativeDisplayMode!=='windowed'
@@ -1578,7 +1590,7 @@ export async function preflightNative(action:EngineHookAction):Promise<NativeLau
   else if(restartChoice&&queued&&restartChoice.frameGeneration){
     const id=candidateProfileIdentity(status)
     if(id)queuedRestartSelection={requestSha256:queued.requestSha256,scope:id.scope,mode:id.mode,
-      quality:queued.quality,frameGeneration:restartChoice.frameGeneration}
+      quality:queued.quality,resolution:productResolution(status),frameGeneration:restartChoice.frameGeneration}
   }
   return {fingerprint,options:requested}
 }

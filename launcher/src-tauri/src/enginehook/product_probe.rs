@@ -1,14 +1,15 @@
 //! Parser for an actual owned, pinned product capability probe. No
 //! serialized receipt can construct this token. Exit zero alone is insufficient.
-use super::product_graphics::ProductQuality;
+use super::{Resolution,product_graphics::ProductQuality};
 use anyhow::{Result, ensure, Context};
 use sha2::{Digest,Sha256};
 use std::collections::BTreeMap;
 
 #[derive(Clone,Debug,PartialEq,Eq)]
-pub(super) struct ProbeProof { quality:ProductQuality, adapter_key:String, luid:String, receipt_sha:String }
+pub(super) struct ProbeProof { quality:ProductQuality,resolution:Resolution, adapter_key:String, luid:String, receipt_sha:String }
 impl ProbeProof {
     pub(super) fn quality(&self)->ProductQuality{self.quality}
+    pub(super) fn resolution(&self)->Resolution{self.resolution}
     pub(super) fn adapter_key(&self)->&str{&self.adapter_key}
     pub(super) fn luid(&self)->&str{&self.luid}
     pub(super) fn receipt_sha(&self)->&str{&self.receipt_sha}
@@ -42,6 +43,9 @@ fn budget(row:&str,prefix:&str)->Result<()>{
 }
 pub(super) fn parse_owned_probe(quality:ProductQuality,success:bool,owned_remaining:u32,
     stdout:&[u8],stderr:&[u8])->Result<ProbeProof>{
+    parse_owned_probe_for(quality,Resolution::P1440,success,owned_remaining,stdout,stderr)
+}
+pub(super) fn parse_owned_probe_for(quality:ProductQuality,resolution:Resolution,success:bool,owned_remaining:u32,stdout:&[u8],stderr:&[u8])->Result<ProbeProof>{
     ensure!(success&&owned_remaining==0&&stdout.is_empty()&&stderr.len()<=64*1024,
         "Owned product capability probe failed, left children, or returned unexpected output");
     let text=std::str::from_utf8(stderr)?;let lines:Vec<_>=text.lines().collect();
@@ -72,22 +76,22 @@ pub(super) fn parse_owned_probe(quality:ProductQuality,success:bool,owned_remain
     let m=fields(mode,"REBORN_PUBLIC_DLSS_SR mode-settings ")?;
     let mv=|k:&str|m.get(k).map(String::as_str).unwrap_or("");
     let (name,mode_enum)=quality.actual_mode();let enum_value=mode_enum.to_string();
-    let (_,w,h)=quality.dimensions();let render=format!("{w}x{h}");
+    let (_,w,h)=quality.dimensions_for(resolution);let render=format!("{w}x{h}"); let (ow,oh)=resolution.dimensions(); let output=format!("{ow}x{oh}");
     ensure!(m.len()==9&&mv("mode")==name&&mv("enum")==enum_value.as_str()&&mv("render")==render
-        &&mv("output")=="2560x1440"&&mv("bounds_verified")=="1"&&mv("admitted")=="1",
+        &&mv("output")==output.as_str()&&mv("bounds_verified")=="1"&&mv("admitted")=="1",
         "Requested typed product SR mode was not admitted");
     let min=dim(mv("min")).context("Missing actual min size")?;let max=dim(mv("max")).context("Missing actual max size")?;
     let optimal=dim(mv("optimal")).context("Missing actual optimal size")?;
-    ensure!(quality!=ProductQuality::Dlaa||optimal==(2560,1440),"DLAA must report native optimal extent");
+    ensure!(quality!=ProductQuality::Dlaa||optimal==(ow,oh),"DLAA must report native optimal extent");
     ensure!(min.0<=w&&w<=max.0&&min.1<=h&&h<=max.1&&min.0<=optimal.0&&optimal.0<=max.0
         &&min.1<=optimal.1&&optimal.1<=max.1,"Actual provider render bounds differ");
     let (i6,result)=one(&lines,"CAPABILITY-PROBE result=")?;
-    ensure!(result==format!("CAPABILITY-PROBE result=0 context_present=1 flags=0x29 render={render} output=2560x1440 no_dispatch=1"),"Actual context result differs");
+    ensure!(result==format!("CAPABILITY-PROBE result=0 context_present=1 flags=0x29 render={render} output={output} no_dispatch=1"),"Actual context result differs");
     let (i7,outcome)=one(&lines,"CAPABILITY-PROBE admitted ")?;
     ensure!(outcome=="CAPABILITY-PROBE admitted provider_id=0x5245424f524e5301 destroy=0 handle_cleared=1 no_evaluation=1","Exact provider admission/cleanup not proved");
     let (i8,after)=one(&lines,"CAPABILITY-PROBE after-capability ")?;budget(after,"CAPABILITY-PROBE after-capability ")?;
     ensure!([i0,i1,i2,i3,i4,i5,i6,i7,i8].windows(2).all(|q|q[0]<q[1]),"Actual capability evidence sequence differs");
-    Ok(ProbeProof{quality,adapter_key:adapter.to_owned(),luid:luid.to_owned(),receipt_sha:format!("{:x}",Sha256::digest(stderr))})
+    Ok(ProbeProof{quality,resolution,adapter_key:adapter.to_owned(),luid:luid.to_owned(),receipt_sha:format!("{:x}",Sha256::digest(stderr))})
 }
 
 #[cfg(test)]
@@ -97,6 +101,17 @@ mod tests{
         let (name,mode)=quality.actual_mode();
         let (_,w,h)=quality.dimensions();
         format!("CAPABILITY-PROBE input=verbatim reported_verbatim=1 wrapper_volume=11111111 wrapper_index=0000000000000001 effect_volume=11111111 effect_index=0000000000000002 model_volume=11111111 model_index=0000000000000003 adapter=10de:2206 luid=0000000000000001\nCAPABILITY-PROBE before-device video_usage=0 budget=1000000000\nREBORN_PUBLIC_DLSS_SR sdk-path-normalized mapped_verbatim=1 sdk_verbatim=0 verified_file_ids=4\nREBORN_PUBLIC_DLSS_SR sdk-path-form feature_verbatim=0 data_verbatim=0 model_file_verified=1 data_directory_verified=1\nREBORN_PUBLIC_DLSS_SR capability-values reads_ok=1 available=1 needs_driver=0 init_result=0x00000001 expected_success=0x00000001\nREBORN_PUBLIC_DLSS_SR mode-settings mode={name} enum={mode} render={w}x{h} output=2560x1440 optimal={w}x{h} min=1280x720 max=2560x1440 bounds_verified=1 admitted=1\nCAPABILITY-PROBE result=0 context_present=1 flags=0x29 render={w}x{h} output=2560x1440 no_dispatch=1\nCAPABILITY-PROBE admitted provider_id=0x5245424f524e5301 destroy=0 handle_cleared=1 no_evaluation=1\nCAPABILITY-PROBE after-capability video_usage=1000 budget=1000000000\n")
+    }
+    #[test]fn exact_output_extent_is_part_of_probe_identity(){
+        let q=ProductQuality::Performance;
+        let old=fixture(q);
+        let hd=old.replace("1280x720","960x540").replace("2560x1440","1920x1080");
+        let uhd=old.replace("2560x1440","3840x2160").replace("1280x720","1920x1080");
+        assert!(parse_owned_probe_for(q,Resolution::P1080,true,0,b"",hd.as_bytes()).is_ok());
+        assert!(parse_owned_probe_for(q,Resolution::P2160,true,0,b"",uhd.as_bytes()).is_ok());
+        assert!(parse_owned_probe_for(q,Resolution::P1440,true,0,b"",hd.as_bytes()).is_err());
+        assert!(parse_owned_probe_for(q,Resolution::P1080,true,0,b"",old.as_bytes()).is_err());
+        assert!(parse_owned_probe_for(q,Resolution::P2160,true,0,b"",hd.as_bytes()).is_err());
     }
     #[test]fn strict_owned_probe_parser_accepts_only_requested_mode_and_owned_exit(){
         for q in [ProductQuality::Performance,ProductQuality::Balanced,ProductQuality::Quality,ProductQuality::QualityCustom77,ProductQuality::Dlaa]{
@@ -121,13 +136,15 @@ mod tests{
 /// Actual owned local probe before ordinary product Play. The 45-second
 /// cutoff is solely for this capability subprocess, never user gameplay.
 #[cfg(windows)]
-pub(super) fn run_owned(exe:std::path::PathBuf,stage:&std::path::Path,quality:ProductQuality,
+pub(super) fn run_owned(exe:std::path::PathBuf,stage:&std::path::Path,quality:ProductQuality,resolution:Resolution,extent_probe:bool,
     installation:&mut crate::instance::Installation,mut cancelled:impl FnMut()->Result<()>)->Result<ProbeProof>{
     use std::{io::Read,thread,time::{Duration,Instant},process::Command};
     let mode=quality.wire_mode();
     let mut cmd=Command::new(&exe);
     cmd.current_dir(exe.parent().context("Product probe directory missing")?)
         .args(["--native-product-capability",mode]).arg(stage);
+    if extent_probe {let (w,h)=resolution.dimensions();cmd.arg(w.to_string()).arg(h.to_string());}
+    else {ensure!(resolution==Resolution::P1440,"Legacy product probe only authorizes 1440p");}
     for (key,_) in std::env::vars_os(){
         let upper=key.to_string_lossy().to_ascii_uppercase();
         if ["ENGINEHOOK_","REBORN_","VISE_","NGX_","NVSDK_","DLSS_","FFX_","D3D12_","DXVK_"]
@@ -167,5 +184,5 @@ pub(super) fn run_owned(exe:std::path::PathBuf,stage:&std::path::Path,quality:Pr
     let stdout=out.join().map_err(|_|anyhow::anyhow!("Probe stdout reader failed"))??;
     let stderr=err.join().map_err(|_|anyhow::anyhow!("Probe stderr reader failed"))??;
     let status=result?;
-    parse_owned_probe(quality,status.success(),0,&stdout,&stderr)
+    parse_owned_probe_for(quality,resolution,status.success(),0,&stdout,&stderr)
 }

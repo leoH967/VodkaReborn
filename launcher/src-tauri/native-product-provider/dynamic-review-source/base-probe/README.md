@@ -1,0 +1,2 @@
+# Product capability probe source
+Build the authored C++17 source and policy with MSVC x64, /nologo /std:c++17 /EHsc /MD /O2 and exact legitimately locally acquired AMD FidelityFX api/include and upscalers/include paths; link d3d12.lib dxgi.lib. Output native-product-capability.exe. It identifies an actual adapter and selected local provider capability for Performance/Balanced/Quality; do not infer game compatibility or provider approval from exit code. No SDK or binary distributed.

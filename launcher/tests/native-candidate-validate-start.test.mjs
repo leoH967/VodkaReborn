@@ -19,7 +19,7 @@ test('Native candidate consent, exact typed profiles and Validate & Start are is
     establish(next,dirty=false){status=next;dirtySettings=dirty;statusKey=inputKey()},
     enter(){candidateBase={...options};candidateTest=true;statusKey=inputKey()},leave(){endCandidateTest()},archive(p){candidateArchive=p;statusKey=inputKey()},
     inspected(profiles,extended){candidateProfilesView={...candidateProfileIdentity(status),profiles:exactCandidateProfiles(profiles,extended)}},
-    select(q,fg){candidateSelection={upscaler:'dlss-sr',quality:q,frameGeneration:fg};candidateGraphicsRevision=configuredNativeProduct(status)?.quality===q?null:nativeSettingsIdentity(status,options.root);dirtySettings=!!candidateGraphicsRevision;statusKey=inputKey()},
+    select(q,fg){candidateSelection={upscaler:'dlss-sr',quality:q,resolution:'1440p',frameGeneration:fg};candidateGraphicsRevision=configuredNativeProduct(status)?.quality===q?null:nativeSettingsIdentity(status,options.root);dirtySettings=!!candidateGraphicsRevision;statusKey=inputKey()},
     setOpt(k,v){options[k]=v;statusKey=inputKey()}, opts(){return options}, current(){return {candidateTest,candidateArchive,candidateSelection,candidateGraphicsRevision}},
     setRevision(next){status=next;statusKey=inputKey()}})`),context)
   const rev='a'.repeat(64),scope='b'.repeat(64)
@@ -39,6 +39,12 @@ test('Native candidate consent, exact typed profiles and Validate & Start are is
   assert.equal(api.configuredNativeProduct({...customReadback,nativeProductConfiguredQuality:'dlaa',observedSettings:{...customReadback.observedSettings,renderScale:100}}).renderScale,100)
   assert.equal(api.exactCandidateProfiles(profiles).length,3);assert.equal(api.exactCandidateProfiles([{...B,renderHeight:848}]).length,0);assert.equal(api.exactCandidateProfiles([{...P,frameGenerationModes:['dlss-2x']}]).length,0);assert.equal(api.exactCandidateProfiles([P,P]).length,0)
   assert.equal(api.exactCandidateProfiles(extendedProfiles).length,3,'no extended provider proof preserves original P/B/Q only');assert.equal(api.exactCandidateProfiles(extendedProfiles,extendedProvider).length,5);assert.equal(api.exactCandidateProfiles(extendedProfiles,{...extendedProvider,state:'refused'}).length,3);assert.equal(api.exactCandidateProfiles(extendedProfiles,{...extendedProvider,srFilesVerified:false}).length,3);assert.equal(api.exactCandidateProfiles([U],{...extendedProvider,fgFilesVerified:false})[0].frameGenerationModes.join(','),'off');assert.equal(api.exactCandidateProfiles([{...U,quality:'ultra-quality'}],extendedProvider).length,0);assert.equal(api.exactCandidateProfiles([{...U,renderWidth:1971}],extendedProvider).length,0);assert.equal(api.exactCandidateProfiles([{...AA,renderWidth:2559}],extendedProvider).length,0)
+  const p1080={...P,resolution:'1080p',renderWidth:960,renderHeight:540,outputWidth:1920,outputHeight:1080}
+  const p2160={...P,resolution:'2160p',renderWidth:1920,renderHeight:1080,outputWidth:3840,outputHeight:2160}
+  assert.equal(api.exactCandidateProfiles([P,p1080,p2160]).length,3)
+  assert.equal(api.exactCandidateProfiles([{...p1080,outputWidth:2560}]).length,0)
+  assert.equal(api.exactCandidateProfiles([{...p2160,renderWidth:1280}]).length,0)
+  assert.equal(api.exactCandidateProfiles([{...p1080,resolution:'1440p'}]).length,0)
   api.select('quality','off');assert.equal(api.validCandidateSelection(st),false);assert.equal(api.nativeReady(),false);assert.equal(await api.preflightNative('play'),null)
   api.inspected(profiles);api.select('quality','fsr3-sdk-default-2x');assert.equal(api.validCandidateSelection(st),true);assert.equal(api.nativeReady(),true)
   const launch=await api.preflightNative('play')
