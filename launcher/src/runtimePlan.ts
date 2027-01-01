@@ -60,7 +60,7 @@ interface Selection {
 export function runtimePlan(packages: Package[], gpu: Hardware | undefined, selected: Selection, agility = true, preload = false) {
   if (!agility) packages = packages.filter(pkg => pkg.id !== 'agility')
   const target = vendor(gpu)
-  const rtx = target === 'nvidia'
+  const rtx = target === 'nvidia' && (!preload || !/\bgtx\b/i.test(gpu?.gpu ?? ''))
   const automatic = rtx ? 'dlss' : 'fsr'
   const provider = (value: string) =>
     value === 'default' || (!rtx && value === 'dlss') ? automatic : value

@@ -944,7 +944,7 @@ pub(crate) fn classic_preload_ids(hardware: &crate::hardware::Hardware, launch: 
         ids.extend(["fsr", "xess"]);
     }
     let arch = hardware.arch.as_str();
-    if hardware.vendor_id == Some(0x10de) && matches!(arch, "turing" | "ampere" | "ada" | "blackwell") {
+    if hardware.vendor_id == Some(0x10de) && !hardware.gpu.as_deref().is_some_and(|name| name.to_ascii_lowercase().contains("gtx")) && matches!(arch, "turing" | "ampere" | "ada" | "blackwell") {
         ids.extend(["dlss", "dlss-rr", "dlss-latewarp", "streamline"]);
         if arch == "blackwell" {
             ids.push("dlss-nr");

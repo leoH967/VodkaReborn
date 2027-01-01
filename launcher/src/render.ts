@@ -149,14 +149,14 @@ function isIntelGpu(): boolean {
   return vendor(state.hardware) === 'intel'
 }
 
-function selectedRuntimes() {
+function selectedRuntimes(preload = true) {
   return runtimePlan(state.packages, state.hardware, {
     upscaler: settingValue('upscaler'), generator: settingValue('frame_generator'),
     generation: settingValue('frame_generation'), rr: settingValue('ray_reconstruction'),
     int8: state.config.launch.dlssInt8 !== 'off', unlocker: state.config.launch.useMfgUnlocker,
     customUnlocker: !!state.config.launch.mfgUnlocker,
     frameWarp: settingValue('frame_warp'), neuralRendering: settingValue('neural_rendering'),
-  }, state.boot?.platform?.agility, true)
+  }, state.boot?.platform?.agility, preload)
 }
 
 function frameGenerationOptions(): SegmentedOption[] {
