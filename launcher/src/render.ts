@@ -155,8 +155,8 @@ function selectedRuntimes() {
     generation: settingValue('frame_generation'), rr: settingValue('ray_reconstruction'),
     int8: state.config.launch.dlssInt8 !== 'off', unlocker: state.config.launch.useMfgUnlocker,
     customUnlocker: !!state.config.launch.mfgUnlocker,
-    frameWarp: settingValue('frame_warp'),
-  }, state.boot?.platform?.agility)
+    frameWarp: settingValue('frame_warp'), neuralRendering: settingValue('neural_rendering'),
+  }, state.boot?.platform?.agility, true)
 }
 
 function frameGenerationOptions(): SegmentedOption[] {

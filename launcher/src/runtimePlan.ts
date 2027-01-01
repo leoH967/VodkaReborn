@@ -53,9 +53,11 @@ interface Selection {
   /** The player points to an unlocker DLL of their own. */
   customUnlocker?: boolean
   frameWarp?: string
+  /** Explicit experimental NR setting (unsigned compatibility DLL requires opt-in). */
+  neuralRendering?: string
 }
 
-export function runtimePlan(packages: Package[], gpu: Hardware | undefined, selected: Selection, agility = true) {
+export function runtimePlan(packages: Package[], gpu: Hardware | undefined, selected: Selection, agility = true, preload = false) {
   if (!agility) packages = packages.filter(pkg => pkg.id !== 'agility')
   const target = vendor(gpu)
   const rtx = target === 'nvidia'
@@ -68,7 +70,7 @@ export function runtimePlan(packages: Package[], gpu: Hardware | undefined, sele
   if (up !== 'off') wanted.add(up)
   if (up === 'dlss') {
     if (selected.rr === 'on') wanted.add('dlss-rr')
-    if (selected.int8) wanted.add('dlss-int8')
+    if (selected.int8 && (!preload || ['turing', 'rtx20', 'ampere', 'rtx30'].includes(gpu?.arch ?? ''))) wanted.add('dlss-int8')
   }
   const fgActive = !['default', 'off'].includes(selected.generation)
   // A saved Frame Warp preference survives switching to an incompatible generator or disabling upscaling.
@@ -85,6 +87,23 @@ export function runtimePlan(packages: Package[], gpu: Hardware | undefined, sele
   if (hook === 'unlocker' && selected.unlocker) {
     wanted.add('streamline')
     if (!selected.customUnlocker) wanted.add('mfg')
+  }
+  // Install the supported stack before launch, not only the settings selected
+  // today: users can switch providers in-game without discovering missing DLLs.
+  if (preload && target !== 'unknown') {
+    wanted.add('fsr').add('xess')
+  }
+  const arch = gpu?.arch
+  const compatibleRtx = ['turing', 'rtx20', 'ampere', 'rtx30', 'ada', 'rtx40', 'blackwell', 'rtx50'].includes(arch ?? '')
+  if (preload && rtx && compatibleRtx) {
+    wanted.add('dlss').add('dlss-rr').add('dlss-latewarp').add('streamline')
+    if (['blackwell', 'rtx50'].includes(arch ?? '')) wanted.add('dlss-nr')
+    // The unsigned compatibility build must remain behind the explicit NR
+    // setting (the existing setting describes the unsigned openNR DLL).
+    else if (selected.neuralRendering === 'on') wanted.add('dlss-nr-compat')
+    if (['ampere', 'rtx30', 'turing', 'rtx20'].includes(arch ?? '') && selected.int8) wanted.add('dlss-int8')
+    if (['ampere', 'rtx30', 'turing', 'rtx20', 'ada', 'rtx40'].includes(arch ?? '') &&
+        selected.unlocker && !selected.customUnlocker) wanted.add('mfg')
   }
   const recommended = packages.filter(pkg => wanted.has(pkg.id))
   const optional = packages.filter(pkg => !wanted.has(pkg.id))

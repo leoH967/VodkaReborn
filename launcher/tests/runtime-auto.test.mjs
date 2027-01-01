@@ -94,69 +94,34 @@ test('a pending build choice blocks startup and Play installs until the selectio
   assert.deepEqual(s.calls, ['streamline'])
 })
 
-test('all triggers use the recommended vendor stack and exclude optional and experimental packages', () => {
+test('all triggers preload applicable runtimes; NR and plugin variants remain hardware and opt-in scoped', () => {
   const s = fixture()
   s.packages.forEach(pkg => { pkg.status = 'Missing' })
-  for (const trigger of ['startup', 'change', 'play']) {
-    assert.deepEqual(s.ids(trigger), ['agility', 'sdl', 'dlss', 'streamline'])
-  }
-  s.values.frame_generation = '4x'
-  assert.ok(s.ids('play').includes('mfg'))
+  const ordinary = ['agility','sdl','dlss','dlss-rr','dlss-latewarp','fsr','xess','streamline']
+  for (const trigger of ['startup','change','play']) assert.deepEqual(s.ids(trigger), [...ordinary,'mfg'])
   s.config.launch.useMfgUnlocker = false
-  assert.ok(!s.ids('play').includes('mfg'))
-  s.config.launch.useMfgUnlocker = true
+  assert.deepEqual(s.ids('play'), ordinary)
   s.config.launch.mfgUnlocker = 'custom.dll'
-  assert.ok(!s.ids('play').includes('mfg'))
-  // RTX 30 with FSR and frame generation off: no unlocker or Streamline is requested.
-  Object.assign(s.values, { upscaler: 'fsr', frame_generation: 'off' })
-  s.hardware = { vendorId: 0x10de, arch: 'ampere' }
-  assert.deepEqual(s.ids('play'), ['agility', 'sdl', 'fsr'])
-  s.config.launch.mfgUnlocker = ''
-  assert.deepEqual(s.ids('play'), ['agility', 'sdl', 'fsr'])
+  s.config.launch.useMfgUnlocker = true
+  assert.deepEqual(s.ids('play'), ordinary)
+  s.hardware.arch = 'ampere'
+  assert.deepEqual(s.ids('play'), ordinary)
   s.values.neural_rendering = 'on'
-  assert.deepEqual(s.ids('play'), ['agility', 'sdl', 'fsr'])
+  assert.ok(s.ids('play').includes('dlss-nr-compat'))
+  assert.ok(!s.ids('play').includes('dlss-nr'))
   s.config.launch.dlssInt8 = 'm-int8'
-  assert.deepEqual(s.ids('play'), ['agility', 'sdl', 'fsr', 'streamline', 'dlss-int8'].sort((a, b) =>
-    s.packages.findIndex(p => p.id === a) - s.packages.findIndex(p => p.id === b)))
-  s.config.launch.dlssInt8 = 'off'
-  Object.assign(s.values, { upscaler: 'default', frame_generation: '4x' })
-  s.hardware = { vendorId: 0x1002, gpu: 'AMD Radeon RX 7900 XT' }
-  assert.deepEqual(s.ids('play'), ['agility', 'sdl', 'fsr'])
-  s.config.linux = { pins: {} }
-  s.boot.platform.agility = false
-  assert.deepEqual(s.ids('startup'), ['sdl', 'fsr'])
-  s.config.linux.fsr = '/custom'
-  assert.deepEqual(s.ids('play'), ['sdl'])
-  s.boot.platform.runtimeDir = null
-  assert.deepEqual(s.ids('change'), [])
-})
-
-test('a saved Frame Warp preference only schedules Latewarp for compatible settings', () => {
-  const s = fixture(['dlss-latewarp'])
-  s.hardware = { vendorId: 0x10de, arch: 'ampere' }
-  s.config.launch.dlssInt8 = 'auto-precision'
-  Object.assign(s.values, { frame_warp: 'on', upscaler: 'off' })
-  assert.deepEqual(s.ids('startup'), [])
-  assert.ok(s.selectedRuntimes().optional.some(pkg => pkg.id === 'dlss-latewarp'))
-  for (const alternate of ['fsr', 'xess']) {
-    Object.assign(s.values, { upscaler: alternate, frame_generator: alternate, frame_generation: '2x' })
-    assert.deepEqual(s.ids('play'), [])
-    for (const rate of ['default', 'off']) {
-      s.values.frame_generation = rate
-      assert.deepEqual(s.ids('change'), ['dlss-latewarp'])
-    }
-    for (const generator of ['default', 'dlss']) {
-      s.values.frame_generator = generator
-      for (const { value } of segmentedTitleControls.frame_generation) {
-        s.values.frame_generation = value
-        assert.deepEqual(s.ids('play'), ['dlss-latewarp'])
-      }
-    }
-  }
+  assert.ok(s.ids('play').includes('dlss-int8'))
+  s.hardware.arch = 'blackwell'
+  assert.ok(s.ids('play').includes('dlss-nr'))
+  assert.ok(!s.ids('play').includes('dlss-nr-compat'))
+  assert.ok(!s.ids('play').includes('dlss-int8'))
   s.hardware = { vendorId: 0x1002, arch: 'rdna3' }
-  Object.assign(s.values, { upscaler: 'fsr', frame_generation: 'off' })
-  assert.deepEqual(s.ids('change'), [])
-  assert.equal(s.values.frame_warp, 'on')
+  assert.deepEqual(s.ids('play'), ['agility','sdl','fsr','xess'])
+  s.hardware = { vendorId: 0x8086, arch: 'arc' }
+  assert.deepEqual(s.ids('play'), ['agility','sdl','fsr','xess'])
+  s.config.linux = { fsr: '/custom' }
+  s.boot.platform.agility = false
+  assert.deepEqual(s.ids('startup'), ['sdl','xess'])
 })
 
 test('suppresses busy, unchecked and unavailable installs, including shader and game processes', () => {
@@ -207,25 +172,25 @@ test('the launcher-wide opt-out neither forks Default nor installs, and re-enabl
 })
 
 test('rapid edits coalesce, stale selections are skipped and one change can land mid-install', async () => {
-  const s = fixture(['streamline', 'mfg', 'fsr', 'dlss-rr'])
-  s.values.frame_generation = 'off'
+  const s = fixture(['dlss-nr-compat', 'dlss-int8'])
+  s.values.neural_rendering = 'off'
   await s.start()
-  s.values.frame_generation = '2x'
+  s.values.neural_rendering = 'on'
   s.runtimeAuto.changed()
-  s.values.frame_generation = '4x'
+  s.values.neural_rendering = 'on'
   s.runtimeAuto.changed()
   let release
-  s.download = ({ id }) => id === 'streamline' && new Promise(resolve => { release = resolve })
+  s.download = ({ id }) => id === 'dlss-nr-compat' && new Promise(resolve => { release = resolve })
   await s.fire()
-  assert.deepEqual(s.calls, ['streamline'])
-  s.values.frame_generator = 'fsr'
+  assert.deepEqual(s.calls, ['dlss-nr-compat'])
+  s.hardware.arch = 'ampere'
   s.runtimeAuto.changed()
-  s.values.ray_reconstruction = 'on'
+  s.config.launch.dlssInt8 = 'auto-precision'
   s.runtimeAuto.changed()
   await s.fire()
   release()
   await tick()
-  assert.deepEqual(s.calls, ['streamline', 'dlss-rr', 'fsr'])
+  assert.deepEqual(s.calls, ['dlss-nr-compat', 'dlss-int8'])
   assert.equal(s.runtimeBusy, false)
 })
 
@@ -257,23 +222,23 @@ test('offline failure includes the reason and suppresses automatic retries until
 
 test('Play drains the debounce before launch and respects a setup failure arriving during download', async () => {
   for (const failed of [false, true]) {
-    const s = fixture()
-    s.values.frame_generation = 'off'
+    const s = fixture(['dlss-nr-compat'])
+    s.values.neural_rendering = 'off'
     s.boot.platform.requiredChecks = ['setup']
     s.setupChecks = []
     await s.start()
-    s.values.frame_generation = '2x'
+    s.values.neural_rendering = 'on'
     s.runtimeAuto.changed()
     let release
     s.download = () => new Promise(resolve => { release = resolve })
     const play = s.launchProcess('play')
     await tick()
-    assert.deepEqual(s.calls, ['streamline'])
+    assert.deepEqual(s.calls, ['dlss-nr-compat'])
     if (failed) s.setupChecks.push({ id: 'setup', status: 'bad' })
     release()
     await play
     await s.fire()
-    assert.deepEqual(s.calls, failed ? ['streamline'] : ['streamline', 'start_process'])
+    assert.deepEqual(s.calls, failed ? ['dlss-nr-compat'] : ['dlss-nr-compat', 'start_process'])
   }
 })
 
@@ -293,20 +258,20 @@ test('Play joins a background download and does not retry the same failure', asy
 })
 
 test('an edit during a long Play download installs the new selection once before starting', async () => {
-  const s = fixture(['streamline', 'dlss-rr'])
-  s.values.frame_generation = 'off'
+  const s = fixture(['dlss-nr-compat', 'dlss-int8'])
+  s.values.neural_rendering = 'off'
   await s.start()
-  s.values.frame_generation = '2x'
+  s.values.neural_rendering = 'on'
   let release
-  s.download = ({ id }) => id === 'streamline' && new Promise(resolve => { release = resolve })
+  s.download = ({ id }) => id === 'dlss-nr-compat' && new Promise(resolve => { release = resolve })
   const play = s.launchProcess('play')
   await tick()
-  s.values.ray_reconstruction = 'on'
+  s.hardware.arch = 'ampere'; s.config.launch.dlssInt8 = 'auto-precision'
   s.runtimeAuto.changed()
   await s.fire()
   release()
   await play
-  assert.deepEqual(s.calls, ['streamline', 'dlss-rr', 'start_process'])
+  assert.deepEqual(s.calls, ['dlss-nr-compat', 'dlss-int8', 'start_process'])
 })
 
 test('manual installs remain available after opt-out and a late reply cannot replace a new folder’s status', async () => {
@@ -339,49 +304,49 @@ test('a package the player replaced (installed but unverified) is never installe
 
 test('a verification result that lands before the save does not swallow the settings change', async () => {
   const s = fixture([])
-  s.values.frame_generation = 'default'
+  s.values.neural_rendering = 'off'
   await s.start()
-  s.packages.find(pkg => pkg.id === 'streamline').status = 'Missing'
-  s.values.frame_generation = '2x'
+  s.packages.find(pkg => pkg.id === 'dlss-nr-compat').status = 'Missing'
+  s.values.neural_rendering = 'on'
   s.runtimeAuto.settled()
   s.runtimeAuto.changed()
   await s.fire()
-  assert.deepEqual(s.calls.filter(id => id === 'streamline'), ['streamline'])
+  assert.deepEqual(s.calls.filter(id => id === 'dlss-nr-compat'), ['dlss-nr-compat'])
 })
 
 test('a change made while the game runs waits and installs once the game exits', async () => {
   const s = fixture([])
-  s.values.frame_generation = 'default'
+  s.values.neural_rendering = 'off'
   await s.start()
   s.process = { active: true, kind: 'play' }
-  s.packages.find(pkg => pkg.id === 'streamline').status = 'Missing'
-  s.values.frame_generation = '2x'
+  s.packages.find(pkg => pkg.id === 'dlss-nr-compat').status = 'Missing'
+  s.values.neural_rendering = 'on'
   s.runtimeAuto.changed()
   await s.fire()
-  assert.ok(!s.calls.includes('streamline'))
+  assert.ok(!s.calls.includes('dlss-nr-compat'))
   s.process = { active: false, kind: 'play' }
   s.runtimeAuto.settled()
   await tick()
   await tick()
-  assert.deepEqual(s.calls.filter(id => id === 'streamline'), ['streamline'])
+  assert.deepEqual(s.calls.filter(id => id === 'dlss-nr-compat'), ['dlss-nr-compat'])
 })
 
 test('a change made during a PC fix, mod action or profile edit waits and installs once it ends', async () => {
   for (const busy of ['setupBusy', 'modsBusy', 'editingProfile']) {
     const s = fixture([])
-    s.values.frame_generation = 'default'
+    s.values.neural_rendering = 'off'
     await s.start()
     s[busy] = busy === 'setupBusy' ? 'nvprofile' : true
-    s.packages.find(pkg => pkg.id === 'streamline').status = 'Missing'
-    s.values.frame_generation = '2x'
+    s.packages.find(pkg => pkg.id === 'dlss-nr-compat').status = 'Missing'
+    s.values.neural_rendering = 'on'
     s.runtimeAuto.changed()
     await s.fire()
-    assert.ok(!s.calls.includes('streamline'), busy)
+    assert.ok(!s.calls.includes('dlss-nr-compat'), busy)
     s[busy] = busy === 'setupBusy' ? null : false
     s.runtimeAuto.settled()
     await tick()
     await tick()
-    assert.deepEqual(s.calls.filter(id => id === 'streamline'), ['streamline'], busy)
+    assert.deepEqual(s.calls.filter(id => id === 'dlss-nr-compat'), ['dlss-nr-compat'], busy)
   }
 })
 

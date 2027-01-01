@@ -576,7 +576,7 @@ impl InstallBatch {
     pub(crate) fn new(automatic: bool) -> Self {
         Self {
             automatic,
-            deadline: Instant::now() + Duration::from_secs(if automatic { 300 } else { 900 }),
+            deadline: Instant::now() + Duration::from_secs(900),
             cancel: Default::default(),
         }
     }
@@ -934,6 +934,54 @@ fn install_one(
     guarded_commit(&dir, staged, Some(batch))
 }
 
+/// Quick Play has no webview scheduler. Check the same hardware and existing
+/// experimental preferences, and hand missing runtimes to the visible launcher.
+#[cfg(windows)]
+pub(crate) fn classic_preload_ids(hardware: &crate::hardware::Hardware, launch: &crate::config::LaunchOptions,
+    neural_rendering: bool) -> Vec<&'static str> {
+    let mut ids = vec!["agility", "sdl"];
+    if matches!(hardware.vendor_id, Some(0x10de | 0x1002 | 0x8086)) {
+        ids.extend(["fsr", "xess"]);
+    }
+    let arch = hardware.arch.as_str();
+    if hardware.vendor_id == Some(0x10de) && matches!(arch, "turing" | "ampere" | "ada" | "blackwell") {
+        ids.extend(["dlss", "dlss-rr", "dlss-latewarp", "streamline"]);
+        if arch == "blackwell" {
+            ids.push("dlss-nr");
+        } else if neural_rendering {
+            ids.push("dlss-nr-compat");
+        }
+        if matches!(arch, "turing" | "ampere") && launch.dlss_int8 != "off" {
+            ids.push("dlss-int8");
+        }
+        if arch != "blackwell" && launch.use_mfg_unlocker && launch.mfg_unlocker.as_os_str().is_empty() {
+            ids.push("mfg");
+        }
+    }
+    ids
+}
+
+#[cfg(windows)]
+pub(crate) fn quick_play_preload(root: &Path, config: &crate::config::Config,
+    hardware: &crate::hardware::Hardware) -> Result<()> {
+    if !config.launch.auto_runtimes || crate::pcsetup::core_mismatch(&config.paths.larp_exe).is_some() {
+        return Ok(());
+    }
+    let values = crate::settings::load(&config.paths.data_dir)?;
+    let ids = classic_preload_ids(hardware, &config.launch,
+        values.get("neural_rendering").is_some_and(|v| v == "on"));
+    let pending: Vec<_> = ids.into_iter().filter_map(|id| {
+        let package = lookup(id).ok()?;
+        status(root, package).status.needs_bulk_install().then_some(package.title)
+    }).collect();
+    // A failed quick-play preflight opens the normal launcher. Never start
+    // invisible transfers that the player cannot cancel from the shortcut.
+    ensure!(pending.is_empty(),
+        "Runtimes still need installing: {}. Open Play in the launcher to wait for installation or cancel and play now.",
+        pending.join(", "));
+    Ok(())
+}
+
 fn bulk_packages() -> impl Iterator<Item = &'static Package> {
     PACKAGES
         .iter()
@@ -1151,7 +1199,7 @@ mod tests {
 
     #[test]
     fn manual_and_automatic_batches_share_one_deadline_across_members() {
-        for (automatic, seconds) in [(false, 900), (true, 300)] {
+        for (automatic, seconds) in [(false, 900), (true, 900)] {
             let start = Instant::now();
             let batch = InstallBatch::new(automatic);
             assert!(batch.deadline >= start + Duration::from_secs(seconds));

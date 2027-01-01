@@ -236,6 +236,12 @@ impl Runner {
         let mut config = config;
         let ctx = LaunchContext::new(&mut config, kind)?;
         let root = runtime_dir(&config.paths.larp_exe)?;
+        #[cfg(windows)]
+        if quick_play && kind == Kind::Play {
+            self.check_cancelled()?;
+            crate::runtimes::quick_play_preload(&root, &config, &crate::hardware::detect())?;
+            self.check_cancelled()?;
+        }
         let launcher = crate::shortcut::launcher_path(&app)?;
         let installation = crate::instance::lock_runner(&app, &root, &launcher)?;
         let hardware = crate::hardware::detect();
