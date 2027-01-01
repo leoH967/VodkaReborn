@@ -21,7 +21,7 @@ type NativeProductFg='off'|'fsr3-sdk-default-2x'|'fsr3-sdk-default-2x-ready-off'
 type NativeProductScope='production'|'candidate'
 interface ProductProfileIdentity {root:string;scope:string;commit:string;mode:NativeProductScope}
 interface NativeProductGraphics {upscaler:'dlss-sr';quality:NativeProductQuality;resolution:NativeResolution;frameGeneration:NativeProductFg}
-interface NativeProductProfile {upscaler:'dlss-sr';quality:NativeProductQuality;resolution:NativeResolution;outputWidth:number;outputHeight:number;renderWidth:number;renderHeight:number;renderScalePercent:NativeProductScale;frameGenerationModes:NativeProductFg[]}
+interface NativeProductProfile {upscaler:'dlss-sr';quality:NativeProductQuality;resolution:NativeResolution;outputWidth:number;outputHeight:number;renderWidth:number;renderHeight:number;renderScalePercent:NativeProductScale;frameGenerationModes:NativeProductFg[];evidencePolicy?:'family-title-current-probe'}
 interface NativeProductLocalStatus {state:string;detail:string;srFilesVerified:boolean;fgFilesVerified:boolean;gpuCapabilityVerified:boolean;productApproved:boolean;aliasNeedsApply?:boolean}
 type NativeConsoleProfile='series-s'|'series-x'|'ps5'|'ps5-pro'
 type NativeGraphicsPreset='title'|'low'|'medium'|'high'|'ultra'
@@ -174,9 +174,10 @@ function configuredNativeProduct(s:EngineHookStatus|null):{quality:NativeProduct
   if(!nativeResolution(observed?.resolution))return null
   const resolution=observed.resolution,tuple=nativeProductTuple(quality,resolution)
   if(!quality||!tuple||observed?.upscaler!=='dlss-sr'||observed.renderScale!==tuple[0])return null
-  // The extended provider is strictly candidate-only and never promotes a
-  // saved alias into an ordinary release capability.
-  if(extendedNativeProductQuality(quality)&&(!candidateTest||!s.nativeCandidateTestScope))return null
+  // A saved provider alias is readback, not authority; it triggers exact
+  // scoped inspection and a fresh owned probe before any Play. Never read
+  // a candidate copy as if it were an ordinary installed profile.
+  if(extendedNativeProductQuality(quality)&&candidateTest!==(s.nativeCandidateTestScope===true))return null
   return {quality,renderScale:tuple[0],resolution}
 }
 function explicitStockTransition(s:EngineHookStatus|null,d:NativePendingDraft|null,active:NativeDraftState):boolean{
@@ -347,10 +348,12 @@ function sameProductProfileScope(a:ProductProfileIdentity,b:ProductProfileIdenti
 }
 function productProfilesForScope(profiles:NativeProductProfile[],mode:NativeProductScope):NativeProductProfile[]{
   if(mode==='candidate')return profiles
-  // Ordinary release selection is Base P/B/Q and explicit FG only.
-  // Keep extended, standby and private diagnostics independently gated.
-  return profiles.filter(p=>!extendedNativeProductQuality(p.quality)&&p.frameGenerationModes.includes('off'))
-    .map(p=>({...p,frameGenerationModes:p.frameGenerationModes.filter(m=>m==='off'||m==='fsr3-sdk-default-2x')}))
+  // Legacy production stays exactly P/B/Q + explicit FG. Only a typed
+  // ordinary backend family-title contract can offer extended/ready-Off.
+  // The mode/extent still requires an owned current probe before Play.
+  return profiles.filter(p=>p.frameGenerationModes.includes('off')&&
+    (!extendedNativeProductQuality(p.quality)||p.evidencePolicy==='family-title-current-probe'))
+    .map(p=>p.evidencePolicy==='family-title-current-probe'?p:({...p,frameGenerationModes:p.frameGenerationModes.filter(m=>m==='off'||m==='fsr3-sdk-default-2x')}))
 }
 function exactCandidateProfiles(raw:NativeProductProfile[]|undefined,extended?:NativeProductLocalStatus):NativeProductProfile[]{
   if(!Array.isArray(raw))return []
@@ -363,7 +366,7 @@ function exactCandidateProfiles(raw:NativeProductProfile[]|undefined,extended?:N
     const resolution=p?.resolution??(p?.outputWidth===2560&&p?.outputHeight===1440?'1440p':undefined)
     if(!nativeResolution(resolution))return []
     const [ow,oh]=outputTuple(resolution),tuple=nativeProductTuple(p?.quality,resolution)
-    if(!tuple||p.upscaler!=='dlss-sr'||p.outputWidth!==ow||p.outputHeight!==oh||p.renderScalePercent!==tuple[0]||p.renderWidth!==tuple[1]||p.renderHeight!==tuple[2]||
+    if(!tuple||p.evidencePolicy!==undefined&&p.evidencePolicy!=='family-title-current-probe'||p.upscaler!=='dlss-sr'||p.outputWidth!==ow||p.outputHeight!==oh||p.renderScalePercent!==tuple[0]||p.renderWidth!==tuple[1]||p.renderHeight!==tuple[2]||
        !Array.isArray(p.frameGenerationModes)||!p.frameGenerationModes.length||!p.frameGenerationModes.every(m=>m==='off'||m==='fsr3-sdk-default-2x'||m==='fsr3-sdk-default-2x-ready-off')||result.some(x=>x.quality===p.quality&&x.resolution===resolution))return []
     const modes=[...new Set(p.frameGenerationModes)].filter(m=>!isExtended||m==='off'||extended?.fgFilesVerified===true)
     if(modes.length)result.push({...p,resolution,frameGenerationModes:modes})
@@ -375,7 +378,7 @@ function inspectedCandidateProfiles(s:EngineHookStatus):NativeProductProfile[]{
   // Ordinary readback or an older backend with no explicit inspection
   // scope never grants a selectable product mode.
   if(!id||s.nativeProductProbeScope!==id.mode)return []
-  const profiles=exactCandidateProfiles(s.nativeProductProbeProfiles,id.mode==='candidate'?s.nativeProductExtendedProvider:undefined).flatMap(p=>{
+  const profiles=exactCandidateProfiles(s.nativeProductProbeProfiles,s.nativeProductExtendedProvider).flatMap(p=>{
     const local=extendedNativeProductQuality(p.quality)?s.nativeProductExtendedProvider:s.nativeProductProvider
     if(local?.state!=='verifiedLocalFiles'||local.srFilesVerified!==true)return []
     const modes=p.frameGenerationModes.filter(m=>m==='off'||local.fgFilesVerified===true)

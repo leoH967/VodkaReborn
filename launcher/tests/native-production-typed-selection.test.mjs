@@ -14,7 +14,7 @@ function fixture(confirm=true){
   const body=file.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText().replace(/^export /,'')).join('\n')
   const exports=';({candidateProfileIdentity,inspectedCandidateProfiles,currentCandidateProfiles,validCandidateSelection,nativeReady,nativeCheckLabel,nativeRequestOptions,nativeHotkeyOptions,nativeLaunchMatches,preflightNative,nativeSettingsApplied,stageCandidateQuality,canEditNativeField,'+
     'inspect(next){status=next;const id=candidateProfileIdentity(next);candidateProfilesView=id?{...id,profiles:inspectedCandidateProfiles(next),aliasNeedsApply:{base:next.nativeProductProvider?.aliasNeedsApply===true,extended:next.nativeProductExtendedProvider?.aliasNeedsApply===true}}:null;statusKey=inputKey()},'+
-    'establish(next){status=next;statusKey=inputKey()},select(q){dlssRequested=true;const ok=stageCandidateQuality(status,q);statusKey=inputKey();return ok},'+
+    'establish(next){status=next;statusKey=inputKey()},select(q,r){dlssRequested=true;const ok=stageCandidateQuality(status,q,r);statusKey=inputKey();return ok},'+
     'frameGeneration(fg){candidateSelection={...candidateSelection,frameGeneration:fg};statusKey=inputKey()},display(v){options.nativeDisplayMode=v;statusKey=inputKey()},'+
     'enterCandidate(){candidateTest=true;statusKey=inputKey()},leaveCandidate(){endCandidateTest()},remember,current(){return {candidateTest,candidateSelection,candidateGraphicsRevision,dirtySettings,dlssRequested}}})'
   const api=runInNewContext(launcherScript(body+exports),mock)
@@ -122,4 +122,19 @@ test('verified unrelated Native controls remain editable even with a provider tr
   api.inspect(saved);assert.equal(api.select('balanced'),true)
   for(const field of saved.nativeConfigFields)assert.equal(api.canEditNativeField(field),true,field)
   assert.equal(api.nativeReady(),false)
+})
+
+test('dynamic ordinary family policy preserves scoped Extended and exact output choices',async()=>{
+  const {api}=fixture()
+  const policy='family-title-current-probe'
+  const aa={...pf('dlaa',100,1920,1080),resolution:'1080p',outputWidth:1920,outputHeight:1080,evidencePolicy:policy}
+  const p4={...P,resolution:'2160p',renderWidth:1920,renderHeight:1080,outputWidth:3840,outputHeight:2160,evidencePolicy:policy}
+  const dynamic={...offered,nativeProductProbeProfiles:[aa,p4]}
+  api.inspect(dynamic);assert.deepEqual(qualities(api.currentCandidateProfiles(dynamic)),['dlaa','performance'])
+  assert.equal(api.select('dlaa','1080p'),true);assert.equal(api.nativeReady(),true)
+  const req=await api.preflightNative('play');assert.equal(req.options.productGraphics.quality,'dlaa');assert.equal(req.options.productGraphics.resolution,'1080p');assert.equal(req.options.candidateTest,undefined)
+  api.inspect({...dynamic,nativeProductProbeScope:'candidate'});assert.equal(api.currentCandidateProfiles(dynamic).length,0)
+  api.inspect({...dynamic,nativeProductProbeProfiles:[{...aa,renderWidth:1921}]});assert.equal(api.currentCandidateProfiles(dynamic).length,0)
+  const noExtended={...dynamic,nativeProductExtendedProvider:{...local,srFilesVerified:false}};api.inspect(noExtended);assert.deepEqual(qualities(api.currentCandidateProfiles(noExtended)),['performance'])
+  const noFg={...dynamic,nativeProductExtendedProvider:{...local,fgFilesVerified:false}};api.inspect(noFg);assert.deepEqual(Array.from(api.currentCandidateProfiles(noFg)[0].frameGenerationModes),['off'])
 })
