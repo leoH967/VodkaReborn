@@ -1,0 +1,1774 @@
+{
+  "schemaVersion": 1,
+  "scope": "proposed deterministic toolchain roster, reviewed bytes only",
+  "actualPairIdentical": true,
+  "actualPairReceiptSha256": "12b4a7f4e595775d2a6176d0cd28f81793e2b42d159317ac69ecddf372bde075",
+  "msvcVersion": "14.44.35207",
+  "windowsSdkVersion": "10.0.26100.0",
+  "files": [
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/c1xx.dll",
+      "bytes": 12330336,
+      "sha256": "A9348B973D399E7E042A79BE7E22DC054E008381A2EF3D9F394300E41AA47470"
+    },
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/c2.dll",
+      "bytes": 10456376,
+      "sha256": "E2FDFD6505CD6E9B670922733A914FBF22CAE5D226943290548F24EAF699267A"
+    },
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/cl.exe",
+      "bytes": 677736,
+      "sha256": "E87E78B3EF6580B75AEBDA843F8A22E874612D9F766344046551399F898EB226"
+    },
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/dumpbin.exe",
+      "bytes": 23376,
+      "sha256": "E2C0EC987BB904ACFE88C0685CBC836E695CF22007CB17F3CE9F39E785DEC980"
+    },
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/link.exe",
+      "bytes": 3252616,
+      "sha256": "49A5DF25C3182A22684375B1D62A025016DEFFCCEA247894FE5CA2C85610C6A6"
+    },
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/mspdbsrv.exe",
+      "bytes": 186248,
+      "sha256": "28978586EFB41A22AE0E680E564B694D95F51AF7849F799C6F31F5DE046DF212"
+    },
+    {
+      "root": "msvc",
+      "path": "bin/Hostx64/x64/vctip.exe",
+      "bytes": 335288,
+      "sha256": "C344A9DBA77C62D271ABB0A982486CFC9AE26B1F96DDA6F5EC02703FF55526E6"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_bit_utils.hpp",
+      "bytes": 15274,
+      "sha256": "FD07EC800D789D222BA2B98C8DDCC3354930BD83E5EBD3EBC2491F35D047B331"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_chrono.hpp",
+      "bytes": 33686,
+      "sha256": "0FEFFF2B74E2FE60EF89D42042D8F9ECC7BDA3F60472D353C84BB1A3FCE7CB9C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_heap_algorithms.hpp",
+      "bytes": 5973,
+      "sha256": "56C6BE67B7C0FF9B3FFB7D48943C1EC01728F41F0663DCA2C49C296F492BF619"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_iter_core.hpp",
+      "bytes": 19655,
+      "sha256": "4FE1273BD571601435C7032DABF6E57B88F84B1740BC65768E00CCDC60B1C9AD"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_minmax.hpp",
+      "bytes": 1473,
+      "sha256": "2F899749842CCF2ADBEABCA98F1BBA634D787A96F1DDEBF62A2C5D0C6A83C8B2"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_ostream.hpp",
+      "bytes": 37634,
+      "sha256": "E2016938B271458A2ED0E04FFBF5DD38CA219755F8EC6C7B0447D46AE112CEA5"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_sanitizer_annotate_container.hpp",
+      "bytes": 7597,
+      "sha256": "50D83B50FD98DF02F58C3C643B5BC26313968A9EDD75A485F7AF4A24CFCEF8E1"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_string_view.hpp",
+      "bytes": 83111,
+      "sha256": "957AE97E03169F46D8D9B77C9DC5AB3F66C619BE5A228D062499B60B8D336C47"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_system_error_abi.hpp",
+      "bytes": 1224,
+      "sha256": "C5C46618A13BA9A8087F0DB8D2D2ECDEADAD7694C8BEF71A2E39B72B683D14D3"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_threads_core.hpp",
+      "bytes": 3051,
+      "sha256": "E29BC7049CC854234DBC1B332E1F7118AA0CC3B495FE538DFDA9E7FBD0374529"
+    },
+    {
+      "root": "msvc",
+      "path": "include/__msvc_xlocinfo_types.hpp",
+      "bytes": 1207,
+      "sha256": "1EE04BF81213A765A6B6C894275303D46D372C0555C8F4B17A1C97124DBDF860"
+    },
+    {
+      "root": "msvc",
+      "path": "include/algorithm",
+      "bytes": 533492,
+      "sha256": "E4CFB31DA8EC07AF89834D829EA72B20C7E3202476AF3B0641CFE8D6EBB245D7"
+    },
+    {
+      "root": "msvc",
+      "path": "include/ammintrin.h",
+      "bytes": 16722,
+      "sha256": "267F97D9D269E39204B31EFCDC2A7A32FD63B2E15DC21A80FB18D739D3D03B12"
+    },
+    {
+      "root": "msvc",
+      "path": "include/atomic",
+      "bytes": 125337,
+      "sha256": "76A3E00E57E342F26EB5DB7A0E38002B0F5DB850AC2FE33D026733BF8217B4B4"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cctype",
+      "bytes": 1113,
+      "sha256": "D764F74333F84776E778D936AF9C78D9A9A21A0668DC1833FDD4A98E26A00F18"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cerrno",
+      "bytes": 314,
+      "sha256": "4C8B39FEBC5B11B08E7A1253DC363BD8C8ACDBE0159855B1C15D21B604F71E74"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cfloat",
+      "bytes": 242,
+      "sha256": "615E244A422277B8362E591881DF1BD701D7E0AD0467D1787CB04A89565B333C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/chrono",
+      "bytes": 275223,
+      "sha256": "8AF902A185268BA20756A2C4B5FB309C80E03C2A6FE3F166C67C3EB3AA6FFC4D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/climits",
+      "bytes": 319,
+      "sha256": "DD0A6215A16748AFDB3C6AD3F877E32FFAB31326645B14DDA13FDC76C2683DA4"
+    },
+    {
+      "root": "msvc",
+      "path": "include/clocale",
+      "bytes": 744,
+      "sha256": "95CB0B228D1448969C55ADD911B4ABE6D0108422C05BA27A71DD3EC7D4F61E38"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cmath",
+      "bytes": 71762,
+      "sha256": "3F10507B4BCA07CD07B7B4AE1403377634A37E91459305094E9F8CBA34DD8CA5"
+    },
+    {
+      "root": "msvc",
+      "path": "include/concurrencysal.h",
+      "bytes": 17273,
+      "sha256": "1EA9A2E32A6FF298AD7904610CC71028CAA9B172399A579CA90A120D1B1AEC12"
+    },
+    {
+      "root": "msvc",
+      "path": "include/crtdefs.h",
+      "bytes": 2581,
+      "sha256": "82BDCC78BDAB153E2A41A72A3860201B33AAB6E46D207194CAF09326F47B298F"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cstddef",
+      "bytes": 4015,
+      "sha256": "8388948EFA6DC3B3B20866FA1C3057EA53B8DFD028F22ABE1D7DCE23EF1D9ECC"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cstdint",
+      "bytes": 2674,
+      "sha256": "7E608450751CD44F43942B20E1C1C455D42872E78E7119361316850644F1FB75"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cstdio",
+      "bytes": 2511,
+      "sha256": "D13434F976C70F1EA3F930AD63121BFD8CFB5C736CFC48A91F06A7608B1FBAA0"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cstdlib",
+      "bytes": 2532,
+      "sha256": "0A7EDD2C3BA954E98AA26894F28C3EB7FB9B0BA748261EC6E568563ED17B2FC4"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cstring",
+      "bytes": 1532,
+      "sha256": "6F16CC44E5505C1D46E0869B8A7CBABF0BE1646203261AB6E885165FACEB98A6"
+    },
+    {
+      "root": "msvc",
+      "path": "include/ctime",
+      "bytes": 2950,
+      "sha256": "6D807F129B2AC76E16769464AB789B9A7980ECDD39041C02BF2974E2301AA485"
+    },
+    {
+      "root": "msvc",
+      "path": "include/cwchar",
+      "bytes": 3044,
+      "sha256": "6395A6C56A62C4B02E58F4F5BF6904F7BAABD7B90D0DE281148EE3C115E7291A"
+    },
+    {
+      "root": "msvc",
+      "path": "include/eh.h",
+      "bytes": 2206,
+      "sha256": "F9809AC3F6929A584A971F14823BE5A737E763A8D8F93BD50AF2C3575C286C52"
+    },
+    {
+      "root": "msvc",
+      "path": "include/emmintrin.h",
+      "bytes": 16131,
+      "sha256": "0088E279E28E47717D37096A52A328C6068EF41A33B8F8804E463E1E2984017E"
+    },
+    {
+      "root": "msvc",
+      "path": "include/exception",
+      "bytes": 13509,
+      "sha256": "F656E780C4B7DE2D580F34E2C96D9992F8F0D154D068235BA5BEE709AE0334A2"
+    },
+    {
+      "root": "msvc",
+      "path": "include/excpt.h",
+      "bytes": 2511,
+      "sha256": "191AB83E320A5E9712FE483257FECAE14CB0C158A4517B620F3FDDB1AA6EF23B"
+    },
+    {
+      "root": "msvc",
+      "path": "include/filesystem",
+      "bytes": 192173,
+      "sha256": "39256226F45015211E088956FDEA8148DD326D65D71106DF7376386C2A7D6F3E"
+    },
+    {
+      "root": "msvc",
+      "path": "include/immintrin.h",
+      "bytes": 121773,
+      "sha256": "FB8A3706C9013407F918ED92585BE0EAB7034EF124EC4C88F9FF4B00915D1CFA"
+    },
+    {
+      "root": "msvc",
+      "path": "include/initializer_list",
+      "bytes": 1888,
+      "sha256": "6FF91697D3FC1734976F2290DCA64DB6FF910A7D7ADD242029F692C745AC4558"
+    },
+    {
+      "root": "msvc",
+      "path": "include/intrin.h",
+      "bytes": 66891,
+      "sha256": "B1CFCC48E6E64200641D677886F63473E3D4135209BCC3438D5A73A298293E0D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/intrin0.h",
+      "bytes": 543,
+      "sha256": "BDBBCC2C993B2B90EA601CB033701C9ED6B66F65A39E031D65207464D7095E2C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/intrin0.inl.h",
+      "bytes": 21923,
+      "sha256": "BE7631000A4E89DDA44873B0C5E6336C8D3A2F4FDF594365B16F8AAAF7177AEB"
+    },
+    {
+      "root": "msvc",
+      "path": "include/iomanip",
+      "bytes": 16228,
+      "sha256": "F39B13944CB0E111EE6D81F1D842D25AAE2C0CF570EFBC26B031EB170A4C312D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/ios",
+      "bytes": 10615,
+      "sha256": "F0114492124AB2DC5EFF7FDA5DFACC836AB0A84EFBDE4D6207C93A23EFDD7373"
+    },
+    {
+      "root": "msvc",
+      "path": "include/iosfwd",
+      "bytes": 11546,
+      "sha256": "5BB1F37C08AB118972567C468F8F9E024046B7BD1F884571828A19006B3B4076"
+    },
+    {
+      "root": "msvc",
+      "path": "include/istream",
+      "bytes": 34901,
+      "sha256": "55F487A42ACE45EF5262B5B895605F3EC305209EAC02EFB32F11969F29731029"
+    },
+    {
+      "root": "msvc",
+      "path": "include/iterator",
+      "bytes": 68697,
+      "sha256": "C26EADF25004E352BBB57D189820392AEFAF08A82B15027F18B32725BA106DB2"
+    },
+    {
+      "root": "msvc",
+      "path": "include/limits",
+      "bytes": 27227,
+      "sha256": "5CDA311B1B514CDEA1FDDA5C1B53865A85C9288EF50D59B7B8F09802BF9BC60B"
+    },
+    {
+      "root": "msvc",
+      "path": "include/limits.h",
+      "bytes": 1919,
+      "sha256": "2ED583ABDB8A052B919D4652B10839E28A6FADBE63674108DCC65F719C9FF51C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/list",
+      "bytes": 75494,
+      "sha256": "4E3D4A6F46C2B07B18B22B1B12A003511E87B271F009786A45736A8FE67C9CB7"
+    },
+    {
+      "root": "msvc",
+      "path": "include/locale",
+      "bytes": 8346,
+      "sha256": "F45BB27D685F45610DE3BD3DD1F122667C4A51CAF820238B8B7F2AB7081272D3"
+    },
+    {
+      "root": "msvc",
+      "path": "include/memory",
+      "bytes": 177948,
+      "sha256": "EBE9836C7D6460E9A414BCBF8E7A57D67A4760AB5F217C1FF1A06CEE95AF57BB"
+    },
+    {
+      "root": "msvc",
+      "path": "include/mmintrin.h",
+      "bytes": 6634,
+      "sha256": "D2DCE9191FBDD235A94FC1AF6BD163119DBCDFEADFB50F777B2D75B12CA1F028"
+    },
+    {
+      "root": "msvc",
+      "path": "include/mutex",
+      "bytes": 26948,
+      "sha256": "B8A1B115E4F763429314E6BD80460BEECBC07206955CCDECD3BB6B0B3E10AA63"
+    },
+    {
+      "root": "msvc",
+      "path": "include/new",
+      "bytes": 2014,
+      "sha256": "101647348D130FF13563E2E8B07AF3390A6DCFC0BEA675207375EB493B213009"
+    },
+    {
+      "root": "msvc",
+      "path": "include/nmmintrin.h",
+      "bytes": 4632,
+      "sha256": "69ECF104338622B7F1E44B0D99469ADB95C46DD9E5858F5DC8279C3EF3B99421"
+    },
+    {
+      "root": "msvc",
+      "path": "include/pmmintrin.h",
+      "bytes": 3208,
+      "sha256": "2FB7131F91E5E300A7D9F2F148B6FE79A9775D06C3F1BE26908E138AC6F9FBC5"
+    },
+    {
+      "root": "msvc",
+      "path": "include/ratio",
+      "bytes": 10992,
+      "sha256": "1D195B2C2D72C73C9A728D3D9D516D87AA62BBAB80335A9D8E81E7F0F97B019B"
+    },
+    {
+      "root": "msvc",
+      "path": "include/sal.h",
+      "bytes": 213957,
+      "sha256": "CDA06459CA38681800CE5E98703C66534C74A803AA652BD4BC2B3407DD45ED46"
+    },
+    {
+      "root": "msvc",
+      "path": "include/setjmp.h",
+      "bytes": 4342,
+      "sha256": "529DCE71C496D77B104B85876C65D8D6E61D7AED2D9E4B64C1011491FD566F10"
+    },
+    {
+      "root": "msvc",
+      "path": "include/smmintrin.h",
+      "bytes": 10000,
+      "sha256": "2F773512DAC1C4515C13CB9173A2C852D8C884B0CEDC5814CFF3956B742A1071"
+    },
+    {
+      "root": "msvc",
+      "path": "include/stdarg.h",
+      "bytes": 554,
+      "sha256": "5D61D0B6734EF0832C30064800E8D01B3F12D29D24C8B1BD07B3ECE3B72A9330"
+    },
+    {
+      "root": "msvc",
+      "path": "include/stdbool.h",
+      "bytes": 356,
+      "sha256": "78FD5B71A4A0CC9C1C115E6BF282B63A1EB3A5483718A14799C26D3AAF2FF20D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/stdexcept",
+      "bytes": 5213,
+      "sha256": "E677DAF8465DD4B870F420DF9010EE3A17CD80FB6F6F5655F2AD3DC6D8009AE1"
+    },
+    {
+      "root": "msvc",
+      "path": "include/stdint.h",
+      "bytes": 4114,
+      "sha256": "29FB6D4BA5E311E06877609C20A1BC49C6CDFB730F56DD0F9C53A6241C40AB5C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/streambuf",
+      "bytes": 15129,
+      "sha256": "B8BEC573D0D281DB12A779A161E0485D9B801FC8D7F040752909AA15CEBB8478"
+    },
+    {
+      "root": "msvc",
+      "path": "include/string",
+      "bytes": 16455,
+      "sha256": "DAFA5EC4D069F7E85001D6A03FDCAC5BDE1D18EB7412240AA5CC7E10C7CDDF05"
+    },
+    {
+      "root": "msvc",
+      "path": "include/system_error",
+      "bytes": 29123,
+      "sha256": "2749BC4705ADC1B6CFC7E488F2FA9F3DB4231990A33A5F5EC63C6568FDCBA753"
+    },
+    {
+      "root": "msvc",
+      "path": "include/thread",
+      "bytes": 14103,
+      "sha256": "028F328B217C689A2C37C978371DEFC1C8835BE98238FAC814D61E0596F80060"
+    },
+    {
+      "root": "msvc",
+      "path": "include/tmmintrin.h",
+      "bytes": 4763,
+      "sha256": "E5981ED52590BBCD7CAD7D84E7AB3B47B81837136138854DE0EE807332F95DAB"
+    },
+    {
+      "root": "msvc",
+      "path": "include/tuple",
+      "bytes": 58581,
+      "sha256": "FEB355A9D1552AF6E7B8CBDB3A6A2540604AE14EE5ED8F3DD6649BBA46B3CD1D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/type_traits",
+      "bytes": 108106,
+      "sha256": "357E102B4E6AB85A864980A01BBA28440791311DF288B8987B580E577C928D5C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/typeinfo",
+      "bytes": 2112,
+      "sha256": "9FE7FD18AAF6EA9714837A862D40D3BBAEBDF57321A60F0951A0FAFD157E25D2"
+    },
+    {
+      "root": "msvc",
+      "path": "include/unordered_set",
+      "bytes": 34277,
+      "sha256": "3E281112AB487066B6A41B33A5875156FF29C577D707CE303368C8A3716A49C0"
+    },
+    {
+      "root": "msvc",
+      "path": "include/use_ansi.h",
+      "bytes": 1330,
+      "sha256": "F3133CE73105AA38EA2FA0EE1495C8620B2D7DC0AB00DD980D9325AC38C7D443"
+    },
+    {
+      "root": "msvc",
+      "path": "include/utility",
+      "bytes": 42347,
+      "sha256": "403BCF5919D0E0371F25A929752F0A05AAE7B0667129D65CFE3A8DFF858E97D6"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vadefs.h",
+      "bytes": 7800,
+      "sha256": "200B49C2EFD26BC7A92E9DFA3B847CC612B237DFF5C7291D9F901D39B4A5E52E"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime.h",
+      "bytes": 11851,
+      "sha256": "A2FE9117DC2640E243F91FA94E1D05FC35083218C2A67A446DB9E34CECE779B5"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime_exception.h",
+      "bytes": 3143,
+      "sha256": "0DD3DCC67B655FBFC96708F131C9E7F86416D2DB95FD33B1E7ACC8489F2C32D4"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime_new.h",
+      "bytes": 5531,
+      "sha256": "8EE45E7DB7F08475D1DDF33D493FD7CB5CD10B54B4756B39156C8548281B3E63"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime_new_debug.h",
+      "bytes": 1578,
+      "sha256": "C3F552F0F27600AD991AD4B8B39D2204B65B4AFCF0123504F03E781546F0F010"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime_startup.h",
+      "bytes": 1272,
+      "sha256": "FB0BCD4CC6AF20CEDC3DDC02BDDDD7E95CDE5EDE5C5C4AEFA720702A2A75557A"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime_string.h",
+      "bytes": 2959,
+      "sha256": "B05204F6814D1D7B7CA729B41D4192D0E47722F162C0B1D322F994BF9650AF63"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vcruntime_typeinfo.h",
+      "bytes": 5313,
+      "sha256": "D6A1A675AD9592BA87EC95DC130E0AD690040C6DBB4FAA974945C778190CCCF8"
+    },
+    {
+      "root": "msvc",
+      "path": "include/vector",
+      "bytes": 161282,
+      "sha256": "351604D91A2CEAC79F9BD9448C0553CCCC22711E22955B5938EAF41DE98334A6"
+    },
+    {
+      "root": "msvc",
+      "path": "include/wmmintrin.h",
+      "bytes": 2615,
+      "sha256": "CCEE1D63E178B3DCFF1625817C2A0722FBB2966956D3CBE5531FEECB6AFD5A9B"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xatomic.h",
+      "bytes": 5088,
+      "sha256": "769A41B38ADBC4760A70FEB5678A843E1DF91AE33B64C60DA2C993D8AD768D9C"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xbit_ops.h",
+      "bytes": 2743,
+      "sha256": "CE23055E9F7D2FE88D0E4733848C9374DB361AB610FA512CBBEBB3C01765E0B8"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xcall_once.h",
+      "bytes": 3856,
+      "sha256": "6D0DD9D0C84F4A4BAF7969E257B9013BA73B8B2E4061ABAB626C2621F326C03D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xerrc.h",
+      "bytes": 6445,
+      "sha256": "41BF5400AC3BC3E6F1D738089A77B3112D988BFF89B31EF15BF532922D52B04D"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xfacet",
+      "bytes": 1473,
+      "sha256": "71D7BD76E31F7AEE31C2D22386E00BF508936CEA4E510ED3A7CDE20DC3AB8312"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xfilesystem_abi.h",
+      "bytes": 17434,
+      "sha256": "66E149294F6C93ECC10B7A934C39CB6B276BC09E6DBDBDC2C637175CF82C38FC"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xhash",
+      "bytes": 84812,
+      "sha256": "B5B183C4FB05FA5C1079A6EB79B7DE6B395BD5CB405C09832820E89E82423435"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xiosbase",
+      "bytes": 16925,
+      "sha256": "6FA886B895D0EE805985B9EF57D96D7E372431ACC87184CFC02B7D65EA0A82FC"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xkeycheck.h",
+      "bytes": 20754,
+      "sha256": "FDB1DC9CA22F9309BFB7E87B3F9E2B340CED7945344AF2450BE4BEAC589A3DF9"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xlocale",
+      "bytes": 129272,
+      "sha256": "CBAF5F6A4B5609DAC0CE91FACAB9812B0F0400CE0EA13689B8E3EECBF8431EE1"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xlocbuf",
+      "bytes": 18574,
+      "sha256": "5B0FBDEC54A6501CCB7CB66D1F31E4F3C207CB8A3F11E0876AB762D8A85E1A61"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xlocinfo",
+      "bytes": 16020,
+      "sha256": "3577FC29730C92DC4878003F0877695F6C7A8AD782D61BE534C765A65661F741"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xlocmes",
+      "bytes": 4634,
+      "sha256": "FDA364686C3132EF20C94DB904334CF52071E154D4875C8883525E1A7B1B69B1"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xlocmon",
+      "bytes": 37495,
+      "sha256": "3A60A39B65C8ABD859A61A784E4132E5D859B485501BDA03776353A38070CDA3"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xlocnum",
+      "bytes": 71094,
+      "sha256": "F02525562CE44675849016B2182A3E41105E329C790ECE37A6D5F109F2599E11"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xloctime",
+      "bytes": 48694,
+      "sha256": "25A52E6E11C644FD3C630ED6E15E1DA956F553987A083125D2F5C44C17E0FAB9"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xmemory",
+      "bytes": 112178,
+      "sha256": "76359D0893EF63B0BAA617E3F2D8729C50A24D349B41AF51AD8E00AD7BE82D70"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xmmintrin.h",
+      "bytes": 20079,
+      "sha256": "1F2376321C0F53C06CCA13A354A519E2870B7CB1E6E0F223C242390B9114DD48"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xnode_handle.h",
+      "bytes": 7078,
+      "sha256": "559B99D9F52414B17923F7F791028AD50E310EBBCFB4EF4BEE9D7C5D930C4935"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xpolymorphic_allocator.h",
+      "bytes": 16963,
+      "sha256": "DF09C8EF5650C7E4980DA1254F4D422FC0385E9852BB009E70449190A29DB0F9"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xstring",
+      "bytes": 161127,
+      "sha256": "9407C290A1D0C6BEBC42CF131BD04F09A9892F61B713EECB12827C0F6BBC3045"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xthreads.h",
+      "bytes": 4138,
+      "sha256": "76A4A9CE19140621D2D3C32738BF396177EBE72B893C5F50DEA331C9CFF15E3B"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xtimec.h",
+      "bytes": 1755,
+      "sha256": "D6A25D6DFAF39141A7BFB86B296EB54C0B76AA29FC54A7C2A52C7BC17014D958"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xtr1common",
+      "bytes": 7672,
+      "sha256": "F9AFDC2123D09C564F42552E160E7A558B87C8F0F63939E98BFCADB7DBF913BA"
+    },
+    {
+      "root": "msvc",
+      "path": "include/xutility",
+      "bytes": 331853,
+      "sha256": "D5959E0964EA09991888E5B45EECFD8C71C094034261489FBB450C2F2F450EF5"
+    },
+    {
+      "root": "msvc",
+      "path": "include/yvals.h",
+      "bytes": 17704,
+      "sha256": "A186476441EAA158056BE01DA9A1473217E14A7CC33365CBD0B6C9115833E0DC"
+    },
+    {
+      "root": "msvc",
+      "path": "include/yvals_core.h",
+      "bytes": 104524,
+      "sha256": "5070449E37A1735ADF49204A12C7A7D5EFA145D6AA607720AEF5ADBD2C57EF83"
+    },
+    {
+      "root": "msvc",
+      "path": "include/zmmintrin.h",
+      "bytes": 493060,
+      "sha256": "EE8D0C6CE34AE423958EC2ABC61D31E2A18A00D99761FCEC8F4775C8775FDCC2"
+    },
+    {
+      "root": "msvc",
+      "path": "lib/x64/msvcprt.lib",
+      "bytes": 4050616,
+      "sha256": "59D3AB1065F0A14BD9B27DEBEF4008A91EAFBC7411290013F61091BF12DFCA0F"
+    },
+    {
+      "root": "msvc",
+      "path": "lib/x64/msvcrt.lib",
+      "bytes": 8031888,
+      "sha256": "07670951A39739B6D1B50421AE61707EF23C8DFF50CDF35F99408711478F3A7C"
+    },
+    {
+      "root": "msvc",
+      "path": "lib/x64/oldnames.lib",
+      "bytes": 157422,
+      "sha256": "35BD82CFB02A0146FF9C0CA6BF7DBDE61D49C6D4F3493BEFE584218C370FF41D"
+    },
+    {
+      "root": "msvc",
+      "path": "lib/x64/vcruntime.lib",
+      "bytes": 285940,
+      "sha256": "1ACBD98B43A4BE8373E25C65DCAE4412F36F6111D6B64E47E4A2A97A1D16B27B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/apiset.h",
+      "bytes": 6423,
+      "sha256": "E984E20681FD3DE73CE14AB09D759D5B4FAF03F7D66A78602DA2AC9234B24DF4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/apisetcconv.h",
+      "bytes": 2162,
+      "sha256": "1093683104F97C8C9725BB2E7539DCA22722DC8C5618CD846287E9458698ABFE"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/basetsd.h",
+      "bytes": 11448,
+      "sha256": "D35B73F885D7EF7DFD27FCE3762C190C1C952A21E10A3945BCB3D1860C673B12"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/driverspecs.h",
+      "bytes": 41698,
+      "sha256": "9CF7E9E1C9B55C7C351E87FF5A98E362B6FFDB511C3309AB9CF46B62B0DACE42"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgi.h",
+      "bytes": 104147,
+      "sha256": "4B983AC75717296191A5FAEF4A87FF0B02B0E8D6202CD5AF85BF75ACCEA2CBBE"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgi1_2.h",
+      "bytes": 94216,
+      "sha256": "437968928AC29F1B5FACB43035B89E85D2AC605F57BDBD354AF94D57D9B3C31A"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgi1_3.h",
+      "bytes": 82506,
+      "sha256": "481308A20158C062D70FEE7801A23D390827DDFE2B40D792CDB31D532650DB99"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgi1_4.h",
+      "bytes": 60277,
+      "sha256": "69F8A3028AFE3560FBB026DBDC3DFA923E17D4A8BFE93173A1737A522FD95E11"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgi1_5.h",
+      "bytes": 62247,
+      "sha256": "B8A349EB873E50E992FFC619E353037C936B9E867407380683A1D949E23FD07D"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgicommon.h",
+      "bytes": 2453,
+      "sha256": "570161A4BFCF71A012253C0B13651FE078B1D23BE51F25005A4EAE32BEC9B540"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgiformat.h",
+      "bytes": 8022,
+      "sha256": "0AC14D7DA595C528E0F14C64685D83596C392D36A0AB49CE2ECAB05299E6C0D0"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/dxgitype.h",
+      "bytes": 2725,
+      "sha256": "1FD2510BB1B5EE2FC240A9505E0FF5FEE603CB80CCC576A7C03780F23337EFFA"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/guiddef.h",
+      "bytes": 5083,
+      "sha256": "0C08463FBC5A23A8862E57699E2F30DD14CD3DB4A40903E4FCA9392A57942DAE"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/kernelspecs.h",
+      "bytes": 11879,
+      "sha256": "E844C7726C42736DF74445B36351DC01E29BCCEE7D57EA208F77F61AA4C2B191"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/ktmtypes.h",
+      "bytes": 7849,
+      "sha256": "68D2848D00AE33282FB265880F8166F2B5DC60CD7A26DB652450A5B44D44EE11"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/minwindef.h",
+      "bytes": 6876,
+      "sha256": "A9CF08BE8407A196104124D5ADE2308E204E47D3252BCD2AD20D0F2137843D62"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/poppack.h",
+      "bytes": 1021,
+      "sha256": "A50D0EF5CFE96D634A41EE9A97749C147165F8656CDFED5DF53BC24C8ADB1210"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/pshpack1.h",
+      "bytes": 918,
+      "sha256": "DEE27F2712B9E72CA78A404834735303D16BDB21C8AA3ADDACA7DBCA22664529"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/pshpack2.h",
+      "bytes": 918,
+      "sha256": "971D19074639CB36134BB40776CB2F817C53CBD05D748B52468F571932BBCC49"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/pshpack4.h",
+      "bytes": 918,
+      "sha256": "1CB4D07A218EC43C7935B431B16146FC0F3D29D43BD192F12959051D62C48D57"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/pshpack8.h",
+      "bytes": 918,
+      "sha256": "47F3972A1211E3A5AC32B18FAE1A824DB087DC7DC562D152E9CCAB9B297FAEF0"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpc.h",
+      "bytes": 5189,
+      "sha256": "063BD35DF91C85B029064ABE19D635D985E414C9733C60EE8CA8CE937C98D6D5"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpcasync.h",
+      "bytes": 19693,
+      "sha256": "5E91801CEE17B175A397CC56FF08790783D4FCDBC8D52FE7BB7461CCFA369A85"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpcdce.h",
+      "bytes": 89430,
+      "sha256": "991883893134C8ECBE6AF8335DF0781BFB779C11684B3367DEF514136241B866"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpcdcep.h",
+      "bytes": 32196,
+      "sha256": "DF032ED7952B84113857284D86E7365B158CC57F955A5C0580E57E96C6DF5BA2"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpcndr.h",
+      "bytes": 82121,
+      "sha256": "2E77AD831F8300436D86D7D1A90CCBA470F9FE7F09F59B4BDE8C60EECE41339A"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpcnterr.h",
+      "bytes": 17723,
+      "sha256": "9D94281CBD9272E02A39B51E19367DF2A87F3756B85B5C848BEE38828E0CDC23"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/rpcsal.h",
+      "bytes": 30696,
+      "sha256": "C15959EB632AB0F27D2BCB3B6873CD2873BDD5669069409D936EF993DCB1C108"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/sdkddkver.h",
+      "bytes": 11565,
+      "sha256": "2472140E0A4D56595743BB74002A51AEE9B58667BD178FC43742E19DEBFEB774"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/sdv_driverspecs.h",
+      "bytes": 554,
+      "sha256": "99FD81F9464150F56963C3BBAFAA95F93B837C221C4237E6E399A85E00EA9F39"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/specstrings.h",
+      "bytes": 48804,
+      "sha256": "3B83B1CD3B4F9BF46009BFDCCF01D5C3A6FA6EED3F823D1EF497ED6D1B9BCE0E"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/specstrings_strict.h",
+      "bytes": 67448,
+      "sha256": "49B12898B42BCF53E5F8FB75E6DB1A5D3FFB7A9F394E50DF3351E0824D4A8B42"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/specstrings_undef.h",
+      "bytes": 13106,
+      "sha256": "6ABA76EABBEC627EDADBA5AB29304D9E2FF4EB9DA165FD81A9095C851F405A01"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/stralign.h",
+      "bytes": 16784,
+      "sha256": "F7D2F48B6A9154937AD907E91B70FAF6C68044FBE9D4042C392AC3C0EB1A82EF"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/tvout.h",
+      "bytes": 4128,
+      "sha256": "8C359D2DFF894D546F3ECED2FE9463DFA4824BFFC6C8C71ECD8FEEF02E7EAE21"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/winapifamily.h",
+      "bytes": 11292,
+      "sha256": "BDA507D14F2E40023D344CB943CBD98AF26DE8A47F3B0F5FAC694D2025711AF1"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/windef.h",
+      "bytes": 7362,
+      "sha256": "040535B19A60264E5FE6971F7CB13CBF24BE17ABEEAA8ACD21E44F5D7DFE8D22"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/winerror.h",
+      "bytes": 1627224,
+      "sha256": "4C965127E2EC9019D19EDCBFE771A7DAF91FE469931D8A7E84A96F51F19A581A"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/winpackagefamily.h",
+      "bytes": 3699,
+      "sha256": "8F74E254896094A3884E6975FD24B3493846514065F47D2666DF53CDEA45B8EA"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/wnnc.h",
+      "bytes": 4001,
+      "sha256": "FB3AAEEF324B5D00CE0A6AE11702DCC3C1DE65FA0A10CAAAB4336B97D3ADF493"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/wtypes.h",
+      "bytes": 23996,
+      "sha256": "71417094369493700CE385E32C63002ED651DD70B5D7F7D8A6F64C9E9A0939DB"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/shared/wtypesbase.h",
+      "bytes": 14187,
+      "sha256": "E5277F89186F786AE0923C9D7689A16D91DBEFF7FAD36A86B08671416E4B679D"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt.h",
+      "bytes": 127273,
+      "sha256": "822E503B81DD7B3D7DF93CA22FCED3672A5154484FD42054D5941E619BCF6CBC"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_malloc.h",
+      "bytes": 7405,
+      "sha256": "44BD1BB518E730BA0BE045F44A4735869E08F7D54AB85C298270770812FCFF80"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_math.h",
+      "bytes": 39299,
+      "sha256": "CA2F0F25B2E07B3613984EFD1135DD9F1D0786FABAA56DA2BA3C83B1A23EB918"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_memcpy_s.h",
+      "bytes": 3692,
+      "sha256": "359F3CE9E84BC00C983F01D9C3375D0CA9E0EF6A42E797D16E119C62B2EF333B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_memory.h",
+      "bytes": 3527,
+      "sha256": "18CA520416579183BC369C0A8E555914DB5C7577075B9359173FC6BC45595560"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_search.h",
+      "bytes": 10959,
+      "sha256": "FE06C4DD27C3DF5CA6BED52A433B8848F32E14ED0F3712D00F7E602416471C1B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_share.h",
+      "bytes": 1005,
+      "sha256": "08E7A7EB0B0C7EBDD7E5FA9F9A65F626F5A725B688502AC178CA67334328B898"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_startup.h",
+      "bytes": 5276,
+      "sha256": "2E2E27515BFE462435F5222022E5AFDC84A50F093F87ADE27DB8AFCAEA202CB7"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_stdio_config.h",
+      "bytes": 5009,
+      "sha256": "A7E100624320A8E0123890C5008BCB2281C1273CA7CE5BB1D297F987FDBE79A0"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_terminate.h",
+      "bytes": 1223,
+      "sha256": "C8DC9A2497BCAE0A9084EB1120F25660A575C7957997301C4F017FC44C908F54"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wconio.h",
+      "bytes": 13310,
+      "sha256": "6CFDCFD9E1EC60014C4E7E87913275CE3CACDA008DBC397A17306976266AA5B6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wctype.h",
+      "bytes": 10605,
+      "sha256": "B622B24CBDA842A1736987F38C9DEB5076E51AF018630842A127BEBD9104076E"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wdirect.h",
+      "bytes": 1495,
+      "sha256": "B8477593983D23ED4EF93C3EFCABB8239375B518BA589A65338DB29BB0DC2237"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wio.h",
+      "bytes": 7427,
+      "sha256": "E6A08AD4C75EF96FD5FAFCFF334048C4CC610F990F39C15E07C03AF14D607197"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wprocess.h",
+      "bytes": 3980,
+      "sha256": "E75C5CDF244070DDCEBAC8920DD4CC96C33D0E21FDFBC82446C0374950E98487"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wstdio.h",
+      "bytes": 75265,
+      "sha256": "A10BBF4667B3AADA380A6B80DF853F9FBDDC3CC691CA57389B3B6759F119E515"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wstdlib.h",
+      "bytes": 16790,
+      "sha256": "98B62AC5FB4291961C19ECF5C1B2E641B437F9042054F1A56EBDFD0DEB71ECA1"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wstring.h",
+      "bytes": 20015,
+      "sha256": "C485F918D43F0F846D77A36EAEE9E111F57BF2EEC32DB7D9719FF924771744C6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/corecrt_wtime.h",
+      "bytes": 7205,
+      "sha256": "4E487FDDAFBC724CF4E6DF45FEB920BC46DAE80F54FFE5D983BF742A1FD9A12F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/crtdbg.h",
+      "bytes": 32615,
+      "sha256": "D9EBD063F0243DD122EC33901661D1AE175359ADBB019F0D815FB902E6F617E4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/ctype.h",
+      "bytes": 12981,
+      "sha256": "6A10E9F0505B896D356D986D671C939B7FB0602012E463314FF7BFD0182A861F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/errno.h",
+      "bytes": 3835,
+      "sha256": "C64E8DF96F057FDEBC0474BD765CEE3AE17DE34A2B1FC9D197597321F2D1E447"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/float.h",
+      "bytes": 15397,
+      "sha256": "0FBF87532C053B666940A65360F2488F5B6BB2E601632E32A0F1A8A078D8FDCD"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/locale.h",
+      "bytes": 5109,
+      "sha256": "877AA49E1F22814DD5634E785D305210D3C7AC0A1274E8552CE4F687A91AC4CB"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/malloc.h",
+      "bytes": 5079,
+      "sha256": "8ACFE0C7A33A4D5AE2253F7167F92B0E728DEA86F83289CEE9D583C45B175B6E"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/math.h",
+      "bytes": 505,
+      "sha256": "FB747990091C8C6E4ED8B4CFB40ED14EADD37547153607459E9DDEF71C64EDFF"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/process.h",
+      "bytes": 11893,
+      "sha256": "C11858D0260086E5A61CF0C02D3533EBEC6D4EC6133C18967D8B8CFE8231F490"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/share.h",
+      "bytes": 312,
+      "sha256": "F706B5DF86D1BDF22CFE8D86DC798B255CE1BD2719D5D25F8F491595075A2BC2"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/stddef.h",
+      "bytes": 1413,
+      "sha256": "3F1F7EEEFAD270928749C89A2A2094CCC3F38829B1D8C197F6CE7483EAD2284C"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/stdio.h",
+      "bytes": 81489,
+      "sha256": "06CBAB3A501306FDD9176A00A83E5BB92EA4D7863CFD666355743527CF99EDC6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/stdlib.h",
+      "bytes": 43968,
+      "sha256": "1576FDB40EB225DFF53489DB2FD52E41C7BB24F1E621E4A95C2C7F4A7216949C"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/string.h",
+      "bytes": 17395,
+      "sha256": "39767B2E1963B8EF679B62D5E27CB2D0CA1DE6A6173B75389B79C9D575DA92FC"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/sys/stat.h",
+      "bytes": 6856,
+      "sha256": "2B720DD0426CF0A74EEFDB684AC559C8B4F84B1D7D345E3582CE0DFEB01B9AA7"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/sys/types.h",
+      "bytes": 1280,
+      "sha256": "DFB9EBC7D527C30D71F1056DDD85E33FB931DF573B41424BB1DB9A48457BEBD7"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/time.h",
+      "bytes": 19166,
+      "sha256": "B775FE03A3288DFCD68A72CAAD43E8198283164EAE94B665FDD3375A3BAEA44C"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/ucrt/wchar.h",
+      "bytes": 18447,
+      "sha256": "802DC6F33D128AC94CB0E8A978C65382C7C18E85DC2EB7D340B038D79AD10EA5"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/apiquery2.h",
+      "bytes": 1549,
+      "sha256": "56C61C2EE306428D38037A578B66A49EF347A14A3760936416035B0D45DA2B11"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/cguid.h",
+      "bytes": 6063,
+      "sha256": "36EAED76FE65E7DC5382761439BC9F22A66701D0259001943BFBE35F257AA6E2"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/combaseapi.h",
+      "bytes": 42192,
+      "sha256": "B931154FEFF3381DA530E6B067D3DF97E59BFAAD6B0C8882136547EE8822FE21"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/coml2api.h",
+      "bytes": 6867,
+      "sha256": "73B81B7FEFEF903C28A3C2EAB09CC52139EDE97C38D8FE0E3F46FADDB106A65E"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/consoleapi.h",
+      "bytes": 8161,
+      "sha256": "A0E727E696F3599EF0B570942F28646DBD94374E62C812659EBA5EBE2A42A99F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/consoleapi2.h",
+      "bytes": 11697,
+      "sha256": "F2134E1D2C01611E60FF939CCD45561884AA0CCBCE590136FFD1D95161892D17"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/consoleapi3.h",
+      "bytes": 8574,
+      "sha256": "0A00BF6CA901D0D980FE8C2B9BB91A39FB84C3A99E9C87498149A04CF7CF5925"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/d3d12.h",
+      "bytes": 1573980,
+      "sha256": "0813F7A03528C2106F9EF2B2225268AA106BD0E31907986571DE318F4E4E0E21"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/d3d12sdklayers.h",
+      "bytes": 182403,
+      "sha256": "81EE27D0EF90086145AE9CCDC8F4241448C745FFA27851999B9F882CAD64C621"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/d3dcommon.h",
+      "bytes": 51955,
+      "sha256": "1EAE450A81BC357709F07FEB724CA5813DDE3C3FD8BB44F603F2172AE9E43B04"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/datetimeapi.h",
+      "bytes": 3964,
+      "sha256": "A4325C76B9BC900C22EF3D766C739CCD3A71894E81833AD637D50F9E45417117"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/debugapi.h",
+      "bytes": 3591,
+      "sha256": "D63F6C4AAD9787BB8FF2E54966C8DB156B0EF1570BE58201D74DFF12CD6F1E22"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/enclaveapi.h",
+      "bytes": 3502,
+      "sha256": "9467C4BC6400057C3D3205D53667000BE525CAD64A381552291E869430AF6A76"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/errhandlingapi.h",
+      "bytes": 6566,
+      "sha256": "B73CCCCE6DAC8CE02C6A399862EC2A6E22FE27A4D09874D86EC2BE3BD5D17FBF"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/fibersapi.h",
+      "bytes": 2582,
+      "sha256": "F8EEADC28F8E3E4C7BFD1217D55315EB31D63F3D86C66A3948D74CEB8E7A00D0"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/fileapi.h",
+      "bytes": 40460,
+      "sha256": "F8927178C75DE487C0E57F044A215E455522BF6EAA0B660421BE09CD06AE05A1"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/fileapifromapp.h",
+      "bytes": 4111,
+      "sha256": "D07110E7F7989AEEF7EED77D5F584F3EE60FF2CE58BC1A374D70151A18B4A664"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/handleapi.h",
+      "bytes": 2578,
+      "sha256": "C967FDF1A98E4CE8D501DAE26B905F6452173B2BE1C25E6AA2E5EEAE415369CC"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/heapapi.h",
+      "bytes": 5317,
+      "sha256": "22B606B0A4096295272BCAE6FC353C4F159F0CDFC90B5F1A9A712B2FFF50B53F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/ime_cmodes.h",
+      "bytes": 833,
+      "sha256": "27904E900938749C12A4D1E741AFD564198A57A24724C1DDD36CD3302224DF26"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/imm.h",
+      "bytes": 28873,
+      "sha256": "942D0B80EB7D186EE935FCE8064CCDCDEA3A49B39BCC03F55208B7C37E289779"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/interlockedapi.h",
+      "bytes": 2604,
+      "sha256": "4B0D3BC138EAAB8DC9DD40BFB109F5FEA4CBD2CAAF92D63A4CF60A8EDCFB0E3A"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/ioapiset.h",
+      "bytes": 4791,
+      "sha256": "7C3F659F98B3F1748A314BD64106583D01649333E0419B66232B4F64B3F85B0C"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/jobapi.h",
+      "bytes": 1307,
+      "sha256": "08DDFF85EC80F12B156837BBCE4F969480FEA0E32A08DADE7CC16ACECB0892D1"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/jobapi2.h",
+      "bytes": 2976,
+      "sha256": "A8F9591DC2B0BD249D03150B70ABD47C0068C6EDA2A1D74D24BC8964BCD68549"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/libloaderapi.h",
+      "bytes": 15518,
+      "sha256": "8AD0BA5600D6C2E9AED318CA9D2F48F2BDF9F47ED3CD5D9F243E6F779C8E04C4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/mcx.h",
+      "bytes": 24640,
+      "sha256": "4EE416B2D24E45CFC5D35CE5B34833B64B34FD9A39957C66D75509F6D3B8F972"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/memoryapi.h",
+      "bytes": 33539,
+      "sha256": "58EDCC2090C411A1821E04A6A2954C258FD59DED44440BDD671984027E0A852F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/minwinbase.h",
+      "bytes": 13973,
+      "sha256": "7D1408F4B8EEBA96AE45892209132258CDE80CAB6DAB192B4CCEEA591972C78B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/msxml.h",
+      "bytes": 447870,
+      "sha256": "001DE8D9F111A4449DFFBD9C2640F92EB329FF43FFF9E6B46C1A10A6BCDDC16B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/namedpipeapi.h",
+      "bytes": 5539,
+      "sha256": "37062EBA19E35B391CF050519C9403E19C6782663EA644FF38B2B5EB71DFCE6B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/namespaceapi.h",
+      "bytes": 1974,
+      "sha256": "3257AD8AF53C5809BE4D5D17ED0FFD8B49451D3F27C1FD747FFDE3E0A7A81583"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/oaidl.h",
+      "bytes": 215603,
+      "sha256": "6432DC84174C12D5D3764B83FB4A21C5AED38B6A839C968133ECA2920EE702FB"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/objbase.h",
+      "bytes": 10226,
+      "sha256": "14D465A8F602F2394C5455F67F129756FC525B26AD9C3099D3F6D943CAFB5007"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/objidl.h",
+      "bytes": 524407,
+      "sha256": "6728B27FAD8860BE3A481EE33AE5BB8BDA6ACD5D692F79646FB7EF0C4CB03F0B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/objidlbase.h",
+      "bytes": 277656,
+      "sha256": "677379339246E36E9DFA9325AE41FE790579EA474F4D05F688CDE2E8AC521BD6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/ocidl.h",
+      "bytes": 241935,
+      "sha256": "442C0879DF95EC8DC0E8762902D338191A25DF7D31EC2A0338DA5694088B4BF5"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/ole2.h",
+      "bytes": 15440,
+      "sha256": "FF6645D2BA037DF3835689CA7EFA3FA4990C229BC98E195E500145A6B1344CE6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/oleauto.h",
+      "bytes": 60118,
+      "sha256": "76A024C41B0778979C84466199D9C868FC767F1EACA8B2660D298798382137B4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/oleidl.h",
+      "bytes": 150287,
+      "sha256": "DEFD060E17CF570B327F61F31E47D556E75FD2934D87BEA201A42195593B287F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/processenv.h",
+      "bytes": 7427,
+      "sha256": "C10DD3BD48A2416E0AECE2259EA57CC47D6C8B9FDBAE085A4C7A5B29C71A85DD"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/processthreadsapi.h",
+      "bytes": 37180,
+      "sha256": "436AE4CBB017D1CDB381AAF2119A3F89B04BAE257FD4C881EF251DAA02533540"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/processtopologyapi.h",
+      "bytes": 2081,
+      "sha256": "4507A5E0C4F41D19A80D1543833F1A9D90277BC376441B277884BB043BE24BA5"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/profileapi.h",
+      "bytes": 1413,
+      "sha256": "CFA8E3626DBA11689997D8FCD65B5DFBF4BCEF8DE09DD7E4E881769D48D165A2"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/propidl.h",
+      "bytes": 45197,
+      "sha256": "07200A21EA1247B97A91F2E28991C2DE475B03CF890155A4DE3D0990A2B70066"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/propidlbase.h",
+      "bytes": 39269,
+      "sha256": "637483DE9F1D2D3D40C966E8DAA9ED238A4469CB07FE168BAC7C685E0CF1E1FD"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/realtimeapiset.h",
+      "bytes": 3149,
+      "sha256": "00C874B981A1242EE4EBC21E6AE96A69D7AA70662D820CEFFBABCFEA859B03E4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/reason.h",
+      "bytes": 5042,
+      "sha256": "30540EB35DAA79C7A5CB98059430DF480E86B549B7980247288DA8A2801ADD1D"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/rpcnsi.h",
+      "bytes": 15272,
+      "sha256": "F49466A31875D34A6E5C02F301D81B7A78F25CB947F3D6E6EA712AB356B42C8E"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/rpcnsip.h",
+      "bytes": 1563,
+      "sha256": "7C8138B43E028724E0FD143BE29C40DE5B5650A3E0F87356662A77DBAD186712"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/securityappcontainer.h",
+      "bytes": 1470,
+      "sha256": "85CC13ED7028960BD7F97C91F98B96825B46F4B8BC386AED2F2A6A9BCCBE4083"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/securitybaseapi.h",
+      "bytes": 36514,
+      "sha256": "A443B4183D3EC5B8E1AE40DB5824F002A34EB0415F38227FA1DDDBBF02A448D4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/servprov.h",
+      "bytes": 7998,
+      "sha256": "5F25310CFBFB07BFB737B37C04BB74CD6C713505FDB9C8C4954F76BCCD86DEA4"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/stringapiset.h",
+      "bytes": 3941,
+      "sha256": "624C82FB73517A3829F3766A50A0235E2F9A51CB4BDA95A0C39981E39FA4D42D"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/synchapi.h",
+      "bytes": 15696,
+      "sha256": "D962588974E5E100205F683160B351DEE70EA100AA736E14D878B7A74577A9C5"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/sysinfoapi.h",
+      "bytes": 19345,
+      "sha256": "077088CB53EC69D454916AAC5F00E45DDA79E09DA64054ACC141120EB67A5700"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/systemtopologyapi.h",
+      "bytes": 2319,
+      "sha256": "8BFD1A78CC30B6D33C88E3F61AE2AC6468CEE0607352EE8D096BA5375B4D401C"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/threadpoolapiset.h",
+      "bytes": 7148,
+      "sha256": "E91D7DEE4D22CA848E3110A4C55F32E1918DC865479343896AEC9AB653EE5110"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/threadpoollegacyapiset.h",
+      "bytes": 2824,
+      "sha256": "87C1630ABF7DC4ED7978F2C4DBACF418F6BCF94CB946E277CB7250770BD44200"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/timezoneapi.h",
+      "bytes": 5462,
+      "sha256": "621C0252A8A831813592C4A95E183A2E7AE55EFBBD7B8AD886AF7D8871FC4D50"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/unknwn.h",
+      "bytes": 17672,
+      "sha256": "D0BBC6A30FA025FA3E5C198C68C638DEC855B27B3EC34C9D404A95F890DD6A53"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/unknwnbase.h",
+      "bytes": 17732,
+      "sha256": "7FC28AE112C678A18567387FDBB43C615AF6253429C9C1A8037CD0861F7568B6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/urlmon.h",
+      "bytes": 410523,
+      "sha256": "A69FF621172BDA7DCBD26B92F209E0BD7A7B00BAD74E2EF375C2B6A8EC8B6F2F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/utilapiset.h",
+      "bytes": 2482,
+      "sha256": "A8E0F6001C784B3AD9FEB44C61D96B58C57366C473832CA8B2EA5DE05877B470"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/verrsrc.h",
+      "bytes": 6705,
+      "sha256": "FF9BEE8EE5B7AA81EAF79A1EAB0E93BD307601E87D3B80A73F24984E9C951C61"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winbase.h",
+      "bytes": 272738,
+      "sha256": "1E27239CDA673A4B6C8F4295A3A0A8C3B87892EB7A593922EB11E0F22E602318"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/wincon.h",
+      "bytes": 1129,
+      "sha256": "98E33720F9EC8FDED808AB94F111B8335D0BA2FD2246A5ADAB3AAB2CE05503D9"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/wincontypes.h",
+      "bytes": 4610,
+      "sha256": "209E79FDBBB30971740E59B2DA2D6C86E27C0E9DD02BEE9CBC21736FBD2426AD"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/windows.h",
+      "bytes": 7511,
+      "sha256": "B337D661D03A4ABEFB7B86A2742CE1AD5D19B57CD8B858BD13E7BBCC1DBEEAAA"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/wingdi.h",
+      "bytes": 244023,
+      "sha256": "96F3528CABC7E5FE30E2F2C51DAA01C018DD6CEDB3768121202434758629B8A2"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winnetwk.h",
+      "bytes": 27073,
+      "sha256": "7C7412DF502FB6EA390C96D7C9F805A2A211609B95B8FDB4740540F789D9C4CE"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winnls.h",
+      "bytes": 129219,
+      "sha256": "E47861762A4B51A2689C8A99798A1A7E68335573E03C857E545172B095C5C829"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winnt.h",
+      "bytes": 904340,
+      "sha256": "797B974B2C95697BCB28A4C1D7CA33D9B0BE602B4E0B28118FB1EDF770D82D21"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winreg.h",
+      "bytes": 42295,
+      "sha256": "BFF833E8D092A0CB657837E3162B8BB0CF35B43105203F4CE880972A501D61D6"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winsvc.h",
+      "bytes": 59863,
+      "sha256": "8108FE3F099960014F36D1B2DA425A8382E9D839DE3477EB06F181289A0685C8"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winuser.h",
+      "bytes": 431790,
+      "sha256": "B0D43A49F32A6A4F0A8172CFB491C54136DF88D3164102E39415EC5CF3DAD5BE"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/winver.h",
+      "bytes": 8809,
+      "sha256": "C60E137E7FF88582F72E50FE74904F5773502D229F78234EA83ABB2688F6E8AE"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/um/wow64apiset.h",
+      "bytes": 5421,
+      "sha256": "6B14E2B59AE5B9F22BFD9A1E989A5589ADF5790832FF24CB9D8828D4E8D45CDA"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/activation.h",
+      "bytes": 5665,
+      "sha256": "9296D6DB4AE0A9CA875C941EACD2DA2C89FB894F15AC712A81F23C1763931C65"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/hstring.h",
+      "bytes": 2933,
+      "sha256": "169D6779F382D275A7AC277BB49946C017B31790A43F4B831CEDC96629FCFCFC"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/inspectable.h",
+      "bytes": 7670,
+      "sha256": "FF6C9D58BEA8E577177A47D46BB164B593F54EE051353059FEDED7F783EDEFA9"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/roapi.h",
+      "bytes": 7794,
+      "sha256": "07C564D33B64745ED92C5DCCF7915E4191083AEBE84A4C7D6A7C87561AB0245E"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/weakreference.h",
+      "bytes": 8069,
+      "sha256": "C232772C8CC3CEA777F387ED6B77495B503885D2A4F9761E4219DBDBBE2A207A"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/wrl/client.h",
+      "bytes": 29168,
+      "sha256": "54C957337DDC301FEAB79147966051436208AE00AB0D2BFAB31BF2CDBCDA5BB3"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/wrl/def.h",
+      "bytes": 1878,
+      "sha256": "789D2E06120E536FE2A16D715A924CF8CDE25B214CD326498E2856209F1E09A7"
+    },
+    {
+      "root": "win-sdk",
+      "path": "include/10.0.26100.0/winrt/wrl/internal.h",
+      "bytes": 3378,
+      "sha256": "7F8D1427CB38E32993EE2298888EE0A10AB61A383CB99B1A0D0E3C0E347309DB"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/ucrt/x64/ucrt.lib",
+      "bytes": 285588,
+      "sha256": "7EF4EAC926BF597D2F243F16CDFED7E0DB22CB3CA34A1D7E088A84C994A03D66"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/um/x64/advapi32.lib",
+      "bytes": 178306,
+      "sha256": "ECAFE89A632A35B183C2129D2D8612B31A4D43A9CDA78C4B2E3BC6B130AE3C6F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/um/x64/d3d12.lib",
+      "bytes": 5424,
+      "sha256": "3F48F63768E65FC0BE7EB2BB9C06F96965BF2B692A3E96A5FFB2679BA8AEAC1B"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/um/x64/dxgi.lib",
+      "bytes": 5522,
+      "sha256": "181CF09753C8DB1EC62AAACC91574F1C6B54AE13526D1E77E83FD051C756AF7F"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/um/x64/kernel32.lib",
+      "bytes": 311908,
+      "sha256": "842F5CE7AD8CF5AAB7491B791E7968D2BE510AE93F4019D3311797289399D221"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/um/x64/user32.lib",
+      "bytes": 170460,
+      "sha256": "E86009160C44B11E57565E2EEFA78D1E878DC12E50F760EF25BBEA143B74A773"
+    },
+    {
+      "root": "win-sdk",
+      "path": "lib/10.0.26100.0/um/x64/uuid.lib",
+      "bytes": 8969608,
+      "sha256": "BBE8429A3C8C3A950D471BEA1A3252CEF5B4FE137F73196C5C983E7D8D268996"
+    }
+  ]
+}

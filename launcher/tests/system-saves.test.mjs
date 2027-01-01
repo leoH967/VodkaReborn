@@ -6,7 +6,7 @@ import { launcherScript, statements } from './launcher-source.mjs'
 import { t } from '../src/i18n.ts'
 
 const names = ['esc', 'tx', 'renderSetup', 'renderHardware', 'renderSetupRow', 'renderRuntimeRow', 'renderRuntimes',
-  'renderRuntimeBadgeHtml', 'runtimeDot', 'renderNativeBaseInstall', 'installNativeBase', 'renderNativeSrPrivate', 'prepareNativeSrPrivate', 'refreshNativeSrPrivate', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
+  'renderRuntimeBadgeHtml', 'runtimeDot', 'renderNativeBaseInstall', 'installNativeBase', 'renderNativeSrOrdinary', 'prepareNativeSrOrdinary', 'refreshNativeSrOrdinary', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
   'isBulkSetupFix', 'confirmSaveImport', 'confirmUseFolder', 'confirmSaveRestore', 'slotCount', 'saveDate']
 const functions = statements.filter(n => ts.isFunctionDeclaration(n) && names.includes(n.name.text))
 assert.equal(functions.length, names.length)
@@ -23,7 +23,7 @@ function fixture() {
     setupChecks: [check('ok', 'passed'), check('info', 'note'),
       { ...check('warn', 'driver'), detail: 'Version 550.12. Older than 555.55: update.', fix: 'Update' },
       { ...check('bad', 'problem'), admin: true, reboot: true, fix: 'Fix' }],
-    nativeSrPrivate: undefined, nativeSrChecking: false, isBusyProcess: () => false,
+    nativeSrOrdinary: undefined, nativeSrChecking: false, isBusyProcess: () => false,
     nativeBaseSetupAllowed: () => true, nativeBaseSetupRoot: () => '', nativeBaseInstalled: () => {}, flushPendingWrites: async () => {},
     setupResults: {}, icons: { search: '<i-search>', revert: '<i-revert>', refresh: '<i-refresh>' }, backendText: String, getLanguage: () => 'en',
     renderSetupGuide: check => check.guide ? `<details class="setup-guide" data-guide="${check.guide}"></details>` : '',
@@ -256,29 +256,44 @@ test('Native base install stays in existing System > Runtimes, uses explicit fol
   assert.match(s.renderNativeBaseInstall(), /data-action="install-native-base"[^>]*disabled/)
 })
 
-test('private SR remains opt-in and never passes consent or activation through IPC', async () => {
+test('ordinary Native SR setup stays opt-in and sends no licence acceptance or input path through IPC', async () => {
   const s = fixture()
-  assert.match(s.renderNativeSrPrivate(), /data-action="prepare-native-sr-private"[^>]*disabled/)
-  assert.match(s.renderNativeSrPrivate(), /data-link="native-sr-nvidia-license"/)
-  assert.match(s.renderNativeSrPrivate(), /data-link="native-sr-amd-license"/)
-  s.nativeSrPrivate = { reviewEnabled: true, phase: 'review', managedProviderApproved: false, detail: 'Review personally' }
-  assert.doesNotMatch(s.renderNativeSrPrivate(), /data-action="prepare-native-sr-private"[^>]*disabled/)
+  assert.match(s.renderNativeSrOrdinary(), /data-action="prepare-native-sr-ordinary"[^>]*disabled/)
+  assert.match(s.renderNativeSrOrdinary(), /data-link="native-sr-nvidia-license"/)
+  assert.match(s.renderNativeSrOrdinary(), /data-link="native-sr-amd-license"/)
+  assert.match(s.renderNativeSrOrdinary(), /data-link="native-provider-powershell7"/)
+  s.config.paths.gameDir = 'D:/Game'
+  s.nativeSrOrdinary = { setupEnabled: true, phase: 'review', managedProviderApproved: false, detail: 'Review personally' }
+  assert.doesNotMatch(s.renderNativeSrOrdinary(), /data-action="prepare-native-sr-ordinary"[^>]*disabled/)
+  assert.match(s.renderRuntimes(), /Local provider setup/)
+  assert.equal((s.renderRuntimes().match(/data-action="prepare-native-sr-ordinary"/g) ?? []).length, 2)
   const calls = []
   s.updateChrome = s.renderPane = s.setNotice = () => {}
+  s.open = async () => 'E:/PreparedNative'
   s.invoke = async (cmd, args) => {
     calls.push([cmd, JSON.parse(JSON.stringify(args))])
-    return { reviewEnabled: true, phase: 'prepared', detail: 'CPU fixture only', managedProviderApproved: false }
+    return { setupEnabled: true, phase: 'prepared', detail: 'Exact local fixture only', managedProviderApproved: false }
   }
   s.runtimeBusy = true
-  await s.prepareNativeSrPrivate()
+  await s.prepareNativeSrOrdinary(false)
   assert.equal(calls.length, 0)
   s.runtimeBusy = false
-  await s.prepareNativeSrPrivate()
-  assert.deepEqual(calls, [['prepare_native_sr_private', { larpExe: '/install/vodka-reborn.exe' }]])
+  await s.prepareNativeSrOrdinary(false)
+  assert.deepEqual(calls, [['prepare_native_sr_ordinary', { root: 'E:/PreparedNative', includeFsr2x: false }]])
+  s.open = async () => null
+  await s.prepareNativeSrOrdinary(true)
+  assert.equal(calls.length, 1)
   assert.equal(s.setupBusy, null)
-  assert.equal(s.nativeSrPrivate.managedProviderApproved, false)
-  const html = s.renderNativeSrPrivate()
-  assert.match(html, /Local build prepared, not game-tested/)
+  s.open = async () => 'E:/PreparedNative'
+  await s.runSetupAction('prepare-native-sr-ordinary', { dataset: { includeFsr: 'true' } })
+  assert.deepEqual(calls[1], ['prepare_native_sr_ordinary', { root: 'E:/PreparedNative', includeFsr2x: true }])
+  assert.equal(s.setupBusy, null)
+  assert.equal(s.nativeSrOrdinary.managedProviderApproved, false)
+  const html = s.renderNativeSrOrdinary()
+  assert.match(html, /Exact local files verified/)
   assert.doesNotMatch(html, /data-runtime=|data-process=/)
+  s.nativeBaseSetupAllowed = () => false
+  assert.match(s.renderNativeSrOrdinary(), /data-action="prepare-native-sr-ordinary"[^>]*disabled/)
+  await s.prepareNativeSrOrdinary(true)
+  assert.equal(calls.length, 2)
 })
-

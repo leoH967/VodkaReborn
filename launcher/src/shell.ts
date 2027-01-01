@@ -275,7 +275,7 @@ function updateChrome(): void {
       btn.title = native ? t(nativePrepared()?'Prewarm shaders & pipelines':'Prepare native data') : valid ? t("Translate and cache the game's shaders ahead of play") : t('Finish setup to play')
     }
   }
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-runtime], [data-action="prepare-native-sr-private"], [data-action="install-native-base"]')) {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-runtime], [data-action="prepare-native-sr-ordinary"], [data-action="install-native-base"]')) {
     btn.disabled = isBusyProcess() || state.runtimeBusy || !!state.runtimeAuto?.active || !!state.setupBusy || state.updateInstalling || btn.dataset.unavailable === 'true'
   }
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-action="install-dlss-fg"]')) {
@@ -969,7 +969,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       await invoke<void>('open_link', { name: triggerBtn?.dataset.link ?? '' })
       break
     case 'install-native-base':
-    case 'prepare-native-sr-private':
+    case 'prepare-native-sr-ordinary':
     case 'setup-recheck':
     case 'setup-pagefile':
     case 'setup-review':

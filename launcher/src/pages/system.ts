@@ -82,60 +82,70 @@ function renderRuntimeRow(pkg: Package): string {
 }
 
 
-type NativeSrPrivateStatus = { reviewEnabled: boolean; phase: string; detail: string; managedProviderApproved: boolean }
-let nativeSrPrivate: NativeSrPrivateStatus | undefined
+type NativeSrOrdinaryStatus = { setupEnabled: boolean; phase: string; detail: string; managedProviderApproved: boolean }
+let nativeSrOrdinary: NativeSrOrdinaryStatus | undefined
 let nativeSrChecking = false
-function renderNativeSrPrivate(): string {
-  const info = nativeSrPrivate
-  const busy = info?.phase === 'preparing' || state.setupBusy === 'native-sr-private'
-  const available = !!info?.reviewEnabled && !!state.config.paths.larpExe
+function renderNativeSrOrdinary(): string {
+  if (state.config.linux) return ''
+  const info = nativeSrOrdinary
+  const busy = info?.phase === 'preparing' || state.setupBusy === 'native-sr-ordinary'
+  const available = !!info?.setupEnabled && !!state.config.paths.larpExe && !!state.config.paths.gameDir && nativeBaseSetupAllowed()
   const blocked = !available || busy || isBusyProcess() || state.runtimeBusy || state.runtimeLoading ||
     !!state.runtimeAuto?.active || !!state.setupBusy || state.updateInstalling || state.starting
-  const label = info?.phase === 'prepared' ? 'Local build prepared, not game-tested' :
+  const label = info?.phase === 'prepared' ? 'Exact local files verified' :
     info?.phase === 'cancelled' ? 'Cancelled' : info?.phase === 'failed' ? 'Not prepared' :
-      busy ? 'Private setup in progress' : info === undefined ? 'Checking' :
-        available ? 'Not prepared' : 'Review only'
-  return '<section aria-labelledby="native-sr-private-heading">' +
-    '<div class="card-head"><h2 class="card-title" id="native-sr-private-heading">' + tx('Native DLSS SR (experimental)') + '</h2>' +
+      busy ? 'Local setup in progress' : info === undefined ? 'Checking' : available ? 'Not prepared' : 'Unavailable'
+  return '<section aria-labelledby="native-sr-ordinary-heading">' +
+    '<div class="card-head"><h2 class="card-title" id="native-sr-ordinary-heading">' + tx('Native DLSS SR (experimental)') + '</h2>' +
     '<span class="component-status" role="status">' + tx(label) + '</span></div>' +
-    '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Private local setup') + '</h3>' +
-    '<p class="runtime-detail">' + esc(info?.detail ?? t('Checking private setup support.')) + '</p>' +
-    '<p class="runtime-files-note">' + tx('SDK 9981c635, FidelityFX 2.4.0. Requires VS 2022 x64 C++ Build Tools, Windows SDK, CMake 3.22+, RTX and at least 1 GiB free local space.') + '</p>' +
-    '<p class="runtime-files-note">' + tx('No SDK, model or prebuilt provider is bundled. Review both official licences and personally accept the exact NVIDIA terms. Adult or authorized guardian/representative only. No redistribution or managed activation.') + '</p></div>' +
-    '<div class="runtime-actions" role="group" aria-labelledby="native-sr-private-heading">' +
+    '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Local provider setup') + '</h3>' +
+    '<p class="runtime-detail">' + esc(info?.detail ?? t('Checking local setup support.')) + '</p>' +
+    '<p class="runtime-files-note">' + tx('Choose your prepared Native workspace. Preserves the old provider and existing converted data. Reuses the exact historical licensed SDK/model/effect files or existing signed Classic runtime files where possible; otherwise acquires official pinned inputs. Requires exact VS 2022 x64 C++ Build Tools 14.44.35207, Windows SDK 10.0.26100.0, official Microsoft PowerShell 7 at its standard path (existing policy must permit local scripts), RTX and 1 GiB free local space.') + '</p>' +
+    '<p class="runtime-files-note">' + tx('No SDK, model or prebuilt provider is bundled. Review both official licences and personally accept the exact terms in the visible console. Adult or authorized guardian/representative only. Local use only; no redistribution. Installing is not GPU or game approval.') + '</p></div>' +
+    '<div class="runtime-actions" role="group" aria-labelledby="native-sr-ordinary-heading">' +
     '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-nvidia-license">' + tx('NVIDIA licence') + '</button>' +
     '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-amd-license">' + tx('AMD licence') + '</button>' +
-    '<button type="button" class="btn sm primary" data-action="prepare-native-sr-private" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' +
-      icons.download + tx('Review and prepare privately') + '</button></div></article></section>'
+    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-provider-powershell7">' + tx('PowerShell 7') + '</button>' +
+    '<button type="button" class="btn sm primary" data-action="prepare-native-sr-ordinary" data-include-fsr="false" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' + icons.download + tx('Prepare DLSS SR') + '</button>' +
+    '<button type="button" class="btn sm" data-action="prepare-native-sr-ordinary" data-include-fsr="true" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' + icons.download + tx('Prepare SR + optional FSR 2x') + '</button></div></article></section>'
 }
-async function refreshNativeSrPrivate(): Promise<void> {
+async function refreshNativeSrOrdinary(): Promise<void> {
   if (nativeSrChecking) return
   nativeSrChecking = true
   try {
-    nativeSrPrivate = await invoke<NativeSrPrivateStatus>('native_sr_private_status')
+    nativeSrOrdinary = await invoke<NativeSrOrdinaryStatus>('native_sr_ordinary_status')
   } catch {
-    nativeSrPrivate = { reviewEnabled: false, phase: 'review', detail: 'Private setup status is not available in this build.', managedProviderApproved: false }
+    nativeSrOrdinary = { setupEnabled: false, phase: 'review', detail: 'Local setup status is not available in this build.', managedProviderApproved: false }
   } finally {
     nativeSrChecking = false
     if (state.tab === 'System' && state.subTab === 'Runtimes') views.renderPane()
   }
 }
-async function prepareNativeSrPrivate(): Promise<void> {
-  if (!nativeSrPrivate?.reviewEnabled || !state.config.paths.larpExe || isBusyProcess() ||
-      state.runtimeBusy || state.runtimeAuto?.active || state.setupBusy || state.updateInstalling || state.starting) return
-  // No acceptance value or arbitrary path is submitted from the webview.
-  state.setupBusy = 'native-sr-private'
-  nativeSrPrivate = { reviewEnabled: true, phase: 'preparing', detail: 'Follow the visible console. Close it to cancel. Native is not enabled.', managedProviderApproved: false }
+async function prepareNativeSrOrdinary(includeFsr2x: boolean): Promise<void> {
+  if (!nativeSrOrdinary?.setupEnabled || !state.config.paths.larpExe || !state.config.paths.gameDir ||
+      !nativeBaseSetupAllowed() || isBusyProcess() || state.runtimeBusy || state.runtimeLoading ||
+      state.runtimeAuto?.active || state.setupBusy || state.updateInstalling || state.starting) return
+  state.setupBusy = 'native-sr-ordinary'
   views.updateChrome()
   if (state.tab === 'System') views.renderPane()
   try {
-    nativeSrPrivate = await invoke<NativeSrPrivateStatus>('prepare_native_sr_private', { larpExe: state.config.paths.larpExe })
-    setNotice(t(nativeSrPrivate.detail), nativeSrPrivate.phase === 'failed')
+    const root = await open({ title: t('Choose prepared Native workspace'), directory: true, multiple: false,
+      defaultPath: nativeBaseSetupRoot() || undefined })
+    if (typeof root !== 'string' || !root) return
+    await flushPendingWrites()
+    if (!nativeBaseSetupAllowed() || state.process?.active || state.starting || state.updateInstalling) return
+    nativeSrOrdinary = { setupEnabled: true, phase: 'preparing', detail: 'Follow the visible console. Close it to cancel. No renderer is activated.', managedProviderApproved: false }
+    if (state.tab === 'System') views.renderPane()
+    // No acceptance, input URLs, executables or SDK paths in IPC. Only existing
+    // Native workspace choice and whether optional FG files are requested.
+    nativeSrOrdinary = await invoke<NativeSrOrdinaryStatus>('prepare_native_sr_ordinary', { root, includeFsr2x })
+    setNotice(t(nativeSrOrdinary.detail), nativeSrOrdinary.phase === 'failed')
   } catch (error) {
     setNotice(error, true)
-    await refreshNativeSrPrivate()
+    await refreshNativeSrOrdinary()
   } finally {
     state.setupBusy = null
+    state.runtimeAuto?.settled()
     if (state.tab === 'System') views.renderPane()
     views.updateChrome()
   }
@@ -216,7 +226,7 @@ function renderRuntimes(): string {
       ${optional.map(renderRuntimeRow).join('')}
     </section>` : ''}
     ${renderNativeBaseInstall()}
-    ${renderNativeSrPrivate()}
+    ${renderNativeSrOrdinary()}
     ${!state.packages.length ? `<div class="empty-state">${state.runtimeLoading ? tx('Verifying local runtime SHA-256 digests…')
       : root ? tx('No components found. Recheck all to try again.') : tx('Check the Vodka Reborn core in Settings → Launcher → Folders first.')}</div>` : ''}
     ${root ? `<div class="runtimes-dir">
@@ -748,7 +758,7 @@ const systemPage: Page = {
     }
     wireComponentMenus()
     drawRuntimeProgress()
-    if (state.subTab === 'Runtimes' && nativeSrPrivate === undefined && !nativeSrChecking) void refreshNativeSrPrivate()
+    if (state.subTab === 'Runtimes' && nativeSrOrdinary === undefined && !nativeSrChecking) void refreshNativeSrOrdinary()
   },
 }
 
@@ -758,8 +768,8 @@ async function runSetupAction(name: string, triggerBtn?: HTMLButtonElement): Pro
     case 'install-native-base':
       await installNativeBase()
       break
-    case 'prepare-native-sr-private':
-      await prepareNativeSrPrivate()
+    case 'prepare-native-sr-ordinary':
+      await prepareNativeSrOrdinary(triggerBtn?.dataset.includeFsr === 'true')
       break
     case 'setup-recheck':
       if (state.setupLoading || state.runtimeLoading || state.runtimeBusy) return

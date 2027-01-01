@@ -921,7 +921,7 @@ impl Runner {
         self.check_cancelled()?;
         let launcher = crate::shortcut::launcher_path(&app)?;
         let mut installation = crate::instance::lock_runner(&app, &plan.paths.runtime, &launcher)?;
-        plan.admit_product_with_probe(&mut installation,||self.check_cancelled())?;
+        let capability_note=plan.admit_product_with_probe(&mut installation,||self.check_cancelled())?;
         plan.configure()?;
         let log = open_launcher_log(&plan.paths.logs())?;
         self.check_cancelled()?;
@@ -938,6 +938,10 @@ impl Runner {
         output.note(
             "Native experimental backend. Classic files and settings are not changed.",
         );
+        if let Some(note)=capability_note {
+            output.note(note);
+            let _=output.log.sync_data(); // same owned pre-spawn log; evidence-only, not an admission gate
+        }
         let runner = self.clone();
         let ends = EndOnPanic {
             history: self.history.clone(),

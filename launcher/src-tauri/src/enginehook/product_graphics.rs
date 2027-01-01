@@ -167,7 +167,19 @@ struct ProductRuntimePin {
 }
 /// No runtime/product setup has been independently admitted. Not even the
 /// private schema4 host can populate this production table.
-const APPROVED_PRODUCT_RUNTIME_PROFILES: &[ProductRuntimePin] = &[];
+const APPROVED_PRODUCT_RUNTIME_PROFILES: &[ProductRuntimePin] = &[
+ProductRuntimePin{
+        source_commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",host_sha:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",package_receipt_sha:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",
+        setup_recipe_sha:"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1",license_sha:"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",wrapper_sha:"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7",
+        effect_sha:"aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",model_sha:"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",provider_id:0x5245424f524e5301,
+        probe_sha256:"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc",probe_bytes:53248,menu_manifest_blake3:"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5",
+        menu_files:&[("VISE/reborn-native-menu-attestation.txt",214,"6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("VISE/vise_core.dll",3357696,"e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("VISE/vise_kelvaroq_hook.dll",40960,"ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("VISE/vise.ini",364,"5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d"),("VISE/licenses/VISE.txt",1065,"7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("VISE/plugins/reborn-settings.asi",177664,"c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("VISE/profiles/1.0.2.1.json",16761,"d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("VISE/profiles/natives.1.0.2.1.json",876489,"3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("VISE/reborn-native-menu.manifest",699,"1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f")],profiles:&[
+ProfileProof{quality:ProductQuality::Performance,off_title_receipt_sha:"2bacb42a6bcd09a4acdde4e493ab0d05a8adbe3d6f04e9e91229282a73edfbc5",sdk_default_fg_title_receipt_sha:Some("f38b1ad45376cb0263a6d0f2b4f88ab848c9e6d88074cd5c30a7010404da983c"),sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{quality:ProductQuality::Balanced,off_title_receipt_sha:"54a0b591fce25c8016cd72ba28ac7d6c98ab62fbc971c37af5e5232852f03712",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None},
+ProfileProof{quality:ProductQuality::Quality,off_title_receipt_sha:"282347bd8969705d508605216328ca302942fc21aacb77350e46f7b29cb012aa",sdk_default_fg_title_receipt_sha:None,sdk_default_ready_off_title_receipt_sha:None}
+],
+    }
+];
 // Candidate-specific selectable test modes, no prior gameplay receipt
 // invented. The pin still binds exact actual package, local provider,
 // owned probe binary and sole menu. Public build keeps the table empty.
@@ -655,7 +667,29 @@ pub(super) struct ProductCandidate {
     pin:ProductRuntimePin, runtime:ApprovedNativeVariant, local:PreparedLocalProvider, request:ProductGraphicsRequest,
     effective_fg:ProductFrameGeneration,candidate_test:bool,
 }
+fn capability_receipt_note_fields(pin:ProductRuntimePin,quality:ProductQuality,
+    requested:ProductFrameGeneration,effective:ProductFrameGeneration,candidate_test:bool,
+    adapter_key:&str,adapter_luid:&str,receipt_sha:&str)->String{
+    use sha2::{Digest,Sha256};
+    // Log only a domain-separated fingerprint, never raw PCI/LUID or paths.
+    // All receipt inputs are taken once from an already admitted ProbeProof.
+    let mut adapter=Sha256::new();
+    adapter.update(b"reborn-native-product-probe-adapter-v1\0");
+    adapter.update(adapter_key.as_bytes());
+    adapter.update(b"\0");
+    adapter.update(adapter_luid.as_bytes());
+    let (_,w,h)=quality.dimensions();
+    let (mode,mode_enum)=quality.actual_mode();
+    format!("REBORN_NATIVE_PRODUCT_CAPABILITY_V1 candidate_test={} mode={} enum={} render={}x{} output=2560x1440 requested_fg={} effective_fg={} adapter_fingerprint_sha256={:x} probe_receipt_sha256={} probe_pe_sha256={} host_sha256={} package_receipt_sha256={} setup_recipe_sha256={} provider_id=0x{:016x} no_dispatch=1 no_evaluation=1",
+        candidate_test,mode,mode_enum,w,h,requested.host_mode(),effective.host_mode(),
+        adapter.finalize(),receipt_sha,pin.probe_sha256,pin.host_sha,pin.package_receipt_sha,
+        pin.setup_recipe_sha,pin.provider_id)
+}
 impl ProductCandidate {
+    pub(super) fn capability_receipt_note(&self,proof:&ProbeProof)->String{
+        capability_receipt_note_fields(self.pin,proof.quality(),self.request.frame_generation,
+            self.effective_fg,self.candidate_test,proof.adapter_key(),proof.luid(),proof.receipt_sha())
+    }
     pub(super) fn prepare(p:&Paths,runtime_path:&std::path::Path,runtime:ApprovedNativeVariant,
         local:PreparedLocalProvider,request:ProductGraphicsRequest,display:NativeDisplayMode,candidate_test:bool)->Result<Self>{
         let candidates=candidate_profiles(p,runtime_path,runtime,&local,candidate_test)?;
@@ -731,11 +765,21 @@ fn owned_alias_for(p:&Paths,family:ProviderFamily)->Option<String>{
     if !dir.is_absolute()||path.chars().any(|c|c.is_control()||c=='\''||c=='"'){return None;}
     Some(format!("\"{}\"",path.replace('\\',"/")))
 }
+fn historical_base_alias_for(p:&Paths)->Option<String>{
+    let dir=p.root.join("local-providers").join(super::product_provider::HISTORICAL_BASE_DIR).join("sr");
+    let path=dir.to_str()?;
+    if !dir.is_absolute()||path.chars().any(|c|c.is_control()||c=='\''||c=='"'){return None;}
+    Some(format!("\"{}\"",path.replace('\\',"/")))
+}
+fn configured_family_alias_matches(p:&Paths,family:ProviderFamily,current:&str)->bool{
+    owned_alias_for(p,family).is_some_and(|a|alias_is_owned(current,&a))
+        ||(family==ProviderFamily::Base&&historical_base_alias_for(p).is_some_and(|a|alias_is_owned(current,&a)))
+}
 pub(super) fn configured_owned_quality(p:&Paths,text:&str)->Option<ProductQuality>{
     let map=parse_settings(text).ok()?;
     let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
     let family=[ProviderFamily::Base,ProviderFamily::Extended].into_iter()
-        .find(|&f|owned_alias_for(p,f).is_some_and(|alias|alias_is_owned(current,&alias)))?;
+        .find(|&f|configured_family_alias_matches(p,f,current))?;
     if map.get("upscaler")!=Some(&"fsr")||map.get("internal_resolution")!=Some(&"1440p"){return None;}
     match (family,map.get("render_scale")?.trim_end_matches('%').parse::<u8>().ok()?){
         (ProviderFamily::Base,50)=>Some(ProductQuality::Performance),(ProviderFamily::Base,59)=>Some(ProductQuality::Balanced),
@@ -781,7 +825,7 @@ pub(super) fn desired_stock_or_clear_owned_alias(p:&Paths,old:Option<&str>,o:&Op
     if let Some(old)=old {
         let map=parse_settings(old)?;
         let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
-        if [ProviderFamily::Base,ProviderFamily::Extended].into_iter().any(|family|owned_alias_for(p,family).is_some_and(|alias|alias_is_owned(current,&alias))){
+        if [ProviderFamily::Base,ProviderFamily::Extended].into_iter().any(|family|configured_family_alias_matches(p,family,current)){
             if o.native_provider_transition==Some(NativeProviderTransition::Stock){
                 ensure!(o.apply_settings&&o.product_graphics.is_none(),"Explicit stock transition required");
                 let next=update_settings(&set_alias(old,"\"\"")?,o)?;
@@ -888,8 +932,8 @@ impl ProductLaunchPlan {
         let current=map.get("fsr4_dll_dir").copied().unwrap_or("");
         let owned=alias_is_owned(current,&alias);
         let sibling_owned=self.local.sr_dir.parent().and_then(|p|p.parent()).is_some_and(|root|{
-            [ProviderFamily::Base,ProviderFamily::Extended].into_iter().any(|family|{
-                let dir=root.join(family.dir()).join("sr");
+            [ProviderFamily::Base.dir(),ProviderFamily::Extended.dir(),super::product_provider::HISTORICAL_BASE_DIR].into_iter().any(|family_dir|{
+                let dir=root.join(family_dir).join("sr");
                 dir.to_str().is_some_and(|path|alias_is_owned(current,&format!("\"{}\"",path.replace('\\',"/"))))
             })
         });
@@ -1142,7 +1186,53 @@ mod tests {
             "upscaler":"dlss-sr","quality":"quality","frameGeneration":"fsr3-sdk-default-2x"})).is_ok());
         assert!(serde_json::from_value::<ProductGraphicsRequest>(serde_json::json!({
             "upscaler":"fsr4","quality":"quality","frameGeneration":"off"})).is_err());
-        assert!(APPROVED_PRODUCT_RUNTIME_PROFILES.is_empty());
+        assert_eq!(APPROVED_PRODUCT_RUNTIME_PROFILES.len(),1);
         assert!(reviewed_product_profiles(None,None).is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod r4_c64_ordinary_exact_review_contract {
+    use super::*;
+    const HOST:&str="64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd";
+    const PACKAGE:&str="15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7";
+    #[test]
+    fn exact_legacy_r4_review_modes_only_and_private_tables_empty(){
+        let pins=APPROVED_PRODUCT_RUNTIME_PROFILES;
+        assert_eq!(pins.len(),1);
+        assert_eq!(super::super::APPROVED_NATIVE_VARIANTS.len(),1);
+        assert!(CANDIDATE_TEST_PRODUCT_PROFILES.is_empty());
+        assert!(super::super::CANDIDATE_TEST_NATIVE_VARIANTS.is_empty());
+        assert!(super::super::CANDIDATE_TEST_DATA_PINS.is_empty());
+        let pin=pins[0];
+        let variant=super::super::APPROVED_NATIVE_VARIANTS[0];
+        assert_eq!(pin.host_sha,HOST);
+        assert_eq!(pin.package_receipt_sha,PACKAGE);
+        assert!(pin.runtime_matches(variant));
+        assert_eq!(pin.family(),ProviderFamily::Base);
+        assert_eq!(pin.setup_recipe_sha,"5ad85db92825040651be08eebf49cf75a441f5c5775530d8a22a39b63e7591a1");
+        assert_eq!(pin.wrapper_sha,"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7");
+        assert_eq!(pin.probe_sha256,"f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc");
+        assert_eq!(pin.menu_manifest_blake3,"2bef9c78c9f628cbc94a642c5b807ee5cdf5c725d83b468090faa315754558f5");
+        assert!(pin.menu_files.iter().any(|&(p,_,h)|p=="VISE/vise_core.dll"&&h=="e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"));
+        let profiles=pin.profiles();
+        assert_eq!(profiles.iter().map(|p|p.quality).collect::<Vec<_>>(),vec![ProductQuality::Performance,ProductQuality::Balanced,ProductQuality::Quality]);
+        assert_eq!(profiles[0].frame_generation_modes,vec![ProductFrameGeneration::Off,ProductFrameGeneration::ExperimentalFsr3SdkDefault2x]);
+        assert!(profiles[1..].iter().all(|p|p.frame_generation_modes==vec![ProductFrameGeneration::Off]));
+        assert!(pin.profiles.iter().all(|p|p.sdk_default_ready_off_title_receipt_sha.is_none()));
+        assert!(reviewed_product_profiles(Some(variant),None).is_empty());
+    }
+    #[test]
+    fn ordinary_admission_note_redacts_and_does_not_claim_evaluation(){
+        let pin=APPROVED_PRODUCT_RUNTIME_PROFILES[0];
+        let fake="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let line=capability_receipt_note_fields(pin,ProductQuality::Performance,
+            ProductFrameGeneration::ExperimentalFsr3SdkDefault2x,ProductFrameGeneration::ExperimentalFsr3SdkDefault2x,
+            false,"10de:2206","0123456789abcdef",fake);
+        assert!(line.starts_with("REBORN_NATIVE_PRODUCT_CAPABILITY_V1 candidate_test=false mode=Performance enum=0 render=1280x720 output=2560x1440"));
+        assert!(line.contains(&format!("probe_receipt_sha256={fake}")));
+        assert!(line.contains("no_dispatch=1 no_evaluation=1"));
+        assert!(!line.contains("10de:2206")&&!line.contains("0123456789abcdef")&&!line.contains('\\')&&!line.contains('/'));
     }
 }

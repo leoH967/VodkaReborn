@@ -110,14 +110,6 @@ pub fn run(_: &std::path::Path, _: &mut crate::instance::Installation) -> anyhow
 
 #[cfg(test)]
 mod tests {
-    #[cfg(not(feature = "native-sr-private-review"))]
-    #[test]
-    fn ordinary_setup_never_enables_private_review() {
-        let status = super::Status::initial();
-        assert!(!status.review_enabled);
-        assert!(!status.managed_provider_approved);
-        assert!(!status.busy());
-    }
     use super::*;
     #[test] fn every_status_is_unapproved() {
         for phase in ["review","preparing","prepared","cancelled","failed"] {

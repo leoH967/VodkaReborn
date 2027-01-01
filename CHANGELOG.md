@@ -2,7 +2,13 @@
 
 ## 1.2.0 - The Native Renderer Update
 
-Pre-admission review only. Final validated release notes and capabilities are pending.
+Experimental Native renderer preview alongside the established Classic renderer.
+
+- Fixed Native pause-menu settings: changing a setting updates its selected value immediately and persists when reopening the menu.
+- Existing Native DLSS Super Resolution Performance, Balanced and Quality presets and experimental FSR 2x in Performance were validated on a prepared local installation.
+- Existing redesigned launcher, Trophies and Installed Mods pages remain included.
+- Vendor runtimes must be acquired separately through the launcher; no proprietary SDKs or game files are included.
+- Native is highly experimental. Fresh Native conversion and first-time runtime install have not been validated; keep Classic available. Native MFG, RR, NR, Adaptive NR and Native mod support are not included.
 
 ## 1.1.0 - The UI Overhaul
 

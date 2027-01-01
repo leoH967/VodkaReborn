@@ -353,7 +353,7 @@ impl Options {
         );
         ensure!(
             self.native_fps_cap.as_deref().is_none_or(valid_native_fps_cap),
-            "Unsupported Native FPS cap (20–1000, auto or uncapped)"
+            "Unsupported Native FPS cap (20ÔÇô1000, auto or uncapped)"
         );
         ensure!(
             self.conversion_threads == 1,
@@ -408,7 +408,7 @@ fn capabilities() -> Vec<Capability> {
         (
             "VISE / Classic native menu",
             "classicOnly",
-            "Open Pause → Vodka Reborn in Classic. Native runs without DLL or ASI mods.",
+            "Open Pause ÔåÆ Vodka Reborn in Classic. Native runs without DLL or ASI mods.",
         ),
         (
             "DLSS Super Resolution",
@@ -574,7 +574,7 @@ fn workspace_drive_name(path: &str) -> Result<String> {
         let stem = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
         let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
             || ["COM", "LPT"].iter().any(|prefix| stem.strip_prefix(*prefix)
-                .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")));
+                .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "┬╣" | "┬▓" | "┬│")));
         ensure!(!device, "Reserved Windows device name in workspace path");
     }
     Ok(format!("{}:\\", b[0].to_ascii_uppercase() as char))
@@ -1488,7 +1488,18 @@ struct ApprovedNativeVariant {
     managed_latest: bool,
 }
 // No profile is approved by this source-only review.
-const APPROVED_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[];
+const APPROVED_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[
+ApprovedNativeVariant {
+        activation_scheme:variant_revision::Scheme::Package3,
+        commit:"64b53a15a6392dd96647462e36df0f42a77ac287",source_tree:"4c462e01065ed0254e10acbe42d20b5178ce9e78",sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",
+        native_profile:NativeBuildProfile::ReleaseLowmem,build_marker:"REBORN-NATIVE-LOWMEM-BUILD-ID:64b53a15a639-20270101064929;",
+        build_receipt_sha256:"617b907ea6bfc1dbd93ec92de85515d368283de51090670ae14383e71295e3fc",package_receipt_sha256:"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7",vendor_manifest_sha256:"74d7e6e4e0c788edc99ac905a41b219aec8e87e6db5981c93fdeb4c6e5b72d93",
+        vendor_files:&[("amd_fidelityfx_loader_dx12.dll","e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"),("amd_fidelityfx_upscaler_dx12.dll","aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"),("D3D12/D3D12Core.dll","156098a8827828f378fc62d1a148b44cd062429e7dec14f109540f7b5b2048df"),("D3D12/d3d12SDKLayers.dll","c88965578df1e99c12beb178c77aee0c0359c85f0f50e506cb08afe12ec10cdd"),("dstorage.dll","7f8d110fff4aaba15ba50135daf0584faa098942dc24f5853abfc66bd617e19d"),("dstoragecore.dll","7a5d3c9b5dee9ac9ac10af6761f5bb46b498f57c45b87bfa50aaf95210490cd8"),("licenses/AMD/FidelityFX-SDK.txt","32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb"),("licenses/EngineHook/LICENSE","3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"),("licenses/EngineHook/NOTICE","fd939c472d69d598501579c16a5672cd9dff020e7482fc5cf7bf4774c629d04c"),("licenses/EngineHook/third-party-notices.txt","4eb4526ef544dea2d8542a8d8b2822d4e7bcd5a1b1b045996d34ff1e559ff357"),("licenses/Microsoft/Agility-SDK.txt","c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"),("licenses/Microsoft/DirectStorage-NOTICES.txt","f4fa68f4ac01bc7ec29c589fb819225f0c360f710ee53d6066c356f2b18cdd90"),("licenses/Microsoft/DirectStorage-SDK.txt","bb689acff3c600d66216dab91dfcec34016cb0b7dffd7a19bd8b761df7932803"),("native-product-capability-extended.exe","0101feb8c351a2fca8b7518a849511a3b6709a5afead887351567450bc5d388d"),("native-product-capability.exe","f68cc14760b3c118c033fba3daa1bc66fe6bf17e84a6ece1b00d1cd16e0016dc"),("own-menu/VISE/licenses/VISE.txt","7d03172fe49e3f60466badac47b3ddf015c3b3c5bca7afbdf55921f21c030c3d"),("own-menu/VISE/plugins/reborn-settings.asi","c06a7a1ccb6eb6f4409cb310bf137997d8f5c34ced9570abf461dc568df435b2"),("own-menu/VISE/profiles/1.0.2.1.json","d7b1bfdd619ceb71259e300296af5be4997e18f899e1f9cc489703abf906ec17"),("own-menu/VISE/profiles/natives.1.0.2.1.json","3b6db1b775748ce3fd73008fefb1fd9264aeb4512bc00c2547292ecc4c1f18df"),("own-menu/VISE/reborn-native-menu-attestation.txt","6d0f3d8176c9a80c67538c62f770821ab2f7395f9fd1952d5c697dda70efef32"),("own-menu/VISE/reborn-native-menu.manifest","1e751e695eade55c9228cab14c3a728780a2751ef0684eed60e6d9fafc36215f"),("own-menu/VISE/vise_core.dll","e810445a8be1adbb2af9682d2cf298194f587a536b482e42771aceb432f5cd16"),("own-menu/VISE/vise_kelvaroq_hook.dll","ea80260a44d5cb7b82b781169c7fab9a5e61142946cbee96ffa5762283b2c1f0"),("own-menu/VISE/vise.ini","5d91666bc75c946d8ea9def4e36aa1a53ade1aa62b1f8e261678aa5cbf28046d")],
+        heap_headroom:false,dropped_headroom:false,ram_scratch:false,
+        managed:Some(native_update::ManagedRelease{delivery:native_update::PackageDelivery::LocalStockVendorsV1,tag:"v1.2.0",archive_sha256:"3950e048a14ce9461a04a2253dc353bebc366b55718c8d39b65571cf1a6c59a1",archive_bytes:11689003,stock_sha256:"0c40126833d420f1cb6e0fe3927a54180fd8dde7685b6d47e2fc1cbd1db8316c",conversion_contract:native_update::CONVERSION_CONTRACT,piece_rules_line:"cpu-stores 12,48,49 facts-stores 0f,10,11",prewarm_reuse_existing_v1:false,reuse_verify_only_v1:true,prewarm_full_known_v1:None}),
+        managed_latest:true,
+    },
+];
 // Separately reviewed candidate build/package identity only. Populate from
 // actual marked artifact and read-only migration evidence, not title approval.
 // Public build leaves this table empty. Its scope never becomes production.
@@ -1845,6 +1856,42 @@ fn platform_blockers(hw: &crate::hardware::Hardware) -> Vec<String> {
     b.push("Native requires 64-bit x86 Windows.".into());
     b
 }
+/// Ordinary source-only provider setup never installs a runtime, edits a
+/// title/profile or bypasses the actual prepared owner. These are the same
+/// path, title, package and prepared-store checks used by Native Play.
+pub(crate) fn validate_ordinary_provider_workspace(base:&Path,c:&Config,root:PathBuf)->Result<Paths>{
+    let o=Options{root,..Options::default()};
+    let (p,_)=check_paths(base,c,&o)?;
+    check_title(&p)?;
+    let pkg=check_package(&p)?;
+    let own=owner(&p,&pkg);
+    ensure!(existing_owner(&p,&own)?&&prepared(&p,&own),"Prepare the exact Native workspace first");
+    Ok(p)
+}
+pub(crate) struct HistoricalProviderInputs{
+    pub nvidia_sdk:PathBuf,pub amd_sdk:PathBuf,pub model:PathBuf,pub effect:PathBuf,
+    pub fg_loader:Option<PathBuf>,pub fg_effect:Option<PathBuf>,
+}
+pub(crate) fn verified_historical_provider_inputs(p:&Paths)->Result<Option<HistoricalProviderInputs>>{
+    // Same exact owned workspace used by ordinary setup. Not product
+    // activation; only an authenticated existing source directory.
+    let Some(local)=product_provider::verify_historical_base(p)? else{return Ok(None);};
+    let root=p.root.join("local-providers").join(product_provider::HISTORICAL_BASE_DIR);
+    ensure!(local.sr_dir==root.join("sr"),"Historical source path differs");
+    let fg=local.fg_dir;
+    Ok(Some(HistoricalProviderInputs{
+        nvidia_sdk:root.join("sdk/nvidia"),amd_sdk:root.join("sdk/amd"),
+        model:local.sr_dir.join("nvngx_dlss.dll"),effect:local.sr_dir.join("amd_fidelityfx_upscaler_dx12.dll"),
+        fg_loader:fg.as_ref().map(|d|d.join("amd_fidelityfx_loader_dx12.dll")),
+        fg_effect:fg.as_ref().map(|d|d.join("amd_fidelityfx_framegeneration_dx12.dll")),
+    }))
+}
+pub(crate) fn verify_ordinary_provider_setup(p:&Paths)->Result<Option<bool>>{
+    // Preparation is only exact files plus actual new user attestation.
+    // It never grants current GPU capability or a product approval.
+    Ok(product_provider::verify_installed(p)?.map(|local|local.fg_dir.is_some()))
+}
+
 fn checked(base: &Path, c: &Config, o: &Options) -> Result<Checked> {
     let (p, scanned_converted) = check_paths(base, c, o)?;
     check_title(&p)?;
@@ -2251,8 +2298,8 @@ pub struct Plan {
 impl Plan {
     #[cfg(windows)]
     pub fn admit_product_with_probe(&mut self,installation:&mut crate::instance::Installation,
-        cancelled:impl FnMut()->Result<()>)->Result<()> {
-        let Some(candidate)=self.product_candidate.as_ref() else{return Ok(());};
+        cancelled:impl FnMut()->Result<()>)->Result<Option<String>> {
+        let Some(candidate)=self.product_candidate.as_ref() else{return Ok(None);};
         ensure!(self.action==Action::Play,"Product graphics require ordinary Native Play");
         verify_candidate_copy_again(&self.paths,&self.options)?;
         ensure!(existing_owner(&self.paths,&self.own)?==self.existing
@@ -2291,8 +2338,9 @@ impl Plan {
             command.env("REBORN_NATIVE_RESTART_QUALITY_SCOPE",native_settings_scope(&self.paths,&self.own,&self.selected_runtime));
             command.env("REBORN_NATIVE_RESTART_QUALITY_MODES",modes.join(","));
         }
+        let capability_note=candidate.capability_receipt_note(&proof);
         self.admitted_product=Some(admitted);
-        Ok(())
+        Ok(Some(capability_note))
     }
     // Write only after the shared runner/installation guard has been acquired.
     pub fn configure(&mut self) -> Result<()> {
@@ -2797,7 +2845,7 @@ mod tests {
             (r"D:\Reborn-Native", "D:\\"),
             (r"e:\Games\Reborn Native", "E:\\"),
             ("C:/Users/Leo/Reborn Native/", "C:\\"),
-            ("Z:/Native-世界", "Z:\\"),
+            ("Z:/Native-õ©ûþòî", "Z:\\"),
         ] {
             assert_eq!(workspace_drive_name(path).unwrap(), drive, "{path}");
         }
@@ -2807,7 +2855,7 @@ mod tests {
             r"E:\Native\..\Game", r"F:\.\Native", r"E:\Native\\other",
             r"E:\Native\file:stream", r"E:\Native\bad.",
             r"E:\Native\bad ", r"E:\Native\CON.txt", r"E:\AUX",
-            r"E:\folder\LPT1.dat", r"E:\folder\COM¹.txt",
+            r"E:\folder\LPT1.dat", r"E:\folder\COM┬╣.txt",
             "E:/Native/invalid'path", "E:/Native/invalid?path",
         ] {
             assert!(workspace_drive_name(path).is_err(), "accepted {path}");
@@ -3073,7 +3121,12 @@ mod tests {
         request.enginehook_sha256=approved.sha256.into();
         request.schema_version=1;
         assert!(approved_native_variant(&request,&[approved]).is_err());
-        assert!(APPROVED_NATIVE_VARIANTS.is_empty());
+        assert_eq!(APPROVED_NATIVE_VARIANTS.len(),1);
+        assert_eq!(APPROVED_NATIVE_VARIANTS[0].sha256,"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd");
+        assert_eq!(APPROVED_NATIVE_VARIANTS[0].package_receipt_sha256,"15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7");
+        assert_eq!(APPROVED_NATIVE_VARIANTS[0].managed.unwrap().stock_sha256,LEGACY_BASE_HOST_SHA);
+        assert!(CANDIDATE_TEST_NATIVE_VARIANTS.is_empty());
+        assert!(CANDIDATE_TEST_DATA_PINS.is_empty());
     }
 
     #[test]
@@ -3260,6 +3313,12 @@ impl Job {
         lease: &mut crate::instance::Installation,
     ) -> Result<(Self, std::process::Child)> {
         Self::spawn_owned(cmd,lease,false)
+    }
+    // Ordinary local provider setup requires a real visible user console.
+    // No input redirection or automated terms acceptance.
+    pub fn spawn_local_provider_console(cmd:Command,lease:&mut crate::instance::Installation)
+        ->Result<(Self,std::process::Child)>{
+        Self::spawn_owned(cmd,lease,true)
     }
     #[cfg(feature = "native-sr-private-review")]
     pub fn spawn_private_console(

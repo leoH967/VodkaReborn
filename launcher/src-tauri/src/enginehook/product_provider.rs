@@ -9,14 +9,18 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs, io::Read, path::{Path, PathBuf}};
 
 const MANIFEST: &[u8] = include_bytes!("../../native-product-provider/recipe-manifest.json");
-const MANIFEST_SHA: &str = "89C7CD5A418D74ED56168521A247AC1F73785ADDD8E381BCC4DE8BEF210D3105";
+pub(super) const HISTORICAL_BASE_DIR:&str="distinct-sr-v1";
+const HISTORICAL_BASE_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/legacy-base-recipe-manifest.json");
+const HISTORICAL_BASE_SHA:&str="89C7CD5A418D74ED56168521A247AC1F73785ADDD8E381BCC4DE8BEF210D3105";
+const HISTORICAL_BASE_ID:&str="distinct-sr-v1-30cb";
+const MANIFEST_SHA: &str = "5AD85DB92825040651BE08EEBF49CF75A441F5C5775530D8A22A39B63E7591A1";
 const EXTENDED_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/extended-recipe-manifest.json");
 pub(super) const EXTENDED_MANIFEST_SHA:&str="1E131161B1DABC6F3A02D5D73FE55F86E3C8EA738EBE8235AF435BDAB3A6FBAE";
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum ProviderFamily{Base,Extended}
 impl ProviderFamily{
-    pub(super) fn dir(self)->&'static str{match self{Self::Base=>"distinct-sr-v1",Self::Extended=>"distinct-sr-v2-extended"}}
-    fn recipe_id(self)->&'static str{match self{Self::Base=>"distinct-sr-v1-30cb",Self::Extended=>"distinct-sr-v2-extended-6a289"}}
+    pub(super) fn dir(self)->&'static str{match self{Self::Base=>"distinct-sr-v1-0663ff",Self::Extended=>"distinct-sr-v2-extended"}}
+    fn recipe_id(self)->&'static str{match self{Self::Base=>"distinct-sr-v1-0663ff",Self::Extended=>"distinct-sr-v2-extended-6a289"}}
     fn manifest(self)->(&'static [u8],&'static str){match self{Self::Base=>(MANIFEST,MANIFEST_SHA),Self::Extended=>(EXTENDED_MANIFEST,EXTENDED_MANIFEST_SHA)}}
 }
 
@@ -183,9 +187,12 @@ fn allow_runtime_data(dir:&Path)->Result<()> {
 
 fn loaded_manifest_for(family:ProviderFamily)->Result<Manifest> {
     let (bytes,sha)=family.manifest();
+    parse_manifest(bytes,sha,family.recipe_id())
+}
+fn parse_manifest(bytes:&[u8],sha:&str,recipe_id:&str)->Result<Manifest>{
     ensure!(digest(bytes)==sha,"Embedded distinct provider source recipe differs");
     let m:Manifest=serde_json::from_slice(bytes)?;
-    ensure!(m.schema_version==1&&m.recipe_id==family.recipe_id()&&m.source_only&&m.local_use_only
+    ensure!(m.schema_version==1&&m.recipe_id==recipe_id&&m.source_only&&m.local_use_only
         &&m.recipe_files.len()==8&&m.sdk_inputs.len()==12&&m.expected_exports.len()==6,
         "Unknown distinct provider source recipe");
     ensure!(m.reviewed_wrapper.name=="reborn_native_dlss_sr_dx12.dll"
@@ -255,13 +262,24 @@ pub(super) fn verify_installed_for(p:&Paths,family:ProviderFamily)->Result<Optio
     // Only the existing validated workspace and new fixed relative layout.
     // A private path, old AMD-named loader or arbitrary external directory
     // can never be selected by a receipt.
-    let providers=p.root.join("local-providers");
-    let root=providers.join(family.dir());
-    no_reparse(&providers)?;no_reparse(&root)?;
-    if !root.try_exists()? { return Ok(None); }
-    ordinary_dir(&providers)?;ordinary_dir(&root)?;
-    let m=loaded_manifest_for(family)?;
+    let root=p.root.join("local-providers").join(family.dir());
     let (manifest_bytes,manifest_sha)=family.manifest();
+    let m=loaded_manifest_for(family)?;
+    verify_provider_at(&root,family,&m,manifest_bytes,manifest_sha)
+}
+/// Read-only, exact historical source and prior recorded personal consent.
+/// Never used for current product admission or new recipe assent; only
+/// provides independently verified local inputs to a new explicit setup.
+pub(super) fn verify_historical_base(p:&Paths)->Result<Option<PreparedLocalProvider>>{
+    let root=p.root.join("local-providers").join(HISTORICAL_BASE_DIR);
+    let m=parse_manifest(HISTORICAL_BASE_MANIFEST,HISTORICAL_BASE_SHA,HISTORICAL_BASE_ID)?;
+    verify_provider_at(&root,ProviderFamily::Base,&m,HISTORICAL_BASE_MANIFEST,HISTORICAL_BASE_SHA)
+}
+fn verify_provider_at(root:&Path,family:ProviderFamily,m:&Manifest,manifest_bytes:&[u8],manifest_sha:&str)->Result<Option<PreparedLocalProvider>>{
+    let providers=root.parent().context("No local provider parent")?;
+    no_reparse(providers)?;no_reparse(root)?;
+    if !root.try_exists()? {return Ok(None);}
+    ordinary_dir(providers)?;ordinary_dir(root)?;
     ensure!(read_small(&root,"recipe-manifest.json",64*1024)?==manifest_bytes,
         "Local source recipe manifest differs");
     let consent_bytes=read_small(&root,"consent.json",64*1024)?;
@@ -309,7 +327,7 @@ pub(super) fn verify_installed_for(p:&Paths,family:ProviderFamily)->Result<Optio
     // independently reviewed signed file hashes are rechecked from bytes.
     // This does not perform a fresh revocation or GPU capability query.
     Ok(Some(PreparedLocalProvider{family,sr_dir:sr,fg_dir,recipe_sha256:manifest_sha.to_owned(),
-        consent_sha256:consent_sha,license_sha256:m.nvidia_license_sha256,wrapper_sha256:r.wrapper_sha256,wrapper_blake3:r.wrapper_blake3,
+        consent_sha256:consent_sha,license_sha256:m.nvidia_license_sha256.clone(),wrapper_sha256:r.wrapper_sha256,wrapper_blake3:r.wrapper_blake3,
         wrapper_bytes:r.wrapper_bytes,effect_sha256:r.effect_sha256,effect_blake3:r.effect_blake3,
         effect_bytes:r.effect_bytes,model_sha256:r.model_sha256}))
 }
@@ -343,6 +361,24 @@ mod tests {
         }
         assert!(!LocalProviderStatus::make("verifiedLocalFiles","fixture",true,true).product_approved);
         assert!(!LocalProviderStatus::make("verifiedLocalFiles","fixture",true,true).gpu_capability_verified);
+    }
+    #[test]fn historical_base_is_a_separate_input_source_not_current_recipe_consent(){
+        let old=parse_manifest(HISTORICAL_BASE_MANIFEST,HISTORICAL_BASE_SHA,HISTORICAL_BASE_ID).unwrap();
+        let new=loaded_manifest_for(ProviderFamily::Base).unwrap();
+        assert_eq!(ProviderFamily::Base.dir(),"distinct-sr-v1-0663ff");
+        assert_ne!(ProviderFamily::Base.dir(),HISTORICAL_BASE_DIR);
+        assert_ne!(old.reviewed_wrapper.sha256,new.reviewed_wrapper.sha256);
+        assert_eq!(old.nvidia_license_sha256,new.nvidia_license_sha256);
+        assert_eq!(old.nvidia_commit,new.nvidia_commit);
+        assert_eq!(old.amd_commit,new.amd_commit);
+        assert_eq!(old.sr_effect.sha256,new.sr_effect.sha256);
+        assert_eq!(old.model.sha256,new.model.sha256);
+        let consent=Consent{schema_version:1,recipe_sha256:HISTORICAL_BASE_SHA.into(),recipe_id:old.recipe_id.clone(),
+            nvidia_commit:old.nvidia_commit.clone(),amd_commit:old.amd_commit.clone(),nvidia_license_sha256:old.nvidia_license_sha256.clone(),
+            nvidia_license_url:old.nvidia_license_url.clone(),amd_license_url:old.amd_license_url.clone(),
+            user_attested:true,local_use_only:true,may_redistribute:false};
+        assert!(verify_consent(&old,&consent,HISTORICAL_BASE_SHA).is_ok());
+        assert!(verify_consent(&new,&consent,MANIFEST_SHA).is_err());
     }
     #[test]fn extended_recipe_is_distinct_from_base_and_keeps_same_vendor_identity(){
         let base=loaded_manifest_for(ProviderFamily::Base).unwrap();

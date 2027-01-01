@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "scope": "ordinary user-controlled local acquisition source review; no license consent or public approval",
+  "nvidiaCommit": "9981c6350dc58c0ce21f024fd65e31e851c31689",
+  "amdCommit": "7539ae8b6568ad29ed78a753404351daf3b5cca7",
+  "nvidiaLicenseUrl": "https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt",
+  "amdLicenseUrl": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/docs/license.md",
+  "nvidiaLicenseSha256": "D4216E39EBEF5F9B50A6712EBB37BEEB5379862A67733A9999C651F21592AAF0",
+  "acquisitions": [
+    {
+      "relativePath": "sdk/nvidia/LICENSE.txt",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt",
+      "bytes": 26620,
+      "maxBytes": 26620,
+      "sha256": "D4216E39EBEF5F9B50A6712EBB37BEEB5379862A67733A9999C651F21592AAF0",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/include/nvsdk_ngx.h",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx.h",
+      "bytes": 40289,
+      "maxBytes": 40289,
+      "sha256": "DC38E7467CF415379C9D12AE1B6E4A494C453ED92720FB53E92AECB523E7B848",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/include/nvsdk_ngx_defs.h",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_defs.h",
+      "bytes": 44313,
+      "maxBytes": 44313,
+      "sha256": "EA23F33497CD274860D1C25A97644FCE807DCB0037C594547203343103FAD03E",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/include/nvsdk_ngx_params.h",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_params.h",
+      "bytes": 7744,
+      "maxBytes": 7744,
+      "sha256": "943BC8CC5CDAE03B6303016FBAD3183636F2335AE27A2D18776798C3B4EFABBC",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/include/nvsdk_ngx_helpers.h",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_helpers.h",
+      "bytes": 5317,
+      "maxBytes": 5317,
+      "sha256": "5BCBADFE7478B802CF6D3ACA4DC5DDD7D0889B99726E69C63F9E9BD555F44471",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/include/nvsdk_ngx_helpers_d3d.h",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_helpers_d3d.h",
+      "bytes": 31976,
+      "maxBytes": 31976,
+      "sha256": "EC75224F36ED6580BAAF250FA83620405AD81A1D98C2C436654A0C9CF6A6B8BA",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/include/nvsdk_ngx_helpers_cuda.h",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_helpers_cuda.h",
+      "bytes": 3593,
+      "maxBytes": 3593,
+      "sha256": "F2851A76107BDF4FBCB7B261F3C35573C312D8ECB4BC18FB02D9E2CEC7705042",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/nvidia/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib",
+      "bytes": 4090658,
+      "maxBytes": 4090658,
+      "sha256": "BC43DF9EC032004FDE681D3E3AFD01CDE239E03A0125B822E88674C84287F99C",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/amd/api/include/ffx_api.h",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/api/include/ffx_api.h",
+      "bytes": 10848,
+      "maxBytes": 10848,
+      "sha256": "4D9DCF243EF5EFBF03340A02F16B51A22053243A22E8A9A0B3CE91C26982B4BF",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/amd/api/include/ffx_api_types.h",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/api/include/ffx_api_types.h",
+      "bytes": 13637,
+      "maxBytes": 13637,
+      "sha256": "53F07C113A9BA493F297656E4481B6539AED0AFC9F3CC8DA682AA477D270C46C",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/amd/api/include/dx12/ffx_api_dx12.h",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/api/include/dx12/ffx_api_dx12.h",
+      "bytes": 11323,
+      "maxBytes": 11323,
+      "sha256": "C9AFBC3C4C673723E9E5369A666F0FF54560543B5A93537F8FF453BF1C3BF530",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/amd/upscalers/include/ffx_upscale.h",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/upscalers/include/ffx_upscale.h",
+      "bytes": 19576,
+      "maxBytes": 19576,
+      "sha256": "13091E7FE5FD9C82B1FB7C044B9F08F664D9653F599D2EA500738709236FCA4D",
+      "signer": null
+    },
+    {
+      "relativePath": "sdk/amd/docs/license.md",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/docs/license.md",
+      "bytes": null,
+      "maxBytes": 131072,
+      "sha256": "32357259B965D6A8001E9E508BA60EDA6034027C5923A7D226FFBAFF813C2BFB",
+      "signer": null
+    },
+    {
+      "relativePath": "runtime/amd_fidelityfx_upscaler_dx12.dll",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
+      "bytes": 57664272,
+      "maxBytes": 57664272,
+      "sha256": "AAD4FCCCCB29084A655F9A4F9F613BD22C8C03FB4A0F8840148CC6543B4CCACE",
+      "signer": "Advanced Micro Devices"
+    },
+    {
+      "relativePath": "runtime/nvngx_dlss.dll",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll",
+      "bytes": 58956912,
+      "maxBytes": 58956912,
+      "sha256": "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E",
+      "signer": "NVIDIA Corporation"
+    },
+    {
+      "relativePath": "fg/amd_fidelityfx_loader_dx12.dll",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll",
+      "bytes": 39184,
+      "maxBytes": 39184,
+      "sha256": "E2191D3C0828BE45EB8AFFD4E3EC0378F2293ADC345B772A7170EDCF3B021ECB",
+      "signer": "Advanced Micro Devices"
+    },
+    {
+      "relativePath": "fg/amd_fidelityfx_framegeneration_dx12.dll",
+      "publisher": "AMD",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll",
+      "bytes": 29679376,
+      "maxBytes": 29679376,
+      "sha256": "E6843252F58B0341A0D80F6A20BC0D840643EE95BC48C22CAC08745344577BB6",
+      "signer": "Advanced Micro Devices"
+    }
+  ]
+}

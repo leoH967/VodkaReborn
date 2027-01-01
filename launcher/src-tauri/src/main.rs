@@ -21,7 +21,8 @@ mod profiles;
 mod quick_play;
 mod runtimes;
 mod native_sr_setup;
-#[cfg(any(feature = "native-sr-private-review", all(test, reborn_local_sr_tests)))]
+mod native_sr_ordinary_setup;
+#[cfg(any(feature = "native-sr-private-review", test))]
 mod native_sr_contract;
 mod save_import;
 mod settings;
@@ -57,6 +58,7 @@ struct Launcher {
     operations: Arc<Mutex<()>>,
     runtime_batch: Arc<Mutex<(u64, Option<runtimes::InstallBatch>)>>,
     native_sr_private: Arc<Mutex<native_sr_setup::Status>>,
+    native_sr_ordinary: Arc<Mutex<native_sr_ordinary_setup::Status>>,
     auto_runtime: Arc<(Mutex<usize>, Condvar)>,
     pc_checks: Arc<Mutex<()>>,
     settings_io: Arc<Mutex<bool>>,
@@ -72,6 +74,7 @@ impl Launcher {
             operations: Arc::default(),
             runtime_batch: Arc::default(),
             native_sr_private: Arc::new(Mutex::new(native_sr_setup::Status::initial())),
+            native_sr_ordinary: Arc::new(Mutex::new(native_sr_ordinary_setup::Status::initial())),
             auto_runtime: Arc::default(),
             pc_checks: Arc::default(),
             settings_io: Arc::default(),
@@ -806,6 +809,57 @@ async fn install_native_base(
     }).await.map_err(|e| e.to_string())?
 }
 
+
+#[tauri::command]
+fn native_sr_ordinary_status(state:State<'_,Launcher>)->native_sr_ordinary_setup::Status{
+    state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner()).clone()
+}
+// Only user-selected existing workspace and optional FG input choice.
+// New exact terms are personally accepted in the actual visible console.
+#[tauri::command]
+async fn prepare_native_sr_ordinary(app:AppHandle,state:State<'_,Launcher>,root:PathBuf,include_fsr2x:bool)
+    ->Reply<native_sr_ordinary_setup::Status>{
+    let state=state.inner().clone();
+    async_runtime::spawn_blocking(move||{
+        if !native_sr_ordinary_setup::Status::initial().setup_enabled{
+            return Err("Ordinary Native local setup requires Windows x64.".into());
+        }
+        cancel_and_wait_automatic_runtimes(&state,Duration::from_secs(5))?;
+        let (_operation,_settings)=begin_operation(&state,"Another installation or update is already in progress")?;
+        if state.runner.busy()||state.benchmark.active.load(Ordering::Acquire){
+            return Err("Stop the game or benchmark before Native local provider setup.".into());
+        }
+        let result=(||->Result<native_sr_ordinary_setup::Status>{
+            let c=Config::read_saved(&state.base)?.context("Finish the Classic launcher setup first")?;
+            platform::validate_runtime(&c.paths.larp_exe)?;
+            let classic=process::runtime_dir(&c.paths.larp_exe)?;
+            let p=enginehook::validate_ordinary_provider_workspace(&state.base,&c,root)?;
+            let launcher=shortcut::launcher_path(&app)?;
+            // Native ordinary Play holds this exact runtime/launcher/user
+            // lease. Also hold the authoritative Classic reuse source if it
+            // is not the same already-locked folder.
+            let mut installation=instance::lock_runner(&app,&p.runtime,&launcher)?;
+            let launcher_root=launcher.parent().context("Missing launcher folder")?;
+            let _classic_lease=if !same_file::is_same_file(&classic,&p.runtime)?&&!same_file::is_same_file(&classic,launcher_root)?{
+                Some(instance::lock_install(&classic)?)
+            }else{None};
+            platform::validate_runtime(&c.paths.larp_exe)?;
+            let now=enginehook::validate_ordinary_provider_workspace(&state.base,&c,p.root.clone())?;
+            ensure!(now.root==p.root&&now.runtime==p.runtime,"Native workspace changed before local setup");
+
+            *state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner())=
+                native_sr_ordinary_setup::Status::make("preparing","Follow the visible console. Only you can review and accept the terms; close it to cancel.");
+            native_sr_ordinary_setup::run(&app.path().local_data_dir()?,&state.base,&c,&p,&classic,include_fsr2x,&mut installation)
+        })();
+        let status=match result{
+            Ok(status)=>status,
+            Err(e)=>native_sr_ordinary_setup::Status::make("failed",format!("Local setup not completed: {e:#}. No renderer was activated.")),
+        };
+        *state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner())=status.clone();
+        Ok(status)
+    }).await.map_err(|e|e.to_string())?
+}
+
 // Explicit developer/private review action only. No terms acceptance is
 // received via IPC, and no receipt can activate Native or modify settings.
 #[tauri::command]
@@ -913,6 +967,7 @@ const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
     ("native-base-agility-license", "https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.621.0"),
     ("native-base-storage-license", "https://www.nuget.org/packages/Microsoft.Direct3D.DirectStorage/1.4.0"),
+    ("native-provider-powershell7","https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"),
     ("native-sr-nvidia-license", "https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt"),
     ("native-sr-amd-license", "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/docs/license.md"),
     ("virage", "https://github.com/VIrage-bench/VIrage"),
@@ -1140,7 +1195,7 @@ fn finish_close(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Launcher>,
 ) -> Result<bool, String> {
-    if state.runner.busy() || state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).busy() || !updater::begin_close() {
+    if state.runner.busy() || state.native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).busy() || state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner()).busy() || !updater::begin_close() {
         return Ok(false);
     }
     window_state::flush_window(&window.as_ref().window());
@@ -1214,7 +1269,7 @@ fn main() {
         .on_window_event(|window, event| {
             if window.label()=="main"&&matches!(event,WindowEvent::Focused(false)|WindowEvent::Destroyed){hotkey_record_browser::cancel_all();}
             if let WindowEvent::CloseRequested { api, .. } = event
-                && (window.state::<Launcher>().runner.busy() || window.state::<Launcher>().native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).busy() || updater::busy())
+                && (window.state::<Launcher>().runner.busy() || window.state::<Launcher>().native_sr_private.lock().unwrap_or_else(|e|e.into_inner()).busy() || window.state::<Launcher>().native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner()).busy() || updater::busy())
             {
                 api.prevent_close();
             }
@@ -1274,6 +1329,8 @@ fn main() {
             import_runtime,
             native_sr_private_status,
             prepare_native_sr_private,
+            native_sr_ordinary_status,
+            prepare_native_sr_ordinary,
             install_native_base,
             check_update,
             previous_releases,
