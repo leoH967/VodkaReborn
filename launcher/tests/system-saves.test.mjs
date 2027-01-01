@@ -6,7 +6,7 @@ import { launcherScript, statements } from './launcher-source.mjs'
 import { t } from '../src/i18n.ts'
 
 const names = ['esc', 'tx', 'renderSetup', 'renderHardware', 'renderSetupRow', 'renderRuntimeRow', 'renderRuntimes',
-  'renderRuntimeBadgeHtml', 'runtimeDot', 'renderNativeBaseInstall', 'installNativeBase', 'renderNativeSrOrdinary', 'prepareNativeSrOrdinary', 'refreshNativeSrOrdinary', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
+  'renderRuntimeBadgeHtml', 'runtimeDot', 'renderNativeBaseInstall', 'installNativeBase', 'nativeRuntimeTargetNote', 'resolveNativeRuntimeRoot', 'renderNativeSrOrdinary', 'prepareNativeSrOrdinary', 'refreshNativeSrOrdinary', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
   'isBulkSetupFix', 'confirmSaveImport', 'confirmUseFolder', 'confirmSaveRestore', 'slotCount', 'saveDate']
 const functions = statements.filter(n => ts.isFunctionDeclaration(n) && names.includes(n.name.text))
 assert.equal(functions.length, names.length)
@@ -296,4 +296,41 @@ test('ordinary Native SR setup stays opt-in and sends no licence acceptance or i
   assert.match(s.renderNativeSrOrdinary(), /data-action="prepare-native-sr-ordinary"[^>]*disabled/)
   await s.prepareNativeSrOrdinary(true)
   assert.equal(calls.length, 2)
+})
+
+test('the two Native runtime actions reuse one selected root without opening a picker', async () => {
+  const s = fixture()
+  s.config.paths.gameDir = 'D:/Game'
+  s.nativeSrOrdinary = { setupEnabled:true, phase:'review', detail:'Ready',managedProviderApproved:false }
+  const calls = [], adopted = []
+  let root = 'D:/Native', picks = 0
+  s.nativeBaseSetupRoot = () => root
+  s.nativeBaseInstalled = value => { adopted.push(value); root = value }
+  s.updateChrome = s.renderPane = s.setNotice = () => {}
+  s.open = async () => { picks++; return 'E:/Wrong' }
+  s.invoke = async (cmd,args) => {
+    calls.push([cmd, JSON.parse(JSON.stringify(args))])
+    return cmd === 'install_native_base' ? {root:args.root,alreadyInstalled:true} :
+      {setupEnabled:true,phase:'prepared',detail:'Prepared',managedProviderApproved:false}
+  }
+  assert.match(s.renderNativeBaseInstall(), /D:\/Native/)
+  assert.match(s.renderNativeSrOrdinary(), /D:\/Native/)
+  await s.installNativeBase()
+  await s.prepareNativeSrOrdinary(true)
+  assert.equal(picks,0)
+  assert.deepEqual(calls,[['install_native_base',{root:'D:/Native'}],['prepare_native_sr_ordinary',{root:'D:/Native',includeFsr2x:true}]])
+  assert.deepEqual(adopted,['D:/Native'])
+  s.flushPendingWrites = async () => { root='E:/Different' }
+  await s.prepareNativeSrOrdinary(true)
+  assert.equal(calls.length,2,'cancel stale workspace rather than retarget')
+  root=''
+  s.flushPendingWrites = async () => {}
+  s.open = async () => { picks++; return null }
+  await s.installNativeBase()
+  assert.equal(calls.length,2,'cancel selection before IPC')
+  s.open = async () => { picks++; return 'F:/New' }
+  await s.installNativeBase()
+  await s.prepareNativeSrOrdinary(false)
+  assert.equal(picks,2,'choose initial root once')
+  assert.deepEqual(calls.slice(2),[['install_native_base',{root:'F:/New'}],['prepare_native_sr_ordinary',{root:'F:/New',includeFsr2x:false}]])
 })

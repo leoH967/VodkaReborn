@@ -100,6 +100,7 @@ function renderNativeSrOrdinary(): string {
     '<span class="component-status" role="status">' + tx(label) + '</span></div>' +
     '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Local provider setup') + '</h3>' +
     '<p class="runtime-detail">' + esc(info?.detail ?? t('Checking local setup support.')) + '</p>' +
+    nativeRuntimeTargetNote() +
     '<p class="runtime-files-note">' + (info?.prebuilt ? tx('Uses the separately packaged Reborn adapter and official pinned signed runtimes. No C++ Build Tools, Windows SDK developer tools, or PowerShell 7 installation required. Existing providers and converted data are preserved.') : tx('Choose your prepared Native workspace. Preserves the old provider and existing converted data. Reuses the exact historical licensed SDK/model/effect files or existing signed Classic runtime files where possible; otherwise acquires official pinned inputs. Requires exact VS 2022 x64 C++ Build Tools 14.44.35207, Windows SDK 10.0.26100.0, official Microsoft PowerShell 7 at its standard path (existing policy must permit local scripts), RTX and 1 GiB free local space.')) + '</p>' +
     '<p class="runtime-files-note">' + (info?.prebuilt ? tx('The compiled adapter contains NVIDIA SDK object code; no SDK tools or vendor model/effect binaries are bundled. Review both licences and personally accept the local terms in the native dialog. Installing is not GPU or game approval.') : tx('No SDK, model or prebuilt provider is bundled. Review both official licences and personally accept the exact terms in the visible console. Adult or authorized guardian/representative only. Local use only; no redistribution. Installing is not GPU or game approval.')) + '</p></div>' +
     '<div class="runtime-actions" role="group" aria-labelledby="native-sr-ordinary-heading">' +
@@ -121,6 +122,24 @@ async function refreshNativeSrOrdinary(): Promise<void> {
     if (state.tab === 'System' && state.subTab === 'Runtimes') views.renderPane()
   }
 }
+function nativeRuntimeTargetNote(): string {
+  const root = nativeBaseSetupRoot()
+  return '<p class="runtime-files-note">' + tx('Native workspace') + ': ' +
+    (root ? esc(root) : tx('Choose Native workspace')) + '</p>'
+}
+
+// Reuse the current Native target. The backend still checks its identity and
+// prompts for personal consent; the chooser is only needed if no root exists.
+async function resolveNativeRuntimeRoot(title: string): Promise<{ root: string; previous: string } | null> {
+  const previous = nativeBaseSetupRoot()
+  const selected = previous || await open({ title: t(title), directory: true, multiple: false })
+  if (typeof selected !== 'string' || !selected) return null
+  await flushPendingWrites()
+  if (nativeBaseSetupRoot() !== previous || !nativeBaseSetupAllowed() ||
+      state.process?.active || state.starting || state.updateInstalling) return null
+  return { root: selected, previous }
+}
+
 async function prepareNativeSrOrdinary(includeFsr2x: boolean): Promise<void> {
   if (!nativeSrOrdinary?.setupEnabled || !state.config.paths.larpExe || !state.config.paths.gameDir ||
       !nativeBaseSetupAllowed() || isBusyProcess() || state.runtimeBusy || state.runtimeLoading ||
@@ -129,16 +148,16 @@ async function prepareNativeSrOrdinary(includeFsr2x: boolean): Promise<void> {
   views.updateChrome()
   if (state.tab === 'System') views.renderPane()
   try {
-    const root = await open({ title: t('Choose prepared Native workspace'), directory: true, multiple: false,
-      defaultPath: nativeBaseSetupRoot() || undefined })
-    if (typeof root !== 'string' || !root) return
-    await flushPendingWrites()
-    if (!nativeBaseSetupAllowed() || state.process?.active || state.starting || state.updateInstalling) return
+    const target = await resolveNativeRuntimeRoot('Choose prepared Native workspace')
+    if (!target) return
+    const { root, previous } = target
     nativeSrOrdinary = { setupEnabled: true, phase: 'preparing', detail: 'Follow the visible console. Close it to cancel. No renderer is activated.', managedProviderApproved: false }
     if (state.tab === 'System') views.renderPane()
     // No acceptance, input URLs, executables or SDK paths in IPC. Only existing
     // Native workspace choice and whether optional FG files are requested.
     nativeSrOrdinary = await invoke<NativeSrOrdinaryStatus>('prepare_native_sr_ordinary', { root, includeFsr2x })
+    if (nativeBaseSetupRoot() !== previous) throw new Error(t('Native workspace changed. Review the selected folder.'))
+    if (!previous && nativeSrOrdinary.phase === 'prepared') nativeBaseInstalled(root)
     setNotice(t(nativeSrOrdinary.detail), nativeSrOrdinary.phase === 'failed')
   } catch (error) {
     setNotice(error, true)
@@ -161,6 +180,7 @@ function renderNativeBaseInstall(): string {
     '<div class="card-head"><h2 class="card-title" id="native-base-heading">' + tx('Native prerequisites') + '</h2></div>' +
     '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Native base runtime') + '</h3>' +
     '<p class="runtime-detail">' + tx('Choose a new or empty fixed local workspace. Installs only the exact verified EngineHook base and official Microsoft/AMD runtime files; existing exact files are reused. No game conversion or Reborn feature activation.') + '</p>' +
+    nativeRuntimeTargetNote() +
     '<p class="runtime-files-note">' + tx('Native Prepare then requires about 190 GiB plus a 30 GiB reserve. After preparing, install the verified Reborn managed renderer when offered.') + '</p>' +
     '<p class="runtime-files-note" id="native-base-progress" role="status">' + (installing ? tx('Installing prerequisites.') : '') + '</p></div>' +
     '<div class="runtime-actions" role="group" aria-labelledby="native-base-heading">' +
@@ -179,17 +199,15 @@ async function installNativeBase(): Promise<void> {
   views.updateChrome()
   if (state.tab === 'System') views.renderPane()
   try {
-    const root = await open({ title: t('Choose Native workspace'), directory: true, multiple: false,
-      defaultPath: nativeBaseSetupRoot() || undefined })
-    if (typeof root !== 'string' || !root) return
-    await flushPendingWrites()
-    if (!nativeBaseSetupAllowed() || state.process?.active || state.starting || state.updateInstalling) return
+    const target = await resolveNativeRuntimeRoot('Choose Native workspace')
+    if (!target) return
+    const { root, previous } = target
     state.runtimeProgress = { id: 'native-base', message: t('Preparing.'), bytes: 0, total: null }
     // The actual license consent is the backend OS dialog. No webview
     // acceptance boolean, executable path, source URL or approval is sent.
     const outcome = await invoke<{ root: string; alreadyInstalled: boolean } | null>('install_native_base', { root })
     if (!outcome) { setNotice(t('Cancelled')); return }
-    if (outcome.root !== root) throw new Error(t('Native workspace changed. Review the selected folder.'))
+    if (outcome.root !== root || nativeBaseSetupRoot() !== previous) throw new Error(t('Native workspace changed. Review the selected folder.'))
     nativeBaseInstalled(outcome.root)
     setNotice(t(outcome.alreadyInstalled ? 'Native base files already verified. No files changed.' :
       'Native prerequisites installed. Prepare Native data and install the verified Reborn renderer next.'))

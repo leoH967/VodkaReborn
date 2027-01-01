@@ -10,6 +10,8 @@ edition = "2024"
 native-sr-private-review = []
 # Private local supervisor review only; never enable in published launchers.
 native-menu-private-review = []
+# Exact local v1.2.1 hotfix validation only, never publish this feature.
+native-v121-hotfix-review = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

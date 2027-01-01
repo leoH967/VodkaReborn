@@ -28,7 +28,16 @@ struct SharedPin{
     // copied Classic profile. Production must never supply this field.
     candidate_copy_sha256:Option<&'static str>,
 }
+#[cfg(not(feature="native-v121-hotfix-review"))]
 const APPROVED_SHARED_SAVE_PINS:&[SharedPin]=&[];
+// Local test only: verified actual released binary identities and existing
+// shared-save protocol markers. Current exact pair's live load is still due.
+#[cfg(feature="native-v121-hotfix-review")]
+const APPROVED_SHARED_SAVE_PINS:&[SharedPin]=&[
+    SharedPin{host_sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",
+        classic_sha256:"3c689484ac77067d4f7866e083ee8caefd060bd74888d0fe6c774b1a72087319",
+        title_sha256:"e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",candidate_copy_sha256:None},
+];
 const CANDIDATE_SHARED_SAVE_PINS:&[SharedPin]=&[];
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]

@@ -224,7 +224,23 @@ impl CandidateTestProductPin {
         CandidateFgReview{auto_settings,dynamic_base:auto_settings&&self.dynamic_base_test&&quality.family()==ProviderFamily::Base}
     }
 }
+#[cfg(not(feature="native-v121-hotfix-review"))]
 const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[];
+// No new production receipt is claimed. Only the copied candidate profile
+// may exercise these exact unproven startup combinations for local evidence.
+#[cfg(feature="native-v121-hotfix-review")]
+const CANDIDATE_TEST_PRODUCT_PROFILES:&[CandidateTestProductPin]=&[
+    CandidateTestProductPin{pin:ProductRuntimePin{profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+        modes:&[(ProductQuality::Balanced,true),(ProductQuality::Quality,true)],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+    CandidateTestProductPin{pin:ProductRuntimePin{
+        setup_recipe_sha:"1e131161b1dabc6f3a02d5d73fe55f86e3c8ea738ebe8235af435bdab3a6fbae",
+        wrapper_sha:"6a289e639eb8513ce34560c9060f394730aa0e5925567ce34eb46589173d8920",
+        probe_sha256:"0101feb8c351a2fca8b7518a849511a3b6709a5afead887351567450bc5d388d",probe_bytes:54272,
+        profiles:&[],..APPROVED_PRODUCT_RUNTIME_PROFILES[0]},
+        modes:&[(ProductQuality::QualityCustom77,true),(ProductQuality::Dlaa,true)],
+        ready_off_test:false,auto_setting_test:false,dynamic_base_test:false},
+];
 fn candidate_test_modes(pin:CandidateTestProductPin)->Vec<ProductGraphicsProfile>{
     if !pin.pin.profiles.is_empty()||pin.auto_setting_test&&!pin.ready_off_test
         ||pin.dynamic_base_test&&(!pin.auto_setting_test||pin.pin.family()!=ProviderFamily::Base){return Vec::new();}
@@ -1266,9 +1282,9 @@ mod r4_c64_ordinary_exact_review_contract {
         let pins=APPROVED_PRODUCT_RUNTIME_PROFILES;
         assert_eq!(pins.len(),2);
         assert_eq!(super::super::APPROVED_NATIVE_VARIANTS.len(),2);
-        assert!(CANDIDATE_TEST_PRODUCT_PROFILES.is_empty());
+        assert_eq!(CANDIDATE_TEST_PRODUCT_PROFILES.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
         assert!(super::super::CANDIDATE_TEST_NATIVE_VARIANTS.is_empty());
-        assert!(super::super::CANDIDATE_TEST_DATA_PINS.is_empty());
+        assert_eq!(super::super::CANDIDATE_TEST_DATA_PINS.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
         let pin=pins[0];
         let variant=super::super::APPROVED_NATIVE_VARIANTS[0];
         assert_eq!(pin.host_sha,HOST);

@@ -1513,7 +1513,10 @@ ApprovedNativeVariant {
 // Separately reviewed candidate build/package identity only. Populate from
 // actual marked artifact and read-only migration evidence, not title approval.
 // Public build leaves this table empty. Its scope never becomes production.
+#[cfg(not(feature="native-v121-hotfix-review"))]
 const CANDIDATE_TEST_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[];
+#[cfg(feature="native-v121-hotfix-review")]
+const CANDIDATE_TEST_NATIVE_VARIANTS: &[ApprovedNativeVariant] = &[APPROVED_NATIVE_VARIANTS[0]];
 fn launch_variants(candidate_test:bool)->&'static [ApprovedNativeVariant]{
     if candidate_test{CANDIDATE_TEST_NATIVE_VARIANTS}else{APPROVED_NATIVE_VARIANTS}
 }
@@ -1536,7 +1539,12 @@ struct CandidateDataPin {
     package_receipt_sha256:Option<&'static str>,
     copy_plan_sha256:&'static str,
 }
+#[cfg(not(feature="native-v121-hotfix-review"))]
 const CANDIDATE_TEST_DATA_PINS:&[CandidateDataPin]=&[];
+#[cfg(feature="native-v121-hotfix-review")]
+const CANDIDATE_TEST_DATA_PINS:&[CandidateDataPin]=&[
+    CandidateDataPin{host_sha256:"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd",stock_sha256:"0c40126833d420f1cb6e0fe3927a54180fd8dde7685b6d47e2fc1cbd1db8316c",package_receipt_sha256:Some("15f2cee58c20971a67682204d7875ea500d022d564ca9704f6d177f8772bc7d7"),copy_plan_sha256:"7d44f29818583885e9460ad56a9e07199155f0124abd1277b603ef4b81f80039"},
+];
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 struct CandidateDataReceipt {
@@ -3146,8 +3154,8 @@ mod tests {
         assert_eq!(APPROVED_NATIVE_VARIANTS[1].sha256,"64c40941e5a883c4a3e72c602028c8c87669c7b52cd496726557880acd25fccd");
         assert_eq!(APPROVED_NATIVE_VARIANTS[1].package_receipt_sha256,"f4f207978c5d79651d5ec73705dcc80440c63d8368b0fdfef8a0db32970af506");
         assert_eq!(APPROVED_NATIVE_VARIANTS[1].managed.unwrap().stock_sha256,BASE_HOST_SHA);
-        assert!(CANDIDATE_TEST_NATIVE_VARIANTS.is_empty());
-        assert!(CANDIDATE_TEST_DATA_PINS.is_empty());
+        assert_eq!(CANDIDATE_TEST_NATIVE_VARIANTS.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
+        assert_eq!(CANDIDATE_TEST_DATA_PINS.is_empty(),!cfg!(feature="native-v121-hotfix-review"));
     }
 
     #[test]
