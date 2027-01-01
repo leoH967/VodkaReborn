@@ -1,0 +1,5 @@
+# Classic pause-menu distribution contract
+
+The Windows package must include the Classic VISE 1.2.2 runtime and Reborn settings ASI under their original layout: `vise_core.dll`, `xinput1_4.dll`, `vise.ini`, `plugins/reborn-settings.asi`, `profiles/1.0.2.1.json`, `profiles/natives.1.0.2.1.json`, and `licenses/VISE.txt`. The Classic core exports the same pause-menu ABI as the existing VISE integration. The separate Native menu bundle is not a substitute for these files.
+
+Build using `native-menu/build.ps1` with the exact official VISE pin f7af7c8d46e415b46e5e8013a2dcfb96a3d71090 (tree 7ae59e3eac3d9c0e1622afecfed39b1329f28824), the tracked Classic patch, and pinned ImGui 1.91.6. Verify all seven files, including the profile and MIT license, in the actual final Windows ZIP. Do not put optional vendor runtimes into the public ZIP: use the launcher runtime manager's verified acquisition and explicit experimental opt-ins. Existing local installed runtime files must not be overwritten without user's explicit action.
