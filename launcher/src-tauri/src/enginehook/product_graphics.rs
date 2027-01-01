@@ -3,7 +3,7 @@
 //! normal product setup must independently verify a licensed distinct local
 //! provider and capability; actual packaged title proof is a release gate.
 use super::{valid_review_sha, ApprovedNativeVariant, Options, Resolution, Upscaler, NativeDisplayMode,
-    parse_settings, update_settings, desired_settings, stock_fidelityfx_dir, setting_body, ObservedSettings, key, Paths};
+    parse_settings, update_settings, desired_settings, stock_fidelityfx_dir, setting_body, ObservedSettings, key, Paths, SelectedNativeRuntime};
 use super::product_provider::{PreparedLocalProvider,ProviderFamily,EXTENDED_MANIFEST_SHA,EXTENDED_DYNAMIC_MANIFEST_SHA};
 use super::product_probe::ProbeProof;
 use anyhow::{Context, Result, ensure};
@@ -1139,12 +1139,19 @@ pub(super) fn configured_owned_quality(p:&Paths,text:&str)->Option<ProductQualit
 /// local provider recipe must independently match their exact compiled pin.
 pub(super) fn require_verify_only_update_settings(p:&Paths,settings:&str,target:ApprovedNativeVariant,candidate_test:bool)
     ->Result<Option<PreparedLocalProvider>>{
-    let mut observed=ObservedSettings::parse(settings)?;
+    let observed=ObservedSettings::parse(settings)?;
     if !observed.external_fidelityfx_dir{observed.require_stock_safe()?;return Ok(None)}
     ensure!(target.managed.is_some_and(|release|release.reuse_verify_only_v1),
         "Owned DLSS settings can only be preserved by an exact managed data-only verify update");
+    require_verified_saved_alias(p,settings,target,candidate_test,observed)
+}
+
+// This is a file/alias/managed-pin check only, not authorization to load a
+// provider. Both callers independently admit their actual operation.
+fn require_verified_saved_alias(p:&Paths,settings:&str,target:ApprovedNativeVariant,candidate_test:bool,mut observed:ObservedSettings)
+    ->Result<Option<PreparedLocalProvider>>{
     let resolution=configured_owned_resolution(settings).context("Saved DLSS resolution unknown")?;
-    let quality=configured_owned_quality(p,settings).context("Unrelated external Native provider directory preserved; verify-only update requires the exact verified owned DLSS alias")?;
+    let quality=configured_owned_quality(p,settings).context("Unrelated external Native provider directory preserved; operation requires the exact verified owned DLSS alias")?;
     let local=super::product_provider::verify_installed_for(p,quality.family())?
         .context("Verified local DLSS provider for the saved Native mode is missing; preserved")?;
     let map=parse_settings(settings)?;
@@ -1164,6 +1171,25 @@ pub(super) fn require_verify_only_update_settings(p:&Paths,settings:&str,target:
     observed.external_fidelityfx_dir=false;
     observed.require_stock_safe()?;
     Ok(Some(local))
+}
+/// Offline prewarm builds known shaders and D3D12 pipeline objects via
+/// open_pipeline_device; the title's provider/FG device build is not run.
+/// Validate and preserve the exact saved provider without Play admission,
+/// settings writes, or an arbitrary external DLL directory.
+pub(super) fn require_saved_profile_prewarm(p:&Paths,settings:Option<&str>,selected:&SelectedNativeRuntime,o:&Options)->Result<()> {
+    let Some(settings)=settings else{return Ok(());};
+    let observed=ObservedSettings::parse(settings)?;
+    if !observed.external_fidelityfx_dir {return Ok(());}
+    if o.native_provider_transition==Some(NativeProviderTransition::Stock) {
+        ensure!(o.apply_settings&&o.product_graphics.is_none(),"Explicit stock transition required");
+        return Ok(());
+    }
+    ensure!(!o.candidate_test&&!o.apply_settings&&o.product_graphics.is_none()&&o.expected_settings_revision.is_some(),
+        "Prewarm requires the exact saved Native graphics profile; apply pending graphics separately on Play");
+    let target=selected.variant.context("Prewarm needs a verified selected Native runtime for saved DLSS")?;
+    ensure!(target.managed.is_some(),"Prewarm needs a verified managed Native runtime for saved DLSS");
+    require_verified_saved_alias(p,settings,target,false,observed)?;
+    Ok(())
 }
 pub(super) fn saved_off_request(quality:ProductQuality,resolution:Resolution)->ProductGraphicsRequest{
     ProductGraphicsRequest{upscaler:ProductUpscaler::DlssSr,quality,resolution,frame_generation:ProductFrameGeneration::Off}
@@ -1500,6 +1526,21 @@ mod tests {
         assert!(!known_family_alias(root,ProviderFamily::Extended,"\"D:/Native/local-providers/distinct-sr-v2-extended-dynamic-unknown/sr\""));
         assert_eq!(known_family_alias(root,ProviderFamily::Base,"\"D:/Native/local-providers/distinct-sr-v1-r4-deterministic-review/sr\""),cfg!(feature="native-v121-hotfix-review"));
     }
+    #[test]
+    fn saved_prewarm_never_admits_unrelated_provider_or_unsaved_profile() {
+        let p=Paths::new(std::path::Path::new("D:/Native"),std::path::Path::new("D:/Game"));
+        let selected=SelectedNativeRuntime{path:p.runtime.clone(),variant:None};
+        let mut o=Options::default();
+        let stock="internal_resolution = 1440p\nupscaler = fsr\nrender_scale = 50\nfsr4_dll_dir = \"\"\n";
+        let unrelated="internal_resolution = 1440p\nupscaler = fsr\nrender_scale = 50\nfsr4_dll_dir = \"D:/Other/provider\"\n";
+        assert!(require_saved_profile_prewarm(&p,Some(stock),&selected,&o).is_ok());
+        assert!(require_saved_profile_prewarm(&p,Some(unrelated),&selected,&o).is_err());
+        o.expected_settings_revision=Some("a".repeat(64));
+        assert!(require_saved_profile_prewarm(&p,Some(unrelated),&selected,&o).is_err());
+        o.apply_settings=true;
+        assert!(require_saved_profile_prewarm(&p,Some(unrelated),&selected,&o).is_err());
+    }
+
     #[test]
     fn owned_alias_rejects_unrelated_provider() {
         let alias="\"E:/Native/local-providers/distinct-sr-v1/sr\"";

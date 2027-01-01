@@ -577,7 +577,7 @@ async function launchNative(action: EngineHookAction): Promise<void> {
     if(state.process?.active||!nativeLaunchMatches(confirmed,action))return
     setPlayWhenDone(false)
     await invoke<void>("start_enginehook",{config:state.config,options:confirmed.options,action})
-    if(action!=='update'&&action!=='full-known')nativeSettingsApplied()
+    if(action!=='update'&&action!=='full-known'&&(action!=='prewarm'||confirmed.options.applySettings))nativeSettingsApplied()
   }
   catch(error){setNotice(error,true)}finally{state.starting=false;updateChrome()}
 }

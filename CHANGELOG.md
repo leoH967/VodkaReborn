@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.4 - Native shader prewarm fix
+
+- Restore shader and pipeline prewarming for saved, verified Native DLSS profiles without switching upscalers or modifying graphics settings.
+- Allow monitored prewarming on systems with less than 32 GB RAM from the confirmation dialog; actual free memory, commit and disk checks remain in place.
+- Verified actual prewarm completion on RTX 3080 with 16 GB RAM and a prepared Native workspace. Existing shader caches and converted data can be reused; new combinations can still compile during gameplay.
+- Existing Classic and Native renderer binaries, saves and compatible converted data are unchanged.
+
 ## 1.2.3 - Native Frame Generation fix
 
 - Fix Native FSR Frame Generation when the Windows desktop and in-game output resolutions differ.

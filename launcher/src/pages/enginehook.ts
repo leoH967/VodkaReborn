@@ -62,7 +62,7 @@ export interface EngineHookObserved {
 }
 export interface EngineHookStatus {
   root:string;packageVersion:string|null;packageCommit:string|null;packageVerified:boolean;prepared:boolean;
-  canPrepare:boolean;canPlay:boolean;canUpdate?:boolean;privateMenuReview?:boolean;privateFsrFgReviewAvailable?:boolean;privateFsrFgQualityProfiles?:PrivateFgGraphics[];blockers:string[];warnings:string[];nativeFullKnownAvailable?:boolean;nativeUpdateAvailable?:boolean;nativeRollbackAvailable?:boolean;
+  canPrepare:boolean;canPrewarm?:boolean;canPlay:boolean;canUpdate?:boolean;privateMenuReview?:boolean;privateFsrFgReviewAvailable?:boolean;privateFsrFgQualityProfiles?:PrivateFgGraphics[];blockers:string[];warnings:string[];nativeFullKnownAvailable?:boolean;nativeUpdateAvailable?:boolean;nativeRollbackAvailable?:boolean;
   requiredConversionBytes:number;freeDiskBytes:number;systemRamBytes:number;freeRamBytes:number;freeCommitBytes:number;
   gpuName:string|null;vramBytes:number;capabilities:{feature:string;status:string;detail:string}[];observedSettings?:EngineHookObserved|null
   nativeConfigFields?:NativeConfigField[]; nativeTitleAggregate?:NativeAggregateView
@@ -493,6 +493,12 @@ function nativeRequestOptions(s:EngineHookStatus|null,applyIntent:boolean,purpos
   const apply=(applyIntent||!!(productValid&&candidateGraphicsRevision))&&(!nativePendingDraft||nativeDraftState==='active'&&!!s&&nativeDraftMatches(nativePendingDraft,s,options.root)&&!!nativeDraftCandidate(nativePendingDraft,s,options,false))&&
     (!candidateSelection||!!productValid)
   result.applySettings=apply
+  if(purpose==='prewarm'&&savedProductPrewarm(s)){
+    result.applySettings=false
+    delete result.nativeTitleAggregateEdits
+    result.expectedSettingsRevision=nativeSettingsIdentity(s,options.root)!.revision
+    return result
+  }
   if(!apply)delete result.nativeTitleAggregateEdits
   const id=nativeSettingsIdentity(s,options.root)
   if(apply&&id){
@@ -528,7 +534,7 @@ export function nativeBaseInstalled(root:string):void{
   ++request;status=null;pending=false;failed=false;statusKey='';remember()
 }
 export function nativePrepared():boolean{return nativeSelected()&&!pending&&statusKey===inputKey()&&!!status?.prepared}
-export function nativeCanPrepare():boolean{return nativeSelected()&&!pending&&statusKey===inputKey()&&!!status?.canPrepare}
+export function nativeCanPrepare():boolean{return nativeSelected()&&!pending&&statusKey===inputKey()&&(status?.prepared?actionReady('prewarm'):!!status?.canPrepare&&!productBlocksStockAction('prepare',status))}
 export function nativeFullKnownReady():boolean{return nativeSelected()&&!pending&&statusKey===inputKey()&&
   !dirtySettings&&!!status?.prepared&&!!status?.canPrepare&&!!status?.nativeFullKnownAvailable}
 function inputKey():string{return JSON.stringify([state.config?.paths,options,dirtySettings,[...nativeFieldEdits].sort(),nativePendingDraft,nativeDraftState,candidateTest,candidateArchive,candidateSelection,candidateGraphicsRevision,dlssRequested])}
@@ -546,7 +552,17 @@ function updateReadyStatus(s:EngineHookStatus|null):boolean{
   if(!s?.nativeUpdateAvailable)return false
   return (s.canUpdate??s.canPrepare)===true
 }
+function savedProductPrewarm(s:EngineHookStatus|null):boolean{
+  const saved=showConfiguredNativeProduct(s)
+  if(!saved||!s?.canPrewarm||candidateTest||s.nativeCandidateTestScope||dirtySettings||nativePendingDraft||candidateGraphicsRevision||!nativeSettingsIdentity(s,options.root))return false
+  if(candidateSelection&&(candidateSelection.quality!==saved.quality||candidateSelection.resolution!==saved.resolution))return false
+  const provider=extendedNativeProductQuality(saved.quality)?s.nativeProductExtendedProvider:s.nativeProductProvider
+  const inspected=extendedNativeProductQuality(saved.quality)?candidateProfilesView?.aliasNeedsApply?.extended:candidateProfilesView?.aliasNeedsApply?.base
+  return provider?.aliasNeedsApply!==true&&inspected!==true
+}
+function prewarmReady(s:EngineHookStatus|null):boolean{return !!s?.prepared&&(s.canPrewarm??s.canPrepare)===true}
 function productBlocksStockAction(action:EngineHookAction,s:EngineHookStatus|null):boolean{
+  if(action==='prewarm'&&savedProductPrewarm(s))return false
   // These operations do not admit a product profile. Refuse early rather
   // than discard a dirty typed choice or silently launch a stock operation.
   return (action==='prepare'||action==='prewarm'||action==='benchmark')&&
@@ -557,7 +573,7 @@ function actionReady(action:EngineHookAction):boolean{
   if(status.privateMenuReview)return action==='play'&&!dirtySettings&&status.canPlay
   if(action!=='play'&&pendingNativeAggregate())return false
   if(action==='full-known')return nativeFullKnownReady()
-  if(action==='prewarm')return !!status.prepared&&!!status.canPrepare
+  if(action==='prewarm')return prewarmReady(status)
   if(action==='update')return updateReadyStatus(status)&&!dirtySettings&&(!candidateTest||!!candidateArchive&&!!status.nativeCandidateTestAvailable)
   if(action==='prepare')return !!status.canPrepare&&!status.prepared
   return !!status.canPlay&&dlssSelectionReady(status)&&(!candidateTest||!!status.nativeCandidateTestScope&&validCandidateSelection(status))
@@ -1412,7 +1428,7 @@ export function updateNativeCard():void{
   prepare.hidden=!status?.canPrepare||!!status?.prepared
   const prewarm=document.getElementById('eh-prewarm') as HTMLButtonElement
   prewarm.hidden=!status?.prepared
-  prewarm.disabled=isBusy||!status?.canPrepare||pendingNativeAggregate()||productBlocksStockAction('prewarm',status)
+  prewarm.disabled=isBusy||!readinessFingerprint()||!actionReady('prewarm')
   const fullKnown=document.getElementById('eh-full-known') as HTMLButtonElement
   const fullNote=document.getElementById('eh-full-known-note')!
   // Missing capability is false, including responses from an older backend.
@@ -1511,8 +1527,10 @@ export async function preflightNative(action:EngineHookAction):Promise<NativeLau
     if(!await confirmAction(t('Precompile all known shaders & pipelines'),'<p>'+
       tx('This optional longer pass verifies your existing converted data without rebuilding or changing your graphics settings, then warms all known static shaders and applicable recorded pipelines for this verified renderer. It reports actual complete or partial coverage. You can stop it and keep successful cached work; future dynamic combinations can still compile.')+'</p>',t('Start full-known precompile')))return null
   }else if(action==='prewarm'){
-    if(!status?.prepared||!status.canPrepare)return null
-    if(!await confirmAction(t('Prewarm shaders & pipelines (standard)'),'<p>'+tx('Applies any explicitly changed Native graphics choices, checks and reuses prepared data, then precompiles known shaders and pipelines with the selected renderer. Ordinary prewarm can repair stale converted data. New combinations can still compile during gameplay.')+'</p>',t('Prewarm')))return null
+    if(!prewarmReady(status)||!status)return null
+    const saved=savedProductPrewarm(status)&&status.observedSettings?'<p>'+tx('Saved Native settings')+': '+esc(observedLabel(status.observedSettings,configuredNativeProduct(status)))+'</p>':''
+    const memory=status.canPrewarm&&status.systemRamBytes<30*1024**3&&!options.allowLowMemorySmoke?'<p>'+tx('Allow monitored low-memory preview')+'</p>':''
+    if(!await confirmAction(t('Prewarm shaders & pipelines (standard)'),'<p>'+tx('Applies any explicitly changed Native graphics choices, checks and reuses prepared data, then precompiles known shaders and pipelines with the selected renderer. Ordinary prewarm can repair stale converted data. New combinations can still compile during gameplay.')+'</p>'+saved+memory,t('Prewarm')))return null
   }else if(action==='update'){
     if(!updateReadyStatus(status)||dirtySettings||candidateTest&&(!candidateArchive||!status?.nativeCandidateTestAvailable))return null
     if(candidateTest){
@@ -1528,6 +1546,8 @@ export async function preflightNative(action:EngineHookAction):Promise<NativeLau
   }
   if(busy()||readinessFingerprint()!==fingerprint||!actionReady(action)){ensureNativeStatus();return null}
   const requested=nativeRequestOptions(status,action==='update'||action==='full-known'?false:dirtySettings,action)
+  // Consent belongs to this confirmed supervised prewarm, not persistent preferences.
+  if(action==='prewarm'&&status?.canPrewarm)requested.allowLowMemorySmoke=true
   if(action==='play'&&requested.productGraphics&&providerAliasNeedsApply(status,requested.productGraphics.quality)){
     if(!requested.applySettings||!requested.expectedSettingsRevision){setNotice(t('Review previous settings'),true);return null}
     if(!await confirmAction(t('Apply verified Native provider'),'<p>'+

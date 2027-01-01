@@ -1398,6 +1398,8 @@ pub struct Status {
     package_verified: bool,
     prepared: bool,
     can_prepare: bool,
+    // Prepared, supervised prewarm has its own per-operation opt-in.
+    can_prewarm: bool,
     can_play: bool,
     // Independent exact current managed update/import admission. Warm
     // updates retain can_prepare-like thresholds; verify-only does not.
@@ -2049,7 +2051,7 @@ fn checked(base: &Path, c: &Config, o: &Options) -> Result<Checked> {
 }
 pub fn status(base: &Path, c: &Config, o: &Options) -> Status {
     let hw = crate::hardware::detect();
-    let mut s=Status{root:o.root.clone(),package_version:None,package_commit:None,package_verified:false,prepared:false,can_prepare:false,can_play:false,can_update:false,
+    let mut s=Status{root:o.root.clone(),package_version:None,package_commit:None,package_verified:false,prepared:false,can_prepare:false,can_prewarm:false,can_play:false,can_update:false,
         blockers:platform_blockers(&hw),
         warnings:vec![
             "Experimental NVIDIA preview, not hardware-validated. No claims of image quality/performance or feature parity.".into(),
@@ -2224,6 +2226,13 @@ pub fn status(base: &Path, c: &Config, o: &Options) -> Status {
             }
             let common_ready = s.blockers.is_empty();
             s.can_prepare = common_ready && strict_pressure.is_empty();
+            // The prewarm confirmation explicitly grants monitored low-memory consent;
+            // the actual start still rechecks all strict free-memory/commit/disk floors.
+            let mut prewarm_options=o.clone();
+            prewarm_options.allow_low_memory_smoke=true;
+            let prewarm_pressure=t.pressure.blockers_for(&prewarm_options,t.remaining,Action::Prewarm);
+            s.can_prewarm=common_ready&&s.prepared&&prewarm_pressure.is_empty();
+            if s.prepared { for warning in &prewarm_pressure { s.warnings.push(format!("Native prewarm: {warning}")); } }
             // New package-qualified production selection must have an
             // authenticated deployable menu even on stock SR. Read-only
             // preflight never stages files; update/rollback remain separate.
@@ -2495,6 +2504,7 @@ impl Plan {
         if self.action == Action::Prewarm {
             ensure!(self.existing && prepared(&self.paths, &self.own),
                 "Native data must still be prepared before optional shader prewarm");
+            product_graphics::require_saved_profile_prewarm(&self.paths,old.as_deref(),&self.selected_runtime,&self.options)?;
         }
         if self.action == Action::FullKnown {
             ensure!(self.existing && prepared(&self.paths, &self.own) && !self.options.apply_settings,
@@ -2712,6 +2722,9 @@ pub fn prepare_plan(base: &Path, c: &Config, o: &Options, action: Action) -> Res
     let o=&effective;
     verify_expected_native_settings(o, &scope, t.settings_file.as_deref())?;
     ensure!(t.product_candidate.is_none()||action==Action::Play,"Product graphics apply through ordinary Native Play; select a stock profile for preparation/update/benchmark");
+    if action==Action::Prewarm {
+        product_graphics::require_saved_profile_prewarm(&t.p,t.settings_file.as_deref(),&t.selected_runtime,o)?;
+    }
     ensure!(o.native_title_aggregate_edits.is_empty()||action==Action::Play&&t.prepared,
         "Native title aggregate settings apply only on a prepared ordinary Native Play");
     desired_checked_settings(&t.p,t.settings_file.as_deref(),o,t.product_candidate.as_ref(),&t.selected_runtime)?;
