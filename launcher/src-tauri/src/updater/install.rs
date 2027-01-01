@@ -520,6 +520,25 @@ pub(super) fn apply(
 mod tests {
     use super::*;
 
+    #[test]
+    fn prebuilt_component_archive_rejects_wrong_bytes_or_partial_inventory() {
+        let try_unpack = |name: &str, bytes: &[u8]| {
+            let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+            for name in ["vodka-reborn.exe", "vodka-reborn-launcher.exe"] {
+                writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                writer.write_all(b"fixture").unwrap();
+            }
+            writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            writer.write_all(bytes).unwrap();
+            unpack(writer.finish().unwrap(), None).err().unwrap().to_string()
+        };
+        assert!(try_unpack("native-provider-adapter/NOTICE.txt", b"not the original notice")
+            .contains("Unreviewed prebuilt adapter component"));
+        assert!(try_unpack("native-provider-adapter/prebuilt-delivery-v1.json",
+            include_bytes!("../../native-product-provider/prebuilt-delivery-v1.json"))
+            .contains("Incomplete prebuilt adapter component"));
+    }
+
     fn package() -> Package {
         Package {
             entries: vec![
