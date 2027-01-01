@@ -824,7 +824,12 @@ fn same_r4_runtime_after_verified_stock(current:ApprovedNativeVariant,tested:App
         &&current.build_marker==tested.build_marker&&current.vendor_manifest_sha256==tested.vendor_manifest_sha256
         &&current.vendor_files==tested.vendor_files
         &&current.package_receipt_sha256!=tested.package_receipt_sha256
-        &&current.build_receipt_sha256!=tested.build_receipt_sha256
+        // E5D2 legacy/fresh ZIPs use the same exact reviewed build receipt;
+        // stock, package, archive and all component identity checks still apply.
+        &&(current.build_receipt_sha256!=tested.build_receipt_sha256
+            ||(current.sha256=="e5d2bbef41149913cee1c086f60899a50922ed83d8bbaa80d666e27ab1dd8ca8"
+                &&current.build_receipt_sha256=="41546729028dc8dd204951c6e929e3d623accde5025a45f852e7655da802b06d"
+                &&tested.build_receipt_sha256==current.build_receipt_sha256))
         &&c.stock_sha256==super::BASE_HOST_SHA&&t.stock_sha256==super::LEGACY_BASE_HOST_SHA
         &&c.archive_sha256!=t.archive_sha256&&c.tag==t.tag
         &&c.delivery==super::native_update::PackageDelivery::LocalStockVendorsV1&&t.delivery==c.delivery
