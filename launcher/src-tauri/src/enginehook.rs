@@ -1896,6 +1896,10 @@ pub(crate) fn verified_historical_provider_inputs(p:&Paths)->Result<Option<Histo
         fg_effect:fg.as_ref().map(|d|d.join("amd_fidelityfx_framegeneration_dx12.dll")),
     }))
 }
+pub(crate) fn prebuilt_provider_setup_enabled()->bool{product_provider::prebuilt::enabled()}
+pub(crate) fn prepare_prebuilt_provider(app:&tauri::AppHandle,base:&Path,c:&Config,p:&Paths,launcher:&Path,classic:&Path,include_fsr2x:bool)->Result<Option<bool>>{
+    product_provider::prebuilt::install(app,base,c,p,launcher,classic,include_fsr2x)
+}
 pub(crate) fn verify_ordinary_provider_setup(p:&Paths)->Result<Option<bool>>{
     // Preparation is only exact files plus actual new user attestation.
     // It never grants current GPU capability or a product approval.

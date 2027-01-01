@@ -610,6 +610,7 @@ impl ProductRuntimePin {
     }
     fn preparation_matches(self,p:&PreparedLocalProvider)->bool{
         self.provider_id==0x5245424f524e5301&&p.family==self.family()
+            &&super::product_provider::prebuilt::supported_delivery(p)
             &&p.recipe_sha256.eq_ignore_ascii_case(self.setup_recipe_sha)
             &&p.license_sha256.eq_ignore_ascii_case(self.license_sha)
             &&p.wrapper_sha256.eq_ignore_ascii_case(self.wrapper_sha)
@@ -631,6 +632,7 @@ impl ProductRuntimePin {
         // syntactic local preparation receipt alone is never a GPU proof.
         self.provider_id == 0x5245424f524e5301
             && !adapter.is_empty() && provider.adapter_key == adapter
+            && super::product_provider::prebuilt::supported_delivery(p)
             && p.recipe_sha256.eq_ignore_ascii_case(self.setup_recipe_sha)
             && p.license_sha256.eq_ignore_ascii_case(self.license_sha)
             && p.wrapper_sha256.eq_ignore_ascii_case(self.wrapper_sha)

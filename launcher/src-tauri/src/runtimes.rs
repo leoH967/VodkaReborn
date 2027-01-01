@@ -602,6 +602,10 @@ fn download(
     name: &str,
     batch: &InstallBatch,
 ) -> Result<NamedTempFile> {
+    download_with_limit(report,client,package,dir,url,name,batch,package.download_limit())
+}
+fn download_with_limit(report: impl Fn(&str,u64,Option<u64>),client:&Client,package:&Package,
+    dir:&Path,url:&str,name:&str,batch:&InstallBatch,limit:u64)->Result<NamedTempFile>{
     let problem = |error: &reqwest::Error| {
         anyhow::anyhow!("Could not download {}. {}", package.title, transfer_problem(error))
     };
@@ -613,7 +617,6 @@ fn download(
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| problem(&error))?;
         let total = response.content_length();
-        let limit = package.download_limit();
         ensure!(total.is_none_or(|bytes| bytes <= limit), "{name} exceeds the download size limit");
         let mut file = NamedTempFile::new_in(dir)?;
         let mut bytes = 0;
@@ -657,6 +660,24 @@ pub(crate) fn native_base_archive(
     verify(&hash(&mut file, package.download_limit())?, pin, title)?;
     file.seek(SeekFrom::Start(0))?;
     Ok(file)
+}
+
+/// Exact official prebuilt inputs, using the existing bounded runtime queue.
+pub(crate) fn native_prebuilt_provider_file(
+    app:&AppHandle,dir:&Path,url:&str,pin:&str,exact:u64,batch:&InstallBatch,
+)->Result<NamedTempFile>{
+    ensure!(exact>0&&exact<=MAX_MEMBER,"Unexpected pinned local provider input size");
+    let allowed=|u:&reqwest::Url|u.scheme()=="https"&&u.port_or_known_default()==Some(443)&&u.username().is_empty()&&u.password().is_none()
+        &&matches!(u.host_str(),Some("github.com"|"raw.githubusercontent.com"|"media.githubusercontent.com"|"objects.githubusercontent.com"|"release-assets.githubusercontent.com"));
+    ensure!(allowed(&reqwest::Url::parse(url)?),"Nonofficial provider input URL");
+    let client=Client::builder().https_only(true).connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60))
+        .user_agent("Vodka Reborn Native provider setup").redirect(reqwest::redirect::Policy::custom(move|a|
+        if a.previous().len()<8&&allowed(a.url()){a.follow()}else{a.error("Nonofficial provider redirect")})).build()?;
+    let package=Package{id:"native-base",title:"Native provider input",detail:"",folder:"",source:Source::Files{base:""},members:&[]};
+    let report=|message:&str,bytes,total|progress(app,&package,message,bytes,total);
+    let mut file=download_with_limit(report,&client,&package,dir,url,package.title,batch,exact)?;
+    ensure!(file.as_file().metadata()?.len()==exact,"Official provider input size differs");
+    verify(&hash(&mut file,exact)?,pin,package.title)?;file.seek(SeekFrom::Start(0))?;Ok(file)
 }
 
 fn stage(mut source: impl Read, parent: &Path, member: &Member) -> Result<NamedTempFile> {

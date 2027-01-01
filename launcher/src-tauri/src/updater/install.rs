@@ -13,6 +13,7 @@ pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Packa
     let mut entries: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     let mut launcher_bytes: Option<Vec<u8>> = None;
     let mut installed_vodka_exe = false;
+    let mut provider_count=0usize;
 
     let mut paths = std::collections::HashSet::new();
     let mut remaining = MAX_RELEASE_ZIP;
@@ -46,6 +47,17 @@ pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Packa
             rel.display()
         );
         remaining -= bytes.len() as u64;
+        if rel.starts_with("native-provider-adapter"){
+            let (n,h)=match rel.file_name().and_then(|x|x.to_str()){
+                Some("reborn_native_dlss_sr_dx12.dll")=>(119296,"0663ff787b97be9ee2afdded9ed41cb0b649b2018ae05440f184018fd45260d7"),
+                Some("NVIDIA-LICENSE.txt")=>(26620,"d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0"),
+                Some("NOTICE.txt")=>(1013,"7170e58bbc1551f573e107ed4ed0dbc1c9298e6e223a10aca70c91bd8627a261"),
+                Some("prebuilt-delivery-v1.json")=>(1222,"8b508b15e39c9423309d06495563aa853d24476345557fcbab2013bec35085b3"),
+                _=>bail!("Unexpected prebuilt adapter archive member"),
+            };
+            ensure!(bytes.len()==n&&format!("{:x}",sha2::Sha256::digest(&bytes))==h,"Unreviewed prebuilt adapter component; use a complete independently verified compatible package instead");
+            provider_count+=1;
+        }
         if rel == Path::new("vodka-reborn.exe")
             || rel == Path::new("larp.exe")
             || rel == Path::new("vodka-reborn-launcher.exe")
@@ -66,6 +78,7 @@ pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Packa
         }
     }
 
+    ensure!(provider_count==0||provider_count==4,"Incomplete prebuilt adapter component in release archive");
     ensure!(
         installed_vodka_exe
             || entries

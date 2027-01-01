@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 - Native provider setup update
+
+- Packaging-only update for the same Native renderer, menu and previously verified DLSS SR/FSR modes as 1.2.0.
+- The separate prebuilt application adapter removes developer-tool requirements in the enabled package. Signed vendor model/effect DLLs still come from official publishers; personal local-use terms and current runtime/data/GPU verification remain required.
+- Existing providers and converted data are preserved. The fresh prebuilt setup path and complete fresh conversion/title run are not yet independently verified.
+
 ## 1.2.0 - The Native Renderer Update
 
 Experimental Native renderer preview alongside the established Classic renderer.

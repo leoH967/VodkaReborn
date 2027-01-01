@@ -195,6 +195,7 @@ fn main() {
     for name in ["VODKA_OWNER_TESTED_CLASSIC_HOTKEY_SHA256","VODKA_OWNER_TESTED_NATIVE_HOTKEY_HOST_SHA256","VODKA_OWNER_TESTED_NATIVE_HOTKEY_PACKAGES_SHA256"] {
         println!("cargo:rerun-if-env-changed={name}");
     }
+    println!("cargo:rerun-if-env-changed=VODKA_PREBUILT_PROVIDER_DELIVERY_SHA256");
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));

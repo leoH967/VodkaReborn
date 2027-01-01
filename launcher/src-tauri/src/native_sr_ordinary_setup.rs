@@ -4,10 +4,10 @@
 use serde::Serialize;
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct Status{pub setup_enabled:bool,pub phase:&'static str,pub detail:String,pub managed_provider_approved:bool}
+pub struct Status{pub setup_enabled:bool,pub phase:&'static str,pub detail:String,pub managed_provider_approved:bool,pub prebuilt:bool}
 impl Status{
     pub fn initial()->Self{Self::make("review","Review the exact official licences and personally accept the visible local setup terms. No SDK or model is bundled.")}
-    pub fn make(phase:&'static str,detail:impl Into<String>)->Self{Self{setup_enabled:cfg!(all(windows,target_arch="x86_64")),phase,detail:detail.into(),managed_provider_approved:false}}
+    pub fn make(phase:&'static str,detail:impl Into<String>)->Self{Self{setup_enabled:cfg!(all(windows,target_arch="x86_64")),phase,detail:detail.into(),managed_provider_approved:false,prebuilt:crate::enginehook::prebuilt_provider_setup_enabled()}}
     pub fn busy(&self)->bool{self.phase=="preparing"}
 }
 #[cfg(all(windows,target_arch="x86_64"))]

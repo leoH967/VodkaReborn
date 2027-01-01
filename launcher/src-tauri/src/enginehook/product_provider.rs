@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs, io::Read, path::{Path, PathBuf}};
 
+#[path="product_provider_prebuilt.rs"]
+pub(super) mod prebuilt;
 const MANIFEST: &[u8] = include_bytes!("../../native-product-provider/recipe-manifest.json");
 pub(super) const HISTORICAL_BASE_DIR:&str="distinct-sr-v1";
 const HISTORICAL_BASE_MANIFEST:&[u8]=include_bytes!("../../native-product-provider/legacy-base-recipe-manifest.json");
@@ -244,6 +246,7 @@ pub(super) struct PreparedLocalProvider {
     pub(super) sr_dir: PathBuf,
     pub(super) fg_dir: Option<PathBuf>,
     pub(super) recipe_sha256: String,
+    pub(super) delivery_manifest_sha256: Option<String>,
     pub(super) consent_sha256: String,
     pub(super) license_sha256: String,
     pub(super) wrapper_sha256: String,
@@ -259,6 +262,10 @@ pub(super) fn verify_installed(p:&Paths)->Result<Option<PreparedLocalProvider>> 
     verify_installed_for(p,ProviderFamily::Base)
 }
 pub(super) fn verify_installed_for(p:&Paths,family:ProviderFamily)->Result<Option<PreparedLocalProvider>> {
+    if family==ProviderFamily::Base{if let Some(v)=prebuilt::verify(p)?{return Ok(Some(v));}}
+    verify_installed_for_local_build(p,family)
+}
+fn verify_installed_for_local_build(p:&Paths,family:ProviderFamily)->Result<Option<PreparedLocalProvider>> {
     // Only the existing validated workspace and new fixed relative layout.
     // A private path, old AMD-named loader or arbitrary external directory
     // can never be selected by a receipt.
@@ -326,7 +333,7 @@ fn verify_provider_at(root:&Path,family:ProviderFamily,m:&Manifest,manifest_byte
     // Signatures were checked by the local staging helper; here the exact
     // independently reviewed signed file hashes are rechecked from bytes.
     // This does not perform a fresh revocation or GPU capability query.
-    Ok(Some(PreparedLocalProvider{family,sr_dir:sr,fg_dir,recipe_sha256:manifest_sha.to_owned(),
+    Ok(Some(PreparedLocalProvider{family,sr_dir:sr,fg_dir,recipe_sha256:manifest_sha.to_owned(),delivery_manifest_sha256:None,
         consent_sha256:consent_sha,license_sha256:m.nvidia_license_sha256.clone(),wrapper_sha256:r.wrapper_sha256,wrapper_blake3:r.wrapper_blake3,
         wrapper_bytes:r.wrapper_bytes,effect_sha256:r.effect_sha256,effect_blake3:r.effect_blake3,
         effect_bytes:r.effect_bytes,model_sha256:r.model_sha256}))
@@ -339,7 +346,7 @@ pub(super) fn inspect_status_for(p:&Paths,family:ProviderFamily)->(LocalProvider
     match verify_installed_for(p,family) {
         Ok(None)=>(LocalProviderStatus::make("missing","No reviewed distinct local provider stage. Prepare your own licensed inputs before product testing.",false,false),None),
         Ok(Some(prepared))=>(LocalProviderStatus::make("verifiedLocalFiles",
-            "Exact reviewed local SR files, source, SDK inputs and local consent verified. Current GPU/title capability and packaged product approval are still required.",
+            if prepared.delivery_manifest_sha256.is_some(){"Exact prebuilt application adapter, official signed-runtime file hashes and personal local consent verified. Current GPU/title capability and packaged product approval are still required."}else{"Exact reviewed local SR files, source, SDK inputs and local consent verified. Current GPU/title capability and packaged product approval are still required."},
             true,prepared.fg_dir.is_some()),Some(prepared)),
         Err(e)=>(LocalProviderStatus::make("refused",format!("{e:#}"),false,false),None),
     }

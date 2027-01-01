@@ -1,0 +1,6 @@
+Vodka Reborn Native SR application adapter
+This adapter contains NVIDIA NGX SDK object code. NVIDIA SDK material remains subject to NVIDIA's RTX SDK terms; neither the SDK nor its material is relicensed by this notice. The application's independently authored source and existing EngineHook GPL-3.0-or-later notices/corresponding source are retained. Distribution of the combined adapter requires applicable permission; this notice does not confer permission.
+Source recipe: distinct-sr-v1-0663ff; SHA-256 5AD85DB92825040651BE08EEBF49CF75A441F5C5775530D8A22A39B63E7591A1.
+NVIDIA: https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt
+AMD: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/docs/license.md
+The model and signed runtime DLLs are acquired locally from official publishers, not distributed with this component. No SDK/compiler tools are bundled. NVIDIA does not sponsor or endorse Vodka Reborn.

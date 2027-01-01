@@ -82,7 +82,7 @@ function renderRuntimeRow(pkg: Package): string {
 }
 
 
-type NativeSrOrdinaryStatus = { setupEnabled: boolean; phase: string; detail: string; managedProviderApproved: boolean }
+type NativeSrOrdinaryStatus = { setupEnabled: boolean; phase: string; detail: string; managedProviderApproved: boolean; prebuilt?: boolean }
 let nativeSrOrdinary: NativeSrOrdinaryStatus | undefined
 let nativeSrChecking = false
 function renderNativeSrOrdinary(): string {
@@ -100,12 +100,12 @@ function renderNativeSrOrdinary(): string {
     '<span class="component-status" role="status">' + tx(label) + '</span></div>' +
     '<article class="runtime-row"><div class="runtime-info"><h3 class="runtime-title">' + tx('Local provider setup') + '</h3>' +
     '<p class="runtime-detail">' + esc(info?.detail ?? t('Checking local setup support.')) + '</p>' +
-    '<p class="runtime-files-note">' + tx('Choose your prepared Native workspace. Preserves the old provider and existing converted data. Reuses the exact historical licensed SDK/model/effect files or existing signed Classic runtime files where possible; otherwise acquires official pinned inputs. Requires exact VS 2022 x64 C++ Build Tools 14.44.35207, Windows SDK 10.0.26100.0, official Microsoft PowerShell 7 at its standard path (existing policy must permit local scripts), RTX and 1 GiB free local space.') + '</p>' +
-    '<p class="runtime-files-note">' + tx('No SDK, model or prebuilt provider is bundled. Review both official licences and personally accept the exact terms in the visible console. Adult or authorized guardian/representative only. Local use only; no redistribution. Installing is not GPU or game approval.') + '</p></div>' +
+    '<p class="runtime-files-note">' + (info?.prebuilt ? tx('Uses the separately packaged Reborn adapter and official pinned signed runtimes. No C++ Build Tools, Windows SDK developer tools, or PowerShell 7 installation required. Existing providers and converted data are preserved.') : tx('Choose your prepared Native workspace. Preserves the old provider and existing converted data. Reuses the exact historical licensed SDK/model/effect files or existing signed Classic runtime files where possible; otherwise acquires official pinned inputs. Requires exact VS 2022 x64 C++ Build Tools 14.44.35207, Windows SDK 10.0.26100.0, official Microsoft PowerShell 7 at its standard path (existing policy must permit local scripts), RTX and 1 GiB free local space.')) + '</p>' +
+    '<p class="runtime-files-note">' + (info?.prebuilt ? tx('The compiled adapter contains NVIDIA SDK object code; no SDK tools or vendor model/effect binaries are bundled. Review both licences and personally accept the local terms in the native dialog. Installing is not GPU or game approval.') : tx('No SDK, model or prebuilt provider is bundled. Review both official licences and personally accept the exact terms in the visible console. Adult or authorized guardian/representative only. Local use only; no redistribution. Installing is not GPU or game approval.')) + '</p></div>' +
     '<div class="runtime-actions" role="group" aria-labelledby="native-sr-ordinary-heading">' +
     '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-nvidia-license">' + tx('NVIDIA licence') + '</button>' +
     '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-sr-amd-license">' + tx('AMD licence') + '</button>' +
-    '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-provider-powershell7">' + tx('PowerShell 7') + '</button>' +
+    (info?.prebuilt ? '' : '<button type="button" class="btn sm ghost" data-action="open-link" data-link="native-provider-powershell7">' + tx('PowerShell 7') + '</button>') +
     '<button type="button" class="btn sm primary" data-action="prepare-native-sr-ordinary" data-include-fsr="false" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' + icons.download + tx('Prepare DLSS SR') + '</button>' +
     '<button type="button" class="btn sm" data-action="prepare-native-sr-ordinary" data-include-fsr="true" data-unavailable="' + (!available) + '"' + (blocked ? ' disabled' : '') + '>' + icons.download + tx('Prepare SR + optional FSR 2x') + '</button></div></article></section>'
 }

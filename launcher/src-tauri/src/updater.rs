@@ -583,6 +583,8 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
             "Archivo-OFL.txt" | "D3D12MA-LICENSE.txt" | "D3D12MA-NOTICES.txt"
                 | "NIS-LICENSE.txt" | "VI-Ultrawide-CREDITS.txt"
         ) => Some(clean),
+        ("native-provider-adapter", Some(file)) if iter.next().is_none()
+            &&matches!(file.as_os_str().to_str()?,"reborn_native_dlss_sr_dx12.dll"|"NVIDIA-LICENSE.txt"|"NOTICE.txt"|"prebuilt-delivery-v1.json")=>Some(clean),
         ("shader-replace", Some(file)) => {
             let name = file.as_os_str().to_str()?;
             if name == "nvidia-od" {
@@ -1649,5 +1651,16 @@ mod native_asset_scope_tests {
         for bad in ["native-win64.zip", "../vodka-reborn-native-win64.zip", "vodka-reborn-win64.zip", "vodka-reborn-native-win64.zip?x=1"] {
             assert!(!native_asset_name_allowed(bad));
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn prebuilt_adapter_release_entries_are_exact_four_only(){
+    for name in ["reborn_native_dlss_sr_dx12.dll","NVIDIA-LICENSE.txt","NOTICE.txt","prebuilt-delivery-v1.json"]{
+        assert!(allowed_release_entry(&format!("native-provider-adapter/{name}")).is_some());
+    }
+    for name in ["nvngx_dlss.dll","amd_fidelityfx_upscaler_dx12.dll","nvsdk_ngx_d.lib","nested/NOTICE.txt","../NOTICE.txt","NOTICE.txt/extra","ARB.dll"]{
+        assert!(allowed_release_entry(&format!("native-provider-adapter/{name}")).is_none());
     }
 }

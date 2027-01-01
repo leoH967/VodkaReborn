@@ -847,6 +847,14 @@ async fn prepare_native_sr_ordinary(app:AppHandle,state:State<'_,Launcher>,root:
             let now=enginehook::validate_ordinary_provider_workspace(&state.base,&c,p.root.clone())?;
             ensure!(now.root==p.root&&now.runtime==p.runtime,"Native workspace changed before local setup");
 
+            if enginehook::prebuilt_provider_setup_enabled(){
+                *state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner())=native_sr_ordinary_setup::Status::make("preparing","Review and personally accept the local provider terms in the native dialog. No developer tools required.");
+                let done=enginehook::prepare_prebuilt_provider(&app,&state.base,&c,&p,&launcher,&classic,include_fsr2x)?;
+                return Ok(match done{
+                    None=>native_sr_ordinary_setup::Status::make("cancelled","No provider was installed."),
+                    Some(_)=>native_sr_ordinary_setup::Status::make("prepared","Exact local files and personal consent verified. Current GPU and managed-title validation still required."),
+                });
+            }
             *state.native_sr_ordinary.lock().unwrap_or_else(|e|e.into_inner())=
                 native_sr_ordinary_setup::Status::make("preparing","Follow the visible console. Only you can review and accept the terms; close it to cancel.");
             native_sr_ordinary_setup::run(&app.path().local_data_dir()?,&state.base,&c,&p,&classic,include_fsr2x,&mut installation)
